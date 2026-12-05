@@ -33,4 +33,15 @@ describe.concurrent('generateTurboJson (tool tasks)', () => {
 
     expect(result.tasks['check']).toStrictEqual({ dependsOn: [name] });
   });
+
+  it('makes a tool task under build a member of build', ({ expect }) => {
+    const name = build.packageName();
+
+    const result = generateTurboJson(
+      leaflessDiscovery(),
+      settingsWith({ aggregate: 'build', name }),
+    );
+
+    expect(result.tasks['build']).toStrictEqual({ dependsOn: [name] });
+  });
 });

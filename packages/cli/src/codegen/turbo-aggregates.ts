@@ -153,7 +153,7 @@ export const aggregateTasks = (
     ...aggregate(Aggregate.build, [
       ...ciDeps,
       ...declared(tests, [Aggregate.testSlow, Aggregate.testE2e]),
-      ...graph.membersOf(Aggregate.build),
+      ...membersOf(Aggregate.build),
     ]),
   ];
 };
