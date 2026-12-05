@@ -7,6 +7,7 @@ turbo also needs:
 - `cargo` and `rustc` on PATH wherever turbo runs.
 - A `[workspace.metadata]` `name`, which names the workspace package in turbo's graph. It shares one namespace with every crate and every JavaScript package.
 - A root `Cargo.lock`.
+- `/target` in the root `.gitignore`, as `cargo new` writes it. The workspace package's directory is the root, so turbo would otherwise hash each run's own build output and never hit the cache.
 
 Path dependencies give turbo the edges between crates, with nothing to declare.
 
