@@ -34,9 +34,9 @@ interface CargoWorkspace {
 }
 
 /*
- * A monorepo holding a virtual Cargo workspace with one crate, beside a
- * TypeScript package whose only leaf is `typecheck:ts`. That gives `check`
- * a member without `lint`, so the run needs no clippy.
+ * A monorepo holding a virtual Cargo workspace with one crate, beside an
+ * ESLint package. gtb declares `lint` and `check` only for the leaves that
+ * feed them, so the package is what puts clippy under `check`.
  */
 const writeCargoWorkspace = (dir: string): CargoWorkspace => {
   const packageName = build.packageName();
@@ -69,7 +69,7 @@ const writeCargoWorkspace = (dir: string): CargoWorkspace => {
     requires: true,
   });
   writeJson(dir, `${pkgPath}/package.json`, { name: packageName, version: '0.0.0' });
-  writeJson(dir, `${pkgPath}/tsconfig.json`, {});
+  writeText(dir, `${pkgPath}/eslint.config.js`, 'export default [];\n');
   writeText(dir, 'Cargo.toml', [
     '[workspace]',
     'members = ["crates/*"]',
@@ -103,7 +103,7 @@ const writeCargoWorkspace = (dir: string): CargoWorkspace => {
    Each step of a turbo run is its own observable outcome: the command
    succeeded, cargo ran, the cache behaved as configured */
 describe.concurrent('Cargo workspaces through turbo', () => {
-  it('caches a Cargo task despite Cargo config outside the repository', async ({ expect }) => {
+  it('caches check\'s Cargo tasks despite Cargo config outside the repo', async ({ expect }) => {
     using fixture = createProjectFixture({ packageName: '@gtbuchanan/cli' });
     const workspace = writeCargoWorkspace(path.join(fixture.projectDir, 'workspace'));
     /*
@@ -129,13 +129,16 @@ describe.concurrent('Cargo workspaces through turbo', () => {
     const first = await fixture.run('gtb', args);
 
     expect(first).toMatchObject({ exitCode: 0 });
+    expect(first.stdout).toContain(`${workspace.workspaceName}:lint: cache miss`);
+    expect(first.stdout).toContain(`${workspace.workspaceName}:check: cache miss`);
     expect(first.stdout).toContain(`Checking ${workspace.crateName}`);
     expect(existsSync(path.join(workspace.dir, 'target'))).toBe(true);
 
     const second = await fixture.run('gtb', args);
 
     expect(second).toMatchObject({ exitCode: 0 });
-    expect(second.stdout).toContain('cache hit');
+    expect(second.stdout).toContain(`${workspace.workspaceName}:lint: cache hit`);
+    expect(second.stdout).toContain(`${workspace.workspaceName}:check: cache hit`);
   });
 });
 /* eslint-enable vitest/max-expects */
