@@ -2,6 +2,7 @@ import { Aggregate } from '#src/tasks/aggregates.js';
 import type { Toolchain } from '#src/tasks/toolchain.js';
 import * as capabilities from '#src/toolchains/rust/capabilities.js';
 import { planTestScripts } from '#src/toolchains/rust/plan.js';
+import { planCargoWorkspace } from '#src/toolchains/rust/workspace-plan.js';
 
 /**
  * The Rust toolchain: what discovery detects for it, and the turbo settings
@@ -21,7 +22,7 @@ import { planTestScripts } from '#src/toolchains/rust/plan.js';
  */
 export const rustToolchain: Toolchain = {
   detects: Object.values(capabilities),
-  plan: planTestScripts,
+  plan: context => [...planCargoWorkspace(context), ...planTestScripts(context)],
   registrations: [],
   turbo: ({ root }) => (root.capabilities.has(capabilities.cargoWorkspace)
     ? {

@@ -17,3 +17,10 @@ repository's own `.cargo/config.toml`. Run `gtb sync` to update `turbo.json`.
 workspace, or for each crate under `--filter` or `--affected`, cached the same
 way. Since a JavaScript package's own `test` script would join `check` with it,
 `gtb verify` fails on any package holding one beside a root Cargo workspace.
+
+`gtb verify` also fails on a root Cargo workspace turbo would refuse: one without
+the `[workspace.metadata]` `name` turbo names it by, without a `Cargo.lock` for
+its `--locked` Cargo commands, or with a root crate beside the `[workspace]`,
+which turbo doesn't discover. It fails on one in a single-package repository
+too, where turbo's Cargo support would stop the root's own tasks running, if the
+root has any.

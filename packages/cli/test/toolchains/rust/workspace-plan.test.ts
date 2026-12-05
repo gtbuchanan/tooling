@@ -1,0 +1,93 @@
+import { writeFileSync } from 'node:fs';
+import path from 'node:path';
+import * as build from '@gtbuchanan/test-utils/builders';
+import { describe, it } from 'vitest';
+import type { CliSource, WorkspaceDiscovery } from '#src/core/discovery.js';
+import type { Finding, PlanContext } from '#src/tasks/toolchain.js';
+import { cargoWorkspace } from '#src/toolchains/rust/capabilities.js';
+import { planCargoWorkspace } from '#src/toolchains/rust/workspace-plan.js';
+import { createTempDir, makeDiscovery, monorepoOf } from '#test/helpers.js';
+
+const gtbBuilt: CliSource = { kind: 'dependency' };
+
+interface RootOptions {
+  readonly cli?: CliSource;
+  readonly hasLockfile?: boolean;
+  readonly manifest: string;
+}
+
+/*
+ * A gtb-built monorepo whose root holds `manifest` as its Cargo.toml, and a
+ * Cargo.lock unless told otherwise, with the capability discovery would
+ * detect from it.
+ */
+const rootWith = ({ cli = gtbBuilt, hasLockfile = true, manifest }: RootOptions): PlanContext => {
+  const rootDir = createTempDir();
+  writeFileSync(path.join(rootDir, 'Cargo.toml'), manifest);
+  if (hasLockfile) {
+    writeFileSync(path.join(rootDir, 'Cargo.lock'), 'version = 4\n');
+  }
+  const isVirtual = !manifest.includes('[package]');
+  const discovery: WorkspaceDiscovery = {
+    ...makeDiscovery(monorepoOf(), {
+      capabilities: new Set(isVirtual ? [cargoWorkspace] : []),
+      cli,
+    }),
+    rootDir,
+  };
+
+  return { discovery, force: false, ignored: new Set() };
+};
+
+const namedWorkspace = (): string =>
+  `[workspace]\nmembers = ["crates/*"]\n\n[workspace.metadata]\nname = "${build.packageName()}"\n`;
+
+const messagesOf = (findings: readonly Finding[]): readonly string[] =>
+  findings.map(finding => (finding.kind === 'problem' ? finding.message : finding.path));
+
+describe.concurrent(planCargoWorkspace, () => {
+  it('flags a virtual workspace without a Cargo.lock', ({ expect }) => {
+    const context = rootWith({ hasLockfile: false, manifest: namedWorkspace() });
+
+    expect(messagesOf(planCargoWorkspace(context)))
+      .toStrictEqual([expect.stringContaining('Cargo.lock')]);
+  });
+
+  it('flags nothing for a named, locked virtual workspace', ({ expect }) => {
+    const context = rootWith({ manifest: namedWorkspace() });
+
+    expect(planCargoWorkspace(context)).toStrictEqual([]);
+  });
+
+  it('flags a virtual workspace without a metadata name', ({ expect }) => {
+    const context = rootWith({ manifest: '[workspace]\nmembers = ["crates/*"]\n' });
+
+    expect(messagesOf(planCargoWorkspace(context)))
+      .toStrictEqual([expect.stringContaining('[workspace.metadata]')]);
+  });
+
+  it('flags a workspace whose root is also a crate', ({ expect }) => {
+    const manifest = `[package]\nname = "${build.packageName()}"\nversion = "0.1.0"\n\n` +
+      namedWorkspace();
+    const context = rootWith({ manifest });
+
+    expect(messagesOf(planCargoWorkspace(context)))
+      .toStrictEqual([expect.stringContaining('virtual workspace')]);
+  });
+
+  it('flags nothing for a lone crate at the root', ({ expect }) => {
+    const manifest = `[package]\nname = "${build.packageName()}"\nversion = "0.1.0"\n`;
+
+    expect(planCargoWorkspace(rootWith({ manifest }))).toStrictEqual([]);
+  });
+
+  // An hk-only adopter has no generated turbo.json turning turbo's Cargo support on
+  it('flags nothing in a repository gtb does not build', ({ expect }) => {
+    const context = rootWith({
+      cli: { kind: 'path' },
+      manifest: '[workspace]\nmembers = ["crates/*"]\n',
+    });
+
+    expect(planCargoWorkspace(context)).toStrictEqual([]);
+  });
+});

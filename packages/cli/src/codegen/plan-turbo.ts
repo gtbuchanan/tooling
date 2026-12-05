@@ -2,11 +2,12 @@ import { readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import * as v from 'valibot';
 import { checkGenerateConfigs } from '#src/codegen/generate-tasks.js';
-import { generateTurboJson } from '#src/codegen/turbo-config.js';
-import { isGtbBuild } from '#src/core/discovery.js';
+import { type TurboJson, generateTurboJson } from '#src/codegen/turbo-config.js';
+import { type WorkspaceDiscovery, isGtbBuild } from '#src/core/discovery.js';
 import { jsonContent, sortKeysDeep } from '#src/core/file-writer.js';
 import { UnknownRecord } from '#src/core/schemas.js';
-import type { Finding, PlanContext } from '#src/tasks/toolchain.js';
+import { type Finding, type PlanContext, monorepoFlags } from '#src/tasks/toolchain.js';
+import { leaves } from '#src/toolchains/index.js';
 
 const TurboJsonSchema = v.looseObject({
   tasks: v.optional(UnknownRecord),
@@ -40,15 +41,38 @@ const expectedTasks = (
   ...Object.entries(actual).filter(([name]) => ignored.has(name)),
 ]);
 
-const planTurboJson = ({ discovery, ignored }: PlanContext): readonly Finding[] => {
+/*
+ * The root turbo.json as the file holds it and as sync would leave it: the
+ * generated tasks, with each ignored one as the file has it.
+ */
+interface TurboState {
+  readonly actual: Readonly<Record<string, unknown>>;
+  readonly expected: Readonly<Record<string, unknown>>;
+  readonly filePath: string;
+  readonly generated: TurboJson;
+  readonly text: string | undefined;
+}
+
+const readTurboState = ({ discovery, ignored }: PlanContext): TurboState => {
   const filePath = path.join(discovery.rootDir, 'turbo.json');
   const generated = generateTurboJson(discovery);
   const text = readText(filePath);
   const actual = text === undefined ? {} : parseTasks(text);
-  const content = jsonContent(sortKeysDeep({
-    ...generated,
-    tasks: expectedTasks(generated.tasks, actual, ignored),
-  }));
+
+  return {
+    actual,
+    expected: expectedTasks(generated.tasks, actual, ignored),
+    filePath,
+    generated,
+    text,
+  };
+};
+
+const planTurboJson = (
+  { actual, expected, filePath, generated, text }: TurboState,
+  ignored: ReadonlySet<string>,
+): readonly Finding[] => {
+  const content = jsonContent(sortKeysDeep({ ...generated, tasks: expected }));
   if (text === content) {
     return [];
   }
@@ -67,6 +91,32 @@ const planTurboJson = ({ discovery, ignored }: PlanContext): readonly Finding[] 
   }];
 };
 
+/*
+ * Under a flag that discovers packages beyond the JavaScript workspace,
+ * turbo treats a single-package repository as a monorepo whose root is
+ * `//`, so the bare keys gtb generates for the root's own leaves resolve to
+ * the discovered packages instead and silently stop running. A root with no
+ * leaves of its own loses nothing, counting the tasks sync would leave, so
+ * an ignored leaf the file lacks counts as none.
+ */
+const checkMonorepoFlags = (
+  discovery: WorkspaceDiscovery,
+  { expected, generated: { futureFlags = {} } }: TurboState,
+): readonly Finding[] => {
+  const flagged = monorepoFlags.filter(flag => Object.hasOwn(futureFlags, flag));
+  const hasRootLeaves = leaves.some(leaf => Object.hasOwn(expected, leaf.name));
+  const { isMonorepo, rootDir } = discovery;
+
+  return isMonorepo || !hasRootLeaves || flagged.length === 0
+    ? []
+    : [{
+        kind: 'problem',
+        message: `${rootDir}: ${flagged.join(', ')} makes turbo treat the repository as a ` +
+          'monorepo, so the root\'s own tasks would stop running — move the package under ' +
+          'a pnpm-workspace.yaml package glob',
+      }];
+};
+
 /**
  * The root `turbo.json`, which gtb generates whole, and the rules over the
  * package configurations its generate tasks need, which only a hand edit
@@ -77,9 +127,12 @@ export const planTurbo = (context: PlanContext): readonly Finding[] => {
     return [];
   }
 
+  const state = readTurboState(context);
+
   return [
-    ...planTurboJson(context),
+    ...planTurboJson(state, context.ignored),
     ...checkGenerateConfigs(context.discovery, context.ignored)
       .map((message): Finding => ({ kind: 'problem', message })),
+    ...checkMonorepoFlags(context.discovery, state),
   ];
 };
