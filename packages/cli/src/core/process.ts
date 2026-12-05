@@ -1,5 +1,5 @@
 import { constants } from 'node:os';
-import crossSpawn from 'cross-spawn';
+import { spawn } from 'cross-spawn';
 
 /**
  * Options for spawning a single command.
@@ -18,7 +18,7 @@ export const run = async (
   options?: RunOptions,
 ): Promise<void> => {
   await new Promise<void>((resolve, reject) => {
-    const child = crossSpawn(command, options?.args?.slice() ?? [], {
+    const child = spawn(command, options?.args?.slice() ?? [], {
       cwd: options?.cwd,
       ...(options?.env !== undefined && { env: options.env }),
       stdio: 'inherit',
@@ -42,11 +42,11 @@ export const capture = async (
   args: readonly string[],
 ): Promise<string> =>
   new Promise((resolve, reject) => {
-    const child = crossSpawn(command, [...args], {
+    const child = spawn(command, [...args], {
       stdio: ['ignore', 'pipe', 'inherit'],
     });
     let stdout = '';
-    child.stdout?.on('data', (chunk: Buffer) => {
+    child.stdout.on('data', (chunk: Buffer) => {
       stdout += chunk.toString('utf8');
     });
     child.on('error', reject);
@@ -159,7 +159,7 @@ export const execute = async (
   options: ExecuteOptions = {},
 ): Promise<ExecResult> =>
   new Promise((resolve, reject) => {
-    const child = crossSpawn(command, [...args], {
+    const child = spawn(command, [...args], {
       ...(options.cwd !== undefined && { cwd: options.cwd }),
       stdio: [options.input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
     });
@@ -211,7 +211,7 @@ export const trySpawn = async (
   args: readonly string[],
 ): Promise<boolean> =>
   new Promise((resolve, reject) => {
-    const child = crossSpawn(bin, [...args], { stdio: 'inherit' });
+    const child = spawn(bin, [...args], { stdio: 'inherit' });
     child.on('error', (err: NodeJS.ErrnoException) => {
       if (err.code === 'ENOENT') {
         resolve(false);

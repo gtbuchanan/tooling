@@ -1,7 +1,7 @@
 import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { defineCommand } from 'citty';
-import crossSpawn from 'cross-spawn';
+import { spawnSync } from 'cross-spawn';
 import * as v from 'valibot';
 import {
   type Manifest,
@@ -118,7 +118,7 @@ const execPnpmPack = (pkgDir: string, destination: string): void => {
   rmSync(destination, { force: true, recursive: true });
   mkdirSync(destination, { recursive: true });
 
-  const result = crossSpawn.sync(
+  const result = spawnSync(
     'pnpm',
     ['pack', '--pack-destination', destination],
     { cwd: pkgDir, stdio: 'inherit' },
