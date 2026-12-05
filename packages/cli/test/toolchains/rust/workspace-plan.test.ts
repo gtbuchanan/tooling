@@ -66,6 +66,21 @@ describe.concurrent(planCargoWorkspace, () => {
       .toStrictEqual([expect.stringContaining('[workspace.metadata]')]);
   });
 
+  it('flags a workspace whose root is also a crate', ({ expect }) => {
+    const manifest = `[package]\nname = "${build.packageName()}"\nversion = "0.1.0"\n\n` +
+      namedWorkspace();
+    const context = rootWith({ manifest });
+
+    expect(messagesOf(planCargoWorkspace(context)))
+      .toStrictEqual([expect.stringContaining('virtual workspace')]);
+  });
+
+  it('flags nothing for a lone crate at the root', ({ expect }) => {
+    const manifest = `[package]\nname = "${build.packageName()}"\nversion = "0.1.0"\n`;
+
+    expect(planCargoWorkspace(rootWith({ manifest }))).toStrictEqual([]);
+  });
+
   // An hk-only adopter has no generated turbo.json turning turbo's Cargo support on
   it('flags nothing in a repository gtb does not build', ({ expect }) => {
     const context = rootWith({

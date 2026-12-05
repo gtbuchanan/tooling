@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { parse } from 'smol-toml';
 import * as v from 'valibot';
+import { UnknownRecord } from '#src/core/schemas.js';
 
 const MetadataSchema = v.looseObject({ name: v.pipe(v.string(), v.nonEmpty()) });
 
@@ -25,6 +26,18 @@ export const readCargoManifest = (dir: string): unknown => {
     return undefined;
   }
 };
+
+const CrateWorkspaceSchema = v.looseObject({
+  package: UnknownRecord,
+  workspace: UnknownRecord,
+});
+
+/**
+ * Whether a manifest declares a workspace whose root is also a crate, a
+ * `[workspace]` beside a `[package]`, which turbo doesn't discover.
+ */
+export const isCrateWorkspace = (manifest: unknown): boolean =>
+  v.is(CrateWorkspaceSchema, manifest);
 
 /**
  * Whether a manifest declares the `[workspace.metadata]` `name` turbo names
