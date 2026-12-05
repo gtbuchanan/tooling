@@ -134,6 +134,24 @@ export interface Toolchain {
 const distinct = <T extends string>(values: readonly T[]): readonly T[] =>
   [...new Set(values)].toSorted(localeComparer);
 
+/*
+ * Two toolchains can run the same task under the same aggregate, which is
+ * one task. Under two aggregates it would be declared once and belong to
+ * both, which neither toolchain asked for.
+ */
+const distinctTasks = (tasks: readonly ToolTask[]): readonly ToolTask[] => {
+  const first = tasks.filter((task, index) =>
+    tasks.findIndex(other => other.name === task.name) === index);
+  const isConflicting = (task: ToolTask): boolean =>
+    tasks.some(other => other.name === task.name && other.aggregate !== task.aggregate);
+  const conflicting = first.filter(isConflicting).map(task => task.name);
+  if (conflicting.length > 0) {
+    throw new Error(`Tool tasks run under two aggregates: '${conflicting.join('\', \'')}'`);
+  }
+
+  return first;
+};
+
 /**
  * Every toolchain's turbo settings for the workspace, the flags and
  * aggregates deduplicated and in name order, since two toolchains can need
@@ -149,7 +167,7 @@ export const toolchainTurboSettings = (
   return {
     futureFlags: distinct(settings.flatMap(({ futureFlags }) => futureFlags ?? [])),
     runsUnder: distinct(settings.flatMap(({ runsUnder }) => runsUnder ?? [])),
-    tasks: settings.flatMap(({ tasks }) => tasks ?? []),
+    tasks: distinctTasks(settings.flatMap(({ tasks }) => tasks ?? [])),
   };
 };
 

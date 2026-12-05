@@ -3,9 +3,11 @@ import { type TaskEntry, aggregateTasks } from '#src/codegen/turbo-aggregates.js
 import type { WorkspaceDiscovery } from '#src/core/discovery.js';
 import { toPosixRelative } from '#src/core/paths.js';
 import { localeComparer } from '#src/core/sort.js';
+import { Aggregate } from '#src/tasks/aggregates.js';
 import { createTaskGraph, leafTasks } from '#src/tasks/graph.js';
 import {
   type FutureFlag,
+  type ToolTask,
   type TurboSettings,
   toolchainTurboSettings,
 } from '#src/tasks/toolchain.js';
@@ -47,6 +49,20 @@ const vendoredCliSources = (rootDir: string, cliDir: string): readonly string[] 
     .map(file => path.posix.join(rel, file));
 };
 
+/*
+ * A tool task named like a leaf or an aggregate would collapse into one
+ * key with it, and whichever entry came last would silently win.
+ */
+const rejectTakenNames = (tasks: readonly ToolTask[]): void => {
+  const taken = new Set<string>([...leaves.map(leaf => leaf.name), ...Object.values(Aggregate)]);
+  const clashing = tasks.map(task => task.name).filter(name => taken.has(name));
+  if (clashing.length === 0) {
+    return;
+  }
+
+  throw new Error(`Tool tasks take a leaf's or an aggregate's name: '${clashing.join('\', \'')}'`);
+};
+
 /**
  * Every task the workspace declares: the leaf tasks applying in it, the
  * tasks turbo runs for the toolchains' own tools, then the aggregates over
@@ -57,9 +73,10 @@ export const workspaceTasks = (
   discovery: WorkspaceDiscovery,
   settings: TurboSettings = toolchainTurboSettings(toolchains, discovery),
 ): readonly TaskEntry[] => {
+  const { runsUnder, tasks } = settings;
+  rejectTakenNames(tasks);
   const graph = createTaskGraph(leaves, discovery);
   const leafEntries = leafTasks(leaves, graph);
-  const { runsUnder, tasks } = settings;
 
   return [
     ...leafEntries,

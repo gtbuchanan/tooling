@@ -34,6 +34,14 @@ describe.concurrent('generateTurboJson (tool tasks)', () => {
     expect(result.tasks['check']).toStrictEqual({ dependsOn: [name] });
   });
 
+  // Both literals are names the generator already declares, which is what it rejects
+  it.for(['lint:eslint', 'lint'])('rejects a tool task named %s', (name, { expect }) => {
+    expect(() => generateTurboJson(
+      leaflessDiscovery(),
+      settingsWith({ aggregate: 'check', name }),
+    )).toThrow(`'${name}'`);
+  });
+
   it('makes a tool task under build a member of build', ({ expect }) => {
     const name = build.packageName();
 

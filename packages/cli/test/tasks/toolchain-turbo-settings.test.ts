@@ -41,6 +41,29 @@ describe.concurrent(toolchainTurboSettings, () => {
     expect(settings.tasks).toStrictEqual([second, first]);
   });
 
+  it('collects a task two toolchains name alike once', ({ expect }) => {
+    const task: ToolTask = { aggregate: 'check', name: build.packageName() };
+    const toolchains: readonly Toolchain[] = [
+      { registrations: [], turbo: () => ({ tasks: [task] }) },
+      { registrations: [], turbo: () => ({ tasks: [{ ...task }] }) },
+    ];
+
+    const settings = toolchainTurboSettings(toolchains, makeDiscovery([makePackage()]));
+
+    expect(settings.tasks).toStrictEqual([task]);
+  });
+
+  it('rejects one task name under two aggregates', ({ expect }) => {
+    const name = build.packageName();
+    const toolchains: readonly Toolchain[] = [
+      { registrations: [], turbo: () => ({ tasks: [{ aggregate: 'check', name }] }) },
+      { registrations: [], turbo: () => ({ tasks: [{ aggregate: 'build', name }] }) },
+    ];
+
+    expect(() => toolchainTurboSettings(toolchains, makeDiscovery([makePackage()])))
+      .toThrow(`'${name}'`);
+  });
+
   it('hands each toolchain the workspace', ({ expect }) => {
     const discovery = makeDiscovery([makePackage()]);
     const seen: WorkspaceDiscovery[] = [];
