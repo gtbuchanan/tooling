@@ -166,6 +166,16 @@ describe.concurrent('planTurbo (monorepo future flags)', () => {
     expect(problemsOf(plan(root))).toStrictEqual([expect.stringContaining('pnpm-workspace.yaml')]);
   });
 
+  // An ignored task the file lacks stays absent, so the root keeps no leaf to lose
+  it('reports nothing where every root leaf is ignored and absent', ({ expect }) => {
+    const { root } = createRoot();
+    writeCargoWorkspace(root);
+
+    const findings = plan(root, { ignored: new Set(['lint:eslint']) });
+
+    expect(problemsOf(findings)).toStrictEqual([]);
+  });
+
   it('reports nothing for a single-package root with no tasks of its own', ({ expect }) => {
     const root = createTempDir();
     writeJson(root, 'package.json', {
