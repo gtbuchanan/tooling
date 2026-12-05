@@ -239,7 +239,7 @@ catalogs:
       version: 0.10.0
     cross-spawn:
       specifier: ^7.0.6
-      version: 7.1.0
+      version: 7.1.1
     eslint:
       specifier: ^10.0.0
       version: 10.15.0
@@ -379,7 +379,7 @@ importers:
         version: 0.10.0
       cross-spawn:
         specifier: 'catalog:'
-        version: 7.1.0
+        version: 7.1.1
       eslint:
         specifier: 'catalog:'
         version: 10.15.0(jiti@2.7.0)(supports-color@7.2.0)
@@ -423,7 +423,7 @@ importers:
         version: 0.2.2
       cross-spawn:
         specifier: 'catalog:'
-        version: 7.1.0
+        version: 7.1.1
       find-up-simple:
         specifier: 'catalog:'
         version: 1.0.1
@@ -728,7 +728,7 @@ importers:
         version: 10.6.0
       cross-spawn:
         specifier: 'catalog:'
-        version: 7.1.0
+        version: 7.1.1
       find-up-simple:
         specifier: 'catalog:'
         version: 1.0.1
@@ -2118,8 +2118,8 @@ packages:
     resolution: {integrity: sha512-XGpFGbMLHwSt74YLTKho7Ib242qi6O8MSX+sRokV4oz7iKXvQWGYZthjIhjRGMxjzVkAubBO512dKGYcefmX3Q==}
     engines: {node: '>=6.4.0'}
 
-  cross-spawn@7.1.0:
-    resolution: {integrity: sha512-/PHUIV1x/hZLpJN8KmyV2aYkT8pll4RjQ59TmhwkL/9B4HdOtlBQ2pos6iB2cfVRzpGHk3HXlRa8sdVYrPjIYw==}
+  cross-spawn@7.1.1:
+    resolution: {integrity: sha512-5C1f5EJPk6MZcJQRmWrfv8T5Vo+9H/OIZTOJdrTAZlmQDeMdmZxMQD6IHJMkvmF253SajbDvJ8UHJy3xjj9tyA==}
     engines: {node: '>= 8'}
 
   css-declaration-sorter@7.4.0:
@@ -4626,7 +4626,7 @@ snapshots:
     dependencies:
       browserslist: 4.29.5
 
-  cross-spawn@7.1.0:
+  cross-spawn@7.1.1:
     dependencies:
       path-key: 3.1.1
       shebang-command: 2.0.0
@@ -4911,7 +4911,7 @@ snapshots:
       '@humanwhocodes/retry': 0.4.3
       '@types/estree': 1.0.11
       ajv: 6.15.0
-      cross-spawn: 7.1.0
+      cross-spawn: 7.1.1
       debug: 4.4.3(supports-color@7.2.0)
       escape-string-regexp: 4.0.0
       eslint-scope: 9.1.2
