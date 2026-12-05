@@ -13,8 +13,8 @@ import { cargoWorkspace } from '#src/toolchains/rust/capabilities.js';
  * built, and a bare `vitest` would hang `check` in watch mode. Renaming the
  * script is the author's call, so each is a problem rather than a write.
  */
-export const planTestScripts = ({ discovery }: PlanContext): readonly Finding[] =>
-  (isGtbBuild(discovery) && discovery.root.capabilities.has(cargoWorkspace)
+export const planTestScripts = ({ discovery, ignored }: PlanContext): readonly Finding[] =>
+  (isGtbBuild(discovery) && discovery.root.capabilities.has(cargoWorkspace) && !ignored.has('test')
     ? discovery.packages
         .filter(pkg => Object.hasOwn(pkg.manifest.scripts ?? {}, 'test'))
         .map((pkg): Finding => ({

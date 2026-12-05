@@ -41,6 +41,16 @@ describe.concurrent(planTestScripts, () => {
     expect(planTestScripts(contextOf(discovery))).toStrictEqual([]);
   });
 
+  it('flags nothing when test is ignored', ({ expect }) => {
+    const discovery = makeDiscovery(
+      [testingPackage(), makePackage()],
+      { capabilities: new Set([cargoWorkspace]), cli: gtbBuilt },
+    );
+
+    expect(planTestScripts({ ...contextOf(discovery), ignored: new Set(['test']) }))
+      .toStrictEqual([]);
+  });
+
   // An hk-only adopter has no generated turbo.json for the script to clash in
   it('flags nothing in a repository gtb does not build', ({ expect }) => {
     const discovery = makeDiscovery(
