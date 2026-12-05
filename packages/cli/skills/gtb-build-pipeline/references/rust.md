@@ -29,7 +29,7 @@ Never make a Cargo task depend on its own `^` task (`test` on `^test`): the work
 
 `check` also waits on turbo's own `test` task, which runs `cargo test --workspace` unfiltered and `cargo test --package=…` for each crate under `--filter` or `--affected`. That covers unit, integration and doc tests alike. gtb splits Rust tests into no fast and slow buckets: every test runs under `check`, and an expensive one can opt out the way libtest provides, with `#[ignore]`, which `cargo test -- --ignored` runs.
 
-`test` is a global task name, so a JavaScript package's own `test` script, if it has one, joins `check` too. gtb never writes one.
+`test` is a global task name, so a JavaScript package's own `test` script would join `check` too, without the `transit` and `^compile` edges gtb's own test leaves carry, and a bare `vitest` would sit in watch mode. `gtb verify` fails on any package holding one beside a root Cargo workspace: rename the script, or run its tests through a gtb leaf.
 
 ## Caching Cargo tasks
 
