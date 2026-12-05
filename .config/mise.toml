@@ -7,7 +7,7 @@ run = "pnpm install --frozen-lockfile"
 
 [tools]
 hk = "2.15.0"
-jactionlint = "v2.7.0"
+jactionlint = "v2.7.1"
 node = "26.14.0"
 # Exempt transitive `@yarnpkg/libzip` from aube's no-downgrade policy — its
 # latest is a benign manual publish missing the provenance its CI releases had.
