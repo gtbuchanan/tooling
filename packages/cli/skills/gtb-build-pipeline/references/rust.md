@@ -29,8 +29,9 @@ Never make a Cargo task depend on its own `^` task (`test` on `^test`): the work
 
 turbo disables caching for every Cargo task wherever Cargo config exists outside the repository, such as a `~/.cargo/config.toml`, because it cannot hash that config. `gtb sync` sets `cache: true` on `check` and `lint` to restore it, which trusts out-of-repository config not to change what a task produces.
 
-Most user-level settings don't: `build.rustc-wrapper` (sccache), `build.jobs`, `[net]`, `[http]`, `[alias]` and registry credentials. These do, and after a change to one turbo replays results built under the old value until the task's inputs change or the run passes `--force`:
+Most user-level settings don't: `build.rustc-wrapper` (sccache), `build.jobs`, `[net]`, `[http]` and registry credentials. These do, and after a change to one turbo replays results built under the old value until the task's inputs change or the run passes `--force`:
 
+- an `[alias]` named after an external subcommand, such as `clippy`, which cargo runs in its place (an alias named after a built-in such as `check` is ignored)
 - `build.rustflags`, and `rustflags` under `[target.<triple>]`
 - `[target.<triple>]` `linker` and `runner`
 - `[profile.*]`
