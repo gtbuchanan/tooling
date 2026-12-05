@@ -79,6 +79,25 @@ export type Finding =
 export type Plan = (context: PlanContext) => readonly Finding[];
 
 /**
+ * A turbo future flag a toolchain can turn on in the root `turbo.json`.
+ */
+export type FutureFlag = 'experimentalCargoWorkspaces';
+
+/**
+ * What a toolchain sets in the root `turbo.json` apart from its leaves' tasks.
+ */
+export interface TurboSettings {
+  /**
+   * Generated tasks the toolchain's tool runs under that turbo would leave
+   * uncached on the tool's behalf, which the toolchain opts back in with an
+   * explicit `cache: true`. A name the workspace declares no task for is
+   * skipped rather than declared.
+   */
+  readonly cached: readonly string[];
+  readonly futureFlags: readonly FutureFlag[];
+}
+
+/**
  * One toolchain: everything the CLI knows about a tool, held in the tool's own
  * module so adding one edits nothing central.
  */
@@ -91,7 +110,28 @@ export interface Toolchain {
   readonly detects?: readonly Capability[];
   readonly plan?: Plan;
   readonly registrations: readonly Registration[];
+  readonly turbo?: (discovery: WorkspaceDiscovery) => Partial<TurboSettings>;
 }
+
+const distinct = <T extends string>(values: readonly T[]): readonly T[] =>
+  [...new Set(values)].toSorted(localeComparer);
+
+/**
+ * Every toolchain's turbo settings for the workspace, each list deduplicated
+ * and in name order, since two toolchains can need the same flag.
+ */
+export const toolchainTurboSettings = (
+  toolchains: readonly Toolchain[],
+  discovery: WorkspaceDiscovery,
+): TurboSettings => {
+  const settings = toolchains.flatMap(({ turbo }) =>
+    (turbo === undefined ? [] : [turbo(discovery)]));
+
+  return {
+    cached: distinct(settings.flatMap(({ cached }) => cached ?? [])),
+    futureFlags: distinct(settings.flatMap(({ futureFlags }) => futureFlags ?? [])),
+  };
+};
 
 /**
  * Every capability the toolchains declare, which is what discovery looks for.
