@@ -85,6 +85,12 @@ export type Plan = (context: PlanContext) => readonly Finding[];
 export type FutureFlag = 'experimentalCargoWorkspaces';
 
 /**
+ * The future flags under which turbo discovers packages beyond the
+ * JavaScript workspace, which makes it treat any repository as a monorepo.
+ */
+export const monorepoFlags: readonly FutureFlag[] = ['experimentalCargoWorkspaces'];
+
+/**
  * A task turbo supplies the command for on a toolchain's behalf, as it runs
  * `cargo test` for a task named `test` in a Cargo crate, belonging to one of
  * gtb's aggregates.

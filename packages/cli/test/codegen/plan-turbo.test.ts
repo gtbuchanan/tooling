@@ -141,3 +141,39 @@ describe.concurrent(planTurbo, () => {
     expect(plan(root)).toStrictEqual([]);
   });
 });
+
+const writeCargoWorkspace = (root: string): void => {
+  const name = build.packageName();
+  writeFileSync(
+    path.join(root, 'Cargo.toml'),
+    `[workspace]\nmembers = ["crates/*"]\n\n[workspace.metadata]\nname = "${name}"\n`,
+  );
+};
+
+const problemsOf = (findings: readonly Finding[]): readonly string[] =>
+  findings.filter(finding => finding.kind === 'problem').map(finding => finding.message);
+
+/*
+ * turbo treats a repository as a monorepo once it discovers packages
+ * beyond the JavaScript workspace, so a single-package root's own tasks,
+ * keyed as package tasks, would resolve to those packages instead.
+ */
+describe.concurrent('planTurbo (monorepo future flags)', () => {
+  it('reports a single-package root with tasks of its own', ({ expect }) => {
+    const { root } = createRoot();
+    writeCargoWorkspace(root);
+
+    expect(problemsOf(plan(root))).toStrictEqual([expect.stringContaining('pnpm-workspace.yaml')]);
+  });
+
+  it('reports nothing for a single-package root with no tasks of its own', ({ expect }) => {
+    const root = createTempDir();
+    writeJson(root, 'package.json', {
+      devDependencies: { '@gtbuchanan/cli': build.semverRange() },
+      name: build.scopedPackageName(),
+    });
+    writeCargoWorkspace(root);
+
+    expect(problemsOf(plan(root))).toStrictEqual([]);
+  });
+});

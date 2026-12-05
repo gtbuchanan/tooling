@@ -9,7 +9,7 @@ turbo also needs:
 - A root `Cargo.lock`.
 - `/target` in the root `.gitignore`, as `cargo new` writes it. The workspace package's directory is the root, so turbo would otherwise hash each run's own build output and never hit the cache.
 
-`gtb verify` fails where turbo would refuse the workspace or its Cargo tasks: without a metadata `name`, every turbo run fails, JavaScript tasks included, and without a `Cargo.lock` every Cargo task fails, since turbo runs each with `--locked`. It also fails on a root `Cargo.toml` holding a `[package]` beside its `[workspace]`, which turbo doesn't discover, so no Cargo task would run: move the root crate into a member.
+`gtb verify` fails where turbo would refuse the workspace or its Cargo tasks: without a metadata `name`, every turbo run fails, JavaScript tasks included, and without a `Cargo.lock` every Cargo task fails, since turbo runs each with `--locked`. It also fails on a root `Cargo.toml` holding a `[package]` beside its `[workspace]`, which turbo doesn't discover, so no Cargo task would run: move the root crate into a member. And it fails on a Cargo workspace in a single-package repository whose root has tasks of its own: turbo treats the repository as a monorepo once Cargo support is on, so the root's own lint, type-check and tests would resolve to the crates and stop running. Move the JavaScript package under a `pnpm-workspace.yaml` package glob.
 
 Path dependencies give turbo the edges between crates, with nothing to declare.
 
