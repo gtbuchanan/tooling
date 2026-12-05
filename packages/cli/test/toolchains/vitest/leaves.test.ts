@@ -109,6 +109,18 @@ describe.concurrent(generateTurboJson, () => {
     expect(result.tasks['test:vitest:e2e']?.dependsOn).toStrictEqual(['pack', '^pack', 'transit']);
   });
 
+  it('test:vitest tasks share a cache entry between CI and local runs', ({ expect }) => {
+    const discovery = makeDiscovery([
+      makePackage({ capabilities: new Set([vitestE2e, vitestTests]) }),
+    ]);
+
+    const result = generateTurboJson(discovery);
+
+    expect(result.tasks['test:vitest:fast']).not.toHaveProperty('env');
+    expect(result.tasks['test:vitest:slow']).not.toHaveProperty('env');
+    expect(result.tasks['test:vitest:e2e']).not.toHaveProperty('env');
+  });
+
   it('test:vitest:e2e depends on transit when nothing is published', ({ expect }) => {
     const discovery = makeDiscovery([makePackage({ capabilities: new Set([vitestE2e]) })]);
 

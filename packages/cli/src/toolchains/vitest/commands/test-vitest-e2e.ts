@@ -1,5 +1,6 @@
 import { defineCommand } from 'citty';
 import { run } from '#src/core/process.js';
+import { pinnedCiDefaults } from '#src/toolchains/vitest/ci-defaults.js';
 import { testVitestE2eLeaf } from '#src/toolchains/vitest/leaves.js';
 import { blobFile } from '#src/toolchains/vitest/paths.js';
 
@@ -15,6 +16,7 @@ export const testVitestE2e = defineCommand({
     await run('vitest', {
       args: [
         'run',
+        ...pinnedCiDefaults(rawArgs),
         '--config',
         'vitest.config.e2e.ts',
         `--outputFile.blob=${blobFile.e2e}`,

@@ -48,7 +48,6 @@ export const testVitestFastLeaf: Leaf = {
   reports: [lcovReport(coverageDir.fast)],
   task: graph => ({
     dependsOn: unitTestDeps(graph),
-    env: ['CI'],
     inputs: testInputs,
     outputs: [`${coverageDir.fast}/**`, blobFile.fast],
   }),
@@ -64,7 +63,6 @@ export const testVitestSlowLeaf: Leaf = {
   reports: [lcovReport(coverageDir.slow)],
   task: graph => ({
     dependsOn: unitTestDeps(graph),
-    env: ['CI'],
     inputs: testInputs,
     outputs: [`${coverageDir.slow}/**`, blobFile.slow],
   }),
@@ -107,7 +105,6 @@ export const testVitestE2eLeaf: Leaf = {
       ...codegenDeps(graph),
       Aggregate.transit,
     ],
-    env: ['CI'],
     inputs: ['e2e/**', 'vitest.config.e2e.*'],
     outputs: [blobFile.e2e],
   }),

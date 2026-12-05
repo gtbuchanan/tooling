@@ -1,5 +1,6 @@
 import { defineCommand } from 'citty';
 import { run } from '#src/core/process.js';
+import { pinnedCiDefaults } from '#src/toolchains/vitest/ci-defaults.js';
 import { testVitestFastLeaf } from '#src/toolchains/vitest/leaves.js';
 import { blobFile, coverageDir } from '#src/toolchains/vitest/paths.js';
 
@@ -15,6 +16,7 @@ export const testVitestFast = defineCommand({
     await run('vitest', {
       args: [
         'run',
+        ...pinnedCiDefaults(rawArgs),
         '--tags-filter=!slow',
         `--outputFile.blob=${blobFile.fast}`,
         `--coverage.reportsDirectory=${coverageDir.fast}`,

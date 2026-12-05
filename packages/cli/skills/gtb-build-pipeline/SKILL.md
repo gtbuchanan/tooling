@@ -89,7 +89,7 @@ Leaf tasks, per-package, run via `gtb task <name>`:
 - `coverage:codecov:upload` — upload the coverage reports (CI only)
 - `deploy:skills` — symlink authored Agent Skills to agent directories
 
-Test tasks hash `CI` into their cache key (`env: ["CI"]` in `turbo.json`) so local and CI caches don't collide — Vitest uses different reporters and coverage settings under CI.
+Vitest tasks don't hash `CI`, so local and CI runs share cache entries. In exchange they pass `--allowOnly=false --update=none`, unless you forward either option yourself (`-u`).
 
 ### Root tasks
 

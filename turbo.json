@@ -228,9 +228,6 @@
         "^pack",
         "transit"
       ],
-      "env": [
-        "CI"
-      ],
       "inputs": [
         "e2e/**",
         "vitest.config.e2e.*"
@@ -243,9 +240,6 @@
       "dependsOn": [
         "^compile",
         "transit"
-      ],
-      "env": [
-        "CI"
       ],
       "inputs": [
         "bin/**",
@@ -264,9 +258,6 @@
       "dependsOn": [
         "^compile",
         "transit"
-      ],
-      "env": [
-        "CI"
       ],
       "inputs": [
         "bin/**",
