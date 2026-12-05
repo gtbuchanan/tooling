@@ -1,9 +1,10 @@
+import { isGtbBuild } from '#src/core/discovery.js';
 import type { Finding, PlanContext } from '#src/tasks/toolchain.js';
 import { cargoWorkspace } from '#src/toolchains/rust/capabilities.js';
 
 /**
- * Flags each package holding a `test` script where the root is a Cargo
- * workspace.
+ * Flags each package holding a `test` script where gtb builds the workspace
+ * and its root is a Cargo workspace.
  *
  * `check` waits on `test` so that turbo runs `cargo test` in each crate,
  * and `test` is a global name, so a JavaScript package's own `test` script
@@ -13,7 +14,7 @@ import { cargoWorkspace } from '#src/toolchains/rust/capabilities.js';
  * script is the author's call, so each is a problem rather than a write.
  */
 export const planTestScripts = ({ discovery }: PlanContext): readonly Finding[] =>
-  (discovery.root.capabilities.has(cargoWorkspace)
+  (isGtbBuild(discovery) && discovery.root.capabilities.has(cargoWorkspace)
     ? discovery.packages
         .filter(pkg => Object.hasOwn(pkg.manifest.scripts ?? {}, 'test'))
         .map((pkg): Finding => ({
