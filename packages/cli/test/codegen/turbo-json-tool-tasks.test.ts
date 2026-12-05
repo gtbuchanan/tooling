@@ -1,0 +1,36 @@
+import * as build from '@gtbuchanan/test-utils/builders';
+import { describe, it } from 'vitest';
+import { generateTurboJson } from '#src/codegen/turbo-config.js';
+import type { WorkspaceDiscovery } from '#src/core/discovery.js';
+import type { ToolTask, TurboSettings } from '#src/tasks/toolchain.js';
+import { makeDiscovery, monorepoOf } from '#test/helpers.js';
+
+// A monorepo whose packages no leaf applies to
+const leaflessDiscovery = (): WorkspaceDiscovery => makeDiscovery(monorepoOf());
+
+const settingsWith = (...tasks: readonly ToolTask[]): TurboSettings =>
+  ({ futureFlags: [], runsUnder: [], tasks });
+
+describe.concurrent('generateTurboJson (tool tasks)', () => {
+  it('declares a tool task, cached', ({ expect }) => {
+    const name = build.packageName();
+
+    const result = generateTurboJson(
+      leaflessDiscovery(),
+      settingsWith({ aggregate: 'check', name }),
+    );
+
+    expect(result.tasks[name]).toStrictEqual({ cache: true });
+  });
+
+  it('makes a tool task a member of its aggregate', ({ expect }) => {
+    const name = build.packageName();
+
+    const result = generateTurboJson(
+      leaflessDiscovery(),
+      settingsWith({ aggregate: 'check', name }),
+    );
+
+    expect(result.tasks['check']).toStrictEqual({ dependsOn: [name] });
+  });
+});

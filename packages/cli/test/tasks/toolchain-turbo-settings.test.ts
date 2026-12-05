@@ -1,6 +1,7 @@
+import * as build from '@gtbuchanan/test-utils/builders';
 import { describe, it } from 'vitest';
 import type { WorkspaceDiscovery } from '#src/core/discovery.js';
-import { type Toolchain, toolchainTurboSettings } from '#src/tasks/toolchain.js';
+import { type ToolTask, type Toolchain, toolchainTurboSettings } from '#src/tasks/toolchain.js';
 import { makeDiscovery, makePackage } from '#test/helpers.js';
 
 describe.concurrent(toolchainTurboSettings, () => {
@@ -25,6 +26,19 @@ describe.concurrent(toolchainTurboSettings, () => {
     const settings = toolchainTurboSettings(toolchains, makeDiscovery([makePackage()]));
 
     expect(settings.runsUnder).toStrictEqual(['check', 'lint']);
+  });
+
+  it('collects every toolchain\'s tasks in registry order', ({ expect }) => {
+    const first: ToolTask = { aggregate: 'check', name: build.packageName() };
+    const second: ToolTask = { aggregate: 'test:slow', name: build.packageName() };
+    const toolchains: readonly Toolchain[] = [
+      { registrations: [], turbo: () => ({ tasks: [second] }) },
+      { registrations: [], turbo: () => ({ tasks: [first] }) },
+    ];
+
+    const settings = toolchainTurboSettings(toolchains, makeDiscovery([makePackage()]));
+
+    expect(settings.tasks).toStrictEqual([second, first]);
   });
 
   it('hands each toolchain the workspace', ({ expect }) => {

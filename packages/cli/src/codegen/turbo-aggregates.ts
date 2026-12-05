@@ -1,6 +1,7 @@
 import { Aggregate, type AggregateName } from '#src/tasks/aggregates.js';
 import { workspaceGenerateScripts } from '#src/tasks/edges.js';
 import type { TaskGraph } from '#src/tasks/leaf.js';
+import type { TurboSettings } from '#src/tasks/toolchain.js';
 import { type TurboTask, topo } from '#src/tasks/turbo-task.js';
 
 /**
@@ -101,18 +102,27 @@ const declared = (entries: readonly TaskEntry[], names: readonly string[]): read
   names.filter(name => entries.some(([key]) => key === name));
 
 /**
+ * What the toolchains' own tools add to the aggregates: those they run
+ * under, and the tasks turbo runs for them under names of their own.
+ */
+export type ToolSettings = Pick<TurboSettings, 'runsUnder' | 'tasks'>;
+
+/**
  * The aggregate tasks, and the `generate` and `transit` nodes, for the
- * leaf tasks the workspace declares and the aggregates the toolchains' own
- * tools run under.
+ * leaf tasks the workspace declares and the toolchains' own tools.
  */
 export const aggregateTasks = (
   graph: TaskGraph,
   leafEntries: readonly TaskEntry[],
-  runsUnder: readonly AggregateName[] = [],
+  { runsUnder, tasks }: ToolSettings,
 ): readonly TaskEntry[] => {
   const leafAggregate = aggregateOf(runsUnder);
+  const membersOf = (name: AggregateName): readonly string[] => [
+    ...graph.membersOf(name),
+    ...tasks.filter(task => task.aggregate === name).map(task => task.name),
+  ];
   const leafAggregates = (names: readonly AggregateName[]): readonly TaskEntry[] =>
-    names.flatMap(name => leafAggregate(name, graph.membersOf(name)));
+    names.flatMap(name => leafAggregate(name, membersOf(name)));
   const kinds = leafAggregates([
     Aggregate.typecheck,
     Aggregate.compile,
@@ -121,7 +131,7 @@ export const aggregateTasks = (
   ]);
   const check = leafAggregate(Aggregate.check, [
     ...declared(kinds, [Aggregate.typecheck, Aggregate.lint]),
-    ...graph.membersOf(Aggregate.check),
+    ...membersOf(Aggregate.check),
   ]);
   const tests = leafAggregates([
     Aggregate.testSlow,

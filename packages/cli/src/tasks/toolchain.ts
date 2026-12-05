@@ -85,6 +85,16 @@ export type Plan = (context: PlanContext) => readonly Finding[];
 export type FutureFlag = 'experimentalCargoWorkspaces';
 
 /**
+ * A task turbo supplies the command for on a toolchain's behalf, as it runs
+ * `cargo test` for a task named `test` in a Cargo crate, belonging to one of
+ * gtb's aggregates.
+ */
+export interface ToolTask {
+  readonly aggregate: AggregateName;
+  readonly name: string;
+}
+
+/**
  * What a toolchain sets in the root `turbo.json` apart from its leaves' tasks.
  */
 export interface TurboSettings {
@@ -97,6 +107,12 @@ export interface TurboSettings {
    * explicitly, since turbo may leave the tool's tasks uncached otherwise.
    */
   readonly runsUnder: readonly AggregateName[];
+  /**
+   * Tasks turbo supplies the command for under a name of their own rather
+   * than an aggregate's. Each is declared, cached explicitly for the same
+   * reason, and made a member of its aggregate.
+   */
+  readonly tasks: readonly ToolTask[];
 }
 
 /**
@@ -119,8 +135,9 @@ const distinct = <T extends string>(values: readonly T[]): readonly T[] =>
   [...new Set(values)].toSorted(localeComparer);
 
 /**
- * Every toolchain's turbo settings for the workspace, each list deduplicated
- * and in name order, since two toolchains can need the same flag.
+ * Every toolchain's turbo settings for the workspace, the flags and
+ * aggregates deduplicated and in name order, since two toolchains can need
+ * the same flag, and the tasks in registry order.
  */
 export const toolchainTurboSettings = (
   toolchains: readonly Toolchain[],
@@ -132,6 +149,7 @@ export const toolchainTurboSettings = (
   return {
     futureFlags: distinct(settings.flatMap(({ futureFlags }) => futureFlags ?? [])),
     runsUnder: distinct(settings.flatMap(({ runsUnder }) => runsUnder ?? [])),
+    tasks: settings.flatMap(({ tasks }) => tasks ?? []),
   };
 };
 
