@@ -27,19 +27,19 @@ Never make a Cargo task depend on its own `^` task (`test` on `^test`): the work
 
 ## Rust tests under `check`
 
-`check` also waits on turbo's own `test` task, which runs `cargo test --workspace` unfiltered and `cargo test --package=…` for each crate under `--filter` or `--affected`. That covers unit, integration and doc tests alike. gtb splits Rust tests into no fast and slow buckets: every test runs under `check`, and an expensive one can opt out the way libtest provides, with `#[ignore]`, which `cargo test -- --ignored` runs.
+`check` also waits on turbo's own `test` task, which runs `cargo test --workspace` unfiltered and `cargo test --package=…` for each crate under `--filter` or `--affected`. That covers unit, integration and doc tests alike. gtb does not split Rust tests into fast and slow buckets: every test runs under `check`, and an expensive one can opt out the way libtest provides, with `#[ignore]`, which `cargo test -- --ignored` runs.
 
 `test` is a global task name, so a JavaScript package's own `test` script would join `check` too, without the `transit` and `^compile` edges gtb's own test leaves carry, and a bare `vitest` would sit in watch mode. `gtb verify` fails on any package holding one beside a root Cargo workspace: rename the script, or run its tests through a gtb leaf.
 
 ## Caching Cargo tasks
 
-turbo disables caching for every Cargo task wherever Cargo config exists outside the repository, such as a `~/.cargo/config.toml`, because it cannot hash that config. `gtb sync` sets `cache: true` on `check` and `lint` to restore it, which trusts out-of-repository config not to change what a task produces.
+turbo disables caching for every Cargo task wherever Cargo config exists outside the repository, such as a `~/.cargo/config.toml`, because it cannot hash that config. `gtb sync` sets `cache: true` on `check`, `lint` and `test` to restore it, which trusts out-of-repository config not to change what a task produces.
 
 Most user-level settings don't: `build.rustc-wrapper` (sccache), `build.jobs`, `[net]`, `[http]` and registry credentials. These do, and after a change to one turbo replays results built under the old value until the task's inputs change or the run passes `--force`:
 
 - an `[alias]` named after an external subcommand, such as `clippy`, which cargo runs in its place (an alias named after a built-in such as `check` is ignored)
 - `build.rustflags`, and `rustflags` under `[target.<triple>]`
-- `[target.<triple>]` `linker` and `runner`
+- `[target.<triple>]` `linker`, and `runner`, which `cargo test` runs every test binary through
 - `[profile.*]`
 - `build.target` and `build.target-dir`
 
