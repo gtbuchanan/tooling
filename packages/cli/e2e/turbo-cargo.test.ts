@@ -125,6 +125,11 @@ describe.concurrent('Cargo workspaces through turbo', () => {
       'check',
       `--filter=${workspace.workspaceName}`,
       localCacheOnly,
+      /*
+       * Under GitHub Actions turbo groups each task's log and drops the
+       * task prefix from its status line, which the assertions read.
+       */
+      '--log-order=stream',
     ];
     const first = await fixture.run('gtb', args);
 
