@@ -1,7 +1,7 @@
 import { realpathSync } from 'node:fs';
 import { faker } from '@faker-js/faker';
 import { describe, it } from 'vitest';
-import { capture, execute, resolveExitCode } from '#src/core/process.js';
+import { capture, execute, resolveExitCode, run, trySpawn } from '#src/core/process.js';
 import { createTempDir } from '#test/helpers.js';
 
 /*
@@ -148,6 +148,62 @@ describe.concurrent(execute, () => {
     const { exitCode } = await execute(process.execPath, ['-e', script]);
 
     expect(exitCode).not.toBe(0);
+  });
+});
+
+/*
+ * run and trySpawn inherit stdio, so there is no stream to read back: each
+ * child reports what it observed through its exit code instead.
+ */
+describe.concurrent(run, () => {
+  it('resolves on a zero exit', async ({ expect }) => {
+    await expect(run(process.execPath, { args: ['-e', 'process.exit(0)'] }))
+      .resolves.toBeUndefined();
+  });
+
+  it('rejects on a non-zero exit', async ({ expect }) => {
+    await expect(run(process.execPath, { args: ['-e', 'process.exit(3)'] }))
+      .rejects.toThrow('exited with code 3');
+  });
+
+  it('rejects when the command cannot be spawned', async ({ expect }) => {
+    await expect(run('gtb-no-such-binary-xyz'))
+      .rejects.toHaveProperty('code', 'ENOENT');
+  });
+
+  it('runs the child in the given directory', async ({ expect }) => {
+    const cwd = realpathSync(createTempDir());
+    const actual = 'require("node:fs").realpathSync(process.cwd())';
+    const script = `process.exit(${actual} === ${JSON.stringify(cwd)} ? 0 : 1)`;
+
+    await expect(run(process.execPath, { args: ['-e', script], cwd }))
+      .resolves.toBeUndefined();
+  });
+
+  it('runs the child with the given environment', async ({ expect }) => {
+    const value = faker.string.alphanumeric(12);
+    const script = `process.exit(process.env.GTB_RUN_TEST === ${JSON.stringify(value)} ? 0 : 1)`;
+
+    await expect(run(process.execPath, {
+      args: ['-e', script],
+      env: { ...process.env, GTB_RUN_TEST: value },
+    })).resolves.toBeUndefined();
+  });
+});
+
+describe.concurrent(trySpawn, () => {
+  it('resolves true on a zero exit', async ({ expect }) => {
+    await expect(trySpawn(process.execPath, ['-e', 'process.exit(0)']))
+      .resolves.toBe(true);
+  });
+
+  it('resolves false when the command is not found', async ({ expect }) => {
+    await expect(trySpawn('gtb-no-such-binary-xyz', [])).resolves.toBe(false);
+  });
+
+  it('rejects on a non-zero exit', async ({ expect }) => {
+    await expect(trySpawn(process.execPath, ['-e', 'process.exit(3)']))
+      .rejects.toThrow('exited with code 3');
   });
 });
 
