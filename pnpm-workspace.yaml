@@ -12,7 +12,6 @@ catalog:
   '@prettier/plugin-xml': ^3.4.2
   '@stylistic/eslint-plugin': ^6.0.0
   '@tsconfig/strictest': ^2.0.8
-  '@types/cross-spawn': ^6.0.6
   '@types/hosted-git-info': ^3.0.5
   '@types/mdast': ^4.0.4
   '@types/node': ^26.0.0

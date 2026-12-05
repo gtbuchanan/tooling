@@ -1,5 +1,5 @@
 import type { SpawnOptions, SpawnSyncOptions } from 'node:child_process';
-import crossSpawn from 'cross-spawn';
+import { spawn, spawnSync } from 'cross-spawn';
 
 /**
  * Result of a child process execution.
@@ -141,7 +141,7 @@ const maxOutputBytes = 10_000_000;
  * Throws on spawn error or non-zero exit. Internal to the test-utils package.
  */
 export const exec = (command: string, args: readonly string[], options: SpawnSyncOptions): void => {
-  const result = crossSpawn.sync(command, [...args], {
+  const result = spawnSync(command, [...args], {
     ...options,
     maxBuffer: maxOutputBytes,
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -227,7 +227,7 @@ export const runCommand = (
   args: readonly string[],
   options: SpawnOptions,
 ): Promise<CommandResult> => new Promise((resolve, reject) => {
-  const child = crossSpawn(command, args, {
+  const child = spawn(command, args, {
     ...options,
     stdio: 'pipe',
   });
@@ -235,10 +235,10 @@ export const runCommand = (
   let stdout = '';
   let stderr = '';
 
-  child.stdout?.setEncoding('utf8').on('data', (chunk: string) => {
+  child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
     stdout += chunk;
   });
-  child.stderr?.setEncoding('utf8').on('data', (chunk: string) => {
+  child.stderr.setEncoding('utf8').on('data', (chunk: string) => {
     stderr += chunk;
   });
 

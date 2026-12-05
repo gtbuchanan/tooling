@@ -31,7 +31,6 @@
     "@gtbuchanan/tsconfig": "workspace:*",
     "@gtbuchanan/vitest-config": "workspace:*",
     "@tsconfig/strictest": "catalog:",
-    "@types/cross-spawn": "catalog:",
     "@types/node": "catalog:",
     "@vitest/coverage-v8": "catalog:",
     "console-fail-test": "catalog:",

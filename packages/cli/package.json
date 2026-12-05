@@ -42,7 +42,6 @@
     "@gtbuchanan/eslint-config": "workspace:*",
     "@gtbuchanan/test-utils": "workspace:*",
     "@gtbuchanan/vitest-config": "workspace:*",
-    "@types/cross-spawn": "catalog:",
     "@types/hosted-git-info": "catalog:",
     "eslint": "catalog:",
     "tsdown": "catalog:",
