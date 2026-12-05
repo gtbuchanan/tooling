@@ -71,7 +71,7 @@ lint:eslint → deploy:skills → build
 check + compile + pack → build:ci → build
 ```
 
-This is the maximal graph. Every node and edge above is capability-conditional — `gtb sync` emits only what the workspace's tools call for, so a workspace that publishes nothing gets no `^compile` edge on its test tasks (and no `compile:ts`, `pack:npm`, or `pack` at all), and one without ESLint gets no `lint:eslint`.
+This is the maximal graph. Every node and edge is capability-conditional: a workspace that publishes nothing gets no `^compile`, `compile:ts`, `pack:npm` or `pack`, and one without ESLint gets no `lint:eslint`. A root Cargo workspace adds its crates ([Rust reference](references/rust.md)).
 
 Leaf tasks, per-package, run via `gtb task <name>`:
 

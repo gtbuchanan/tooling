@@ -2,6 +2,7 @@ import type { SubCommandsDef } from 'citty';
 import type { Capability } from '#src/core/capability.js';
 import type { WorkspaceDiscovery } from '#src/core/discovery.js';
 import { localeComparer } from '#src/core/sort.js';
+import type { AggregateName } from '#src/tasks/aggregates.js';
 import type {
   Leaf,
   PublishingLeaf,
@@ -79,6 +80,26 @@ export type Finding =
 export type Plan = (context: PlanContext) => readonly Finding[];
 
 /**
+ * A turbo future flag a toolchain can turn on in the root `turbo.json`.
+ */
+export type FutureFlag = 'experimentalCargoWorkspaces';
+
+/**
+ * What a toolchain sets in the root `turbo.json` apart from its leaves' tasks.
+ */
+export interface TurboSettings {
+  readonly futureFlags: readonly FutureFlag[];
+  /**
+   * Aggregates the toolchain's tool runs a task of its own under, one turbo
+   * supplies the command for rather than a leaf, as turbo runs clippy under
+   * `lint` in a Cargo crate. Each is declared even where no leaf feeds it,
+   * so it still runs and its parents still wait on it, and cached
+   * explicitly, since turbo may leave the tool's tasks uncached otherwise.
+   */
+  readonly runsUnder: readonly AggregateName[];
+}
+
+/**
  * One toolchain: everything the CLI knows about a tool, held in the tool's own
  * module so adding one edits nothing central.
  */
@@ -91,7 +112,28 @@ export interface Toolchain {
   readonly detects?: readonly Capability[];
   readonly plan?: Plan;
   readonly registrations: readonly Registration[];
+  readonly turbo?: (discovery: WorkspaceDiscovery) => Partial<TurboSettings>;
 }
+
+const distinct = <T extends string>(values: readonly T[]): readonly T[] =>
+  [...new Set(values)].toSorted(localeComparer);
+
+/**
+ * Every toolchain's turbo settings for the workspace, each list deduplicated
+ * and in name order, since two toolchains can need the same flag.
+ */
+export const toolchainTurboSettings = (
+  toolchains: readonly Toolchain[],
+  discovery: WorkspaceDiscovery,
+): TurboSettings => {
+  const settings = toolchains.flatMap(({ turbo }) =>
+    (turbo === undefined ? [] : [turbo(discovery)]));
+
+  return {
+    futureFlags: distinct(settings.flatMap(({ futureFlags }) => futureFlags ?? [])),
+    runsUnder: distinct(settings.flatMap(({ runsUnder }) => runsUnder ?? [])),
+  };
+};
 
 /**
  * Every capability the toolchains declare, which is what discovery looks for.

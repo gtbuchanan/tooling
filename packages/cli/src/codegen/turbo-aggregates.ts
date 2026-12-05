@@ -80,38 +80,50 @@ const transitNode = (leafEntries: readonly TaskEntry[]): readonly TaskEntry[] =>
 
 /*
  * An aggregate is declared only where it has members, since a dependsOn
- * naming a task the graph does not declare fails the run. Root tasks are
- * members in their own right: turbo does not roll them into the bare task
- * name when resolving deps.
+ * naming a task the graph does not declare fails the run, or where a
+ * toolchain's own tool runs under it, since turbo supplies that task's
+ * command in place of a member. Root tasks are members in their own right:
+ * turbo does not roll them into the bare task name when resolving deps.
  */
+const aggregateOf = (runsUnder: readonly AggregateName[]) =>
+  (name: AggregateName, members: readonly string[]): readonly TaskEntry[] => {
+    if (members.length > 0) {
+      return [[name, { dependsOn: members }]];
+    }
+
+    return runsUnder.includes(name) ? [[name, {}]] : [];
+  };
+
 const aggregate = (name: string, members: readonly string[]): readonly TaskEntry[] =>
   members.length > 0 ? [[name, { dependsOn: members }]] : [];
 
 const declared = (entries: readonly TaskEntry[], names: readonly string[]): readonly string[] =>
   names.filter(name => entries.some(([key]) => key === name));
 
-const leafAggregates = (graph: TaskGraph, names: readonly AggregateName[]): readonly TaskEntry[] =>
-  names.flatMap(name => aggregate(name, graph.membersOf(name)));
-
 /**
  * The aggregate tasks, and the `generate` and `transit` nodes, for the
- * leaf tasks the workspace declares.
+ * leaf tasks the workspace declares and the aggregates the toolchains' own
+ * tools run under.
  */
 export const aggregateTasks = (
   graph: TaskGraph,
   leafEntries: readonly TaskEntry[],
+  runsUnder: readonly AggregateName[] = [],
 ): readonly TaskEntry[] => {
-  const kinds = leafAggregates(graph, [
+  const leafAggregate = aggregateOf(runsUnder);
+  const leafAggregates = (names: readonly AggregateName[]): readonly TaskEntry[] =>
+    names.flatMap(name => leafAggregate(name, graph.membersOf(name)));
+  const kinds = leafAggregates([
     Aggregate.typecheck,
     Aggregate.compile,
     Aggregate.pack,
     Aggregate.lint,
   ]);
-  const check = aggregate(Aggregate.check, [
+  const check = leafAggregate(Aggregate.check, [
     ...declared(kinds, [Aggregate.typecheck, Aggregate.lint]),
     ...graph.membersOf(Aggregate.check),
   ]);
-  const tests = leafAggregates(graph, [
+  const tests = leafAggregates([
     Aggregate.testSlow,
     Aggregate.testE2e,
     Aggregate.coverageMerge,
