@@ -20,7 +20,7 @@ turbo runs a Cargo command for every task whose name it recognises, and three of
 | `check`   | `cargo check --package=…`  | `cargo check --workspace`  |
 | `build`   | `cargo build --package=…`  | none                       |
 
-An unfiltered run takes the workspace package's command; `--filter` and `--affected` take each crate's. `check` therefore runs `cargo check` after clippy has already type-checked the same code, `build:ci` included. Clippy shares dependency artifacts with `cargo check`, so the repeat covers only the workspace's own crates.
+An unfiltered run takes the workspace package's command; `--filter` and `--affected` take each crate's. turbo runs these even where `turbo.json` declares no such task, but only a declared `check` waits on `lint`, so `gtb sync` declares both for a Cargo workspace whether or not a JavaScript leaf feeds them. `check` therefore runs `cargo check` after clippy has already type-checked the same code, `build:ci` included. Clippy shares dependency artifacts with `cargo check`, so the repeat covers only the workspace's own crates.
 
 Never make a Cargo task depend on its own `^` task (`test` on `^test`): the workspace package depends on every crate, so an unfiltered run would then run each crate's command and the workspace-wide one too.
 

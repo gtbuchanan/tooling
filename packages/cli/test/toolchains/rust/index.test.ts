@@ -23,13 +23,13 @@ describe.concurrent('rustToolchain turbo settings', () => {
    * turbo disables caching for Cargo tasks wherever Cargo config exists
    * outside the repository, even config that changes no output.
    */
-  it('caches the aggregates Cargo runs under', ({ expect }) => {
+  it('runs under the aggregates Cargo commands back', ({ expect }) => {
     const discovery = makeDiscovery(
       [makePackage()],
       { capabilities: new Set([cargoWorkspace]) },
     );
 
-    expect(turboSettings(discovery)).toHaveProperty('cached', ['check', 'lint']);
+    expect(turboSettings(discovery)).toHaveProperty('runsUnder', ['check', 'lint']);
   });
 
   it('asks for nothing where only a package is a Cargo workspace', ({ expect }) => {

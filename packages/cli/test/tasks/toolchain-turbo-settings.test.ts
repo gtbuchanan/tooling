@@ -16,15 +16,15 @@ describe.concurrent(toolchainTurboSettings, () => {
     expect(settings.futureFlags).toStrictEqual(['experimentalCargoWorkspaces']);
   });
 
-  it('collects every toolchain\'s cached tasks once each, in name order', ({ expect }) => {
+  it('collects every toolchain\'s aggregates once each, in name order', ({ expect }) => {
     const toolchains: readonly Toolchain[] = [
-      { registrations: [], turbo: () => ({ cached: ['lint', 'check'] }) },
-      { registrations: [], turbo: () => ({ cached: ['check'] }) },
+      { registrations: [], turbo: () => ({ runsUnder: ['lint', 'check'] }) },
+      { registrations: [], turbo: () => ({ runsUnder: ['check'] }) },
     ];
 
     const settings = toolchainTurboSettings(toolchains, makeDiscovery([makePackage()]));
 
-    expect(settings.cached).toStrictEqual(['check', 'lint']);
+    expect(settings.runsUnder).toStrictEqual(['check', 'lint']);
   });
 
   it('hands each toolchain the workspace', ({ expect }) => {

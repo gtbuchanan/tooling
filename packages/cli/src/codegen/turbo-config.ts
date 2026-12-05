@@ -49,13 +49,19 @@ const vendoredCliSources = (rootDir: string, cliDir: string): readonly string[] 
 
 /**
  * Every task the workspace declares: the leaf tasks applying in it, then the
- * aggregates over them.
+ * aggregates over them and over the toolchains' own tools, with the settings
+ * the registered toolchains ask for unless others are given.
  */
-export const workspaceTasks = (discovery: WorkspaceDiscovery): readonly TaskEntry[] => {
+export const workspaceTasks = (
+  discovery: WorkspaceDiscovery,
+  { runsUnder }: TurboSettings = toolchainTurboSettings(toolchains, discovery),
+): readonly TaskEntry[] => {
   const graph = createTaskGraph(leaves, discovery);
   const leafEntries = leafTasks(leaves, graph);
 
-  return [...leafEntries, ...aggregateTasks(graph, leafEntries)];
+  return [...leafEntries, ...aggregateTasks(graph, leafEntries, runsUnder)]
+    .map(([name, task]): TaskEntry =>
+      [name, runsUnder.some(aggregate => aggregate === name) ? { ...task, cache: true } : task]);
 };
 
 /**
@@ -64,8 +70,9 @@ export const workspaceTasks = (discovery: WorkspaceDiscovery): readonly TaskEntr
  */
 export const generateTurboJson = (
   discovery: WorkspaceDiscovery,
-  { cached, futureFlags }: TurboSettings = toolchainTurboSettings(toolchains, discovery),
+  settings: TurboSettings = toolchainTurboSettings(toolchains, discovery),
 ): TurboJson => {
+  const { futureFlags } = settings;
   /*
    * Self-hosted workspaces vendor tool-config packages (eslint-config,
    * vitest-config) internally. Turbo hashes internal dependencies by their
@@ -82,8 +89,7 @@ export const generateTurboJson = (
     ? ['pnpm-lock.yaml', ...vendoredCliSources(rootDir, cli.dir)]
     : [];
   const globalDependencies = [...miseFiles, ...selfHosted].toSorted(localeComparer);
-  const tasks = workspaceTasks(discovery).map(([name, task]): TaskEntry =>
-    [name, cached.includes(name) ? { ...task, cache: true } : task]);
+  const tasks = workspaceTasks(discovery, settings);
 
   return {
     $schema: 'https://turbo.build/schema.json',

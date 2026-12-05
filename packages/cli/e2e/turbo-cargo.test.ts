@@ -34,15 +34,30 @@ interface CargoWorkspace {
 }
 
 /*
- * A monorepo holding a virtual Cargo workspace with one crate, beside an
- * ESLint package. gtb declares `lint` and `check` only for the leaves that
- * feed them, so the package is what puts clippy under `check`.
+ * An ESLint package beside the crates, whose `lint:eslint` leaf would
+ * declare `lint` and `check` even without the Rust toolchain.
  */
-const writeCargoWorkspace = (dir: string): CargoWorkspace => {
+const writeEslintPackage = (dir: string): Readonly<Record<string, unknown>> => {
   const packageName = build.packageName();
+  const pkgPath = `packages/${packageName}`;
+  writeJson(dir, `${pkgPath}/package.json`, { name: packageName, version: '0.0.0' });
+  writeText(dir, `${pkgPath}/eslint.config.js`, 'export default [];\n');
+
+  // npm never ran in this nested workspace, so its lockfile entries are written by hand
+  return {
+    [`node_modules/${packageName}`]: { link: true, resolved: pkgPath },
+    [pkgPath]: { name: packageName, version: '0.0.0' },
+  };
+};
+
+/*
+ * A monorepo holding a virtual Cargo workspace with one crate, and an ESLint
+ * package beside it where asked for.
+ */
+const writeCargoWorkspace = (dir: string, hasEslintPackage: boolean): CargoWorkspace => {
   const crateName = `${build.packageName()}-crate`;
   const workspaceName = `${build.packageName()}-workspace`;
-  const pkgPath = `packages/${packageName}`;
+  const lockedPackages = hasEslintPackage ? writeEslintPackage(dir) : {};
   writeText(dir, 'pnpm-workspace.yaml', "packages:\n  - 'packages/*'\n");
   /*
    * turbo hashes every file it doesn't ignore, and the workspace package's
@@ -58,18 +73,11 @@ const writeCargoWorkspace = (dir: string): CargoWorkspace => {
     version: build.semverVersion(),
     workspaces: ['packages/*'],
   });
-  // npm never ran in this nested workspace, so declare its package by hand
   writeJson(dir, 'package-lock.json', {
     lockfileVersion: 3,
-    packages: {
-      '': { workspaces: ['packages/*'] },
-      [`node_modules/${packageName}`]: { link: true, resolved: pkgPath },
-      [pkgPath]: { name: packageName, version: '0.0.0' },
-    },
+    packages: { '': { workspaces: ['packages/*'] }, ...lockedPackages },
     requires: true,
   });
-  writeJson(dir, `${pkgPath}/package.json`, { name: packageName, version: '0.0.0' });
-  writeText(dir, `${pkgPath}/eslint.config.js`, 'export default [];\n');
   writeText(dir, 'Cargo.toml', [
     '[workspace]',
     'members = ["crates/*"]',
@@ -99,13 +107,20 @@ const writeCargoWorkspace = (dir: string): CargoWorkspace => {
   return { crateName, dir, workspaceName };
 };
 
-/* eslint-disable vitest/max-expects --
-   Each step of a turbo run is its own observable outcome: the command
-   succeeded, cargo ran, the cache behaved as configured */
 describe.concurrent('Cargo workspaces through turbo', () => {
-  it('caches check\'s Cargo tasks despite Cargo config outside the repo', async ({ expect }) => {
+  /*
+   * Without the ESLint package no leaf declares `lint` or `check`, so the
+   * Rust toolchain alone has to.
+   */
+  it.for([
+    { shape: 'beside an ESLint package', hasEslintPackage: true },
+    { shape: 'with no JavaScript leaves', hasEslintPackage: false },
+  ])('caches check\'s Cargo tasks $shape', async ({ hasEslintPackage }, { expect }) => {
     using fixture = createProjectFixture({ packageName: '@gtbuchanan/cli' });
-    const workspace = writeCargoWorkspace(path.join(fixture.projectDir, 'workspace'));
+    const workspace = writeCargoWorkspace(
+      path.join(fixture.projectDir, 'workspace'),
+      hasEslintPackage,
+    );
     /*
      * cargo reads config from every directory above the one it runs in, so
      * this stands in for a ~/.cargo/config.toml without touching the real
@@ -146,4 +161,3 @@ describe.concurrent('Cargo workspaces through turbo', () => {
     expect(second.stdout).toContain(`${workspace.workspaceName}:check: cache hit`);
   });
 });
-/* eslint-enable vitest/max-expects */
