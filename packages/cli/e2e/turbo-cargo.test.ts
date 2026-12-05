@@ -102,7 +102,13 @@ const writeCargoWorkspace = (dir: string, hasEslintPackage: boolean): CargoWorks
     'edition = "2021"',
     '',
   ].join('\n'));
-  writeText(dir, `crates/${crateName}/src/lib.rs`, 'pub fn answer() -> u32 { 42 }\n');
+  writeText(dir, `crates/${crateName}/src/lib.rs`, [
+    'pub fn answer() -> u32 { 42 }',
+    '',
+    '#[test]',
+    'fn answers() { assert_eq!(answer(), 42); }',
+    '',
+  ].join('\n'));
 
   return { crateName, dir, workspaceName };
 };
@@ -151,7 +157,9 @@ describe.concurrent('Cargo workspaces through turbo', () => {
     expect(first).toMatchObject({ exitCode: 0 });
     expect(first.stdout).toContain(`${workspace.workspaceName}:lint: cache miss`);
     expect(first.stdout).toContain(`${workspace.workspaceName}:check: cache miss`);
+    expect(first.stdout).toContain(`${workspace.workspaceName}:test: cache miss`);
     expect(first.stdout).toContain(`Checking ${workspace.crateName}`);
+    expect(first.stdout).toContain('test answers ... ok');
     expect(existsSync(path.join(workspace.dir, 'target'))).toBe(true);
 
     const second = await fixture.run('gtb', args);
@@ -159,5 +167,6 @@ describe.concurrent('Cargo workspaces through turbo', () => {
     expect(second).toMatchObject({ exitCode: 0 });
     expect(second.stdout).toContain(`${workspace.workspaceName}:lint: cache hit`);
     expect(second.stdout).toContain(`${workspace.workspaceName}:check: cache hit`);
+    expect(second.stdout).toContain(`${workspace.workspaceName}:test: cache hit`);
   });
 });

@@ -6,7 +6,7 @@ import { eslint } from '#src/toolchains/eslint/capabilities.js';
 import { cargoWorkspace } from '#src/toolchains/rust/capabilities.js';
 import { makeDiscovery, makePackage, monorepoOf } from '#test/helpers.js';
 
-const noSettings: TurboSettings = { futureFlags: [], runsUnder: [] };
+const noSettings: TurboSettings = { futureFlags: [], runsUnder: [], tasks: [] };
 
 const eslintDiscovery = (): WorkspaceDiscovery =>
   makeDiscovery([makePackage({ capabilities: new Set([eslint]) })]);

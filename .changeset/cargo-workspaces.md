@@ -12,3 +12,8 @@ always runs clippy, and sets `cache: true` on both, since turbo otherwise leaves
 every Cargo task uncached wherever Cargo config exists outside the repository.
 Keep settings that change build output, such as `rustflags`, in the
 repository's own `.cargo/config.toml`. Run `gtb sync` to update `turbo.json`.
+
+`check` also runs turbo's `test` task, which is `cargo test` across the
+workspace, or for each crate under `--filter` or `--affected`, cached the same
+way. Since a JavaScript package's own `test` script would join `check` with it,
+`gtb verify` fails on any package holding one beside a root Cargo workspace.

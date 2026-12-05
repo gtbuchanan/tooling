@@ -32,6 +32,18 @@ describe.concurrent('rustToolchain turbo settings', () => {
     expect(turboSettings(discovery)).toHaveProperty('runsUnder', ['check', 'lint']);
   });
 
+  it('runs turbo\'s built-in Cargo test from check', ({ expect }) => {
+    const discovery = makeDiscovery(
+      [makePackage()],
+      { capabilities: new Set([cargoWorkspace]) },
+    );
+
+    expect(turboSettings(discovery)).toHaveProperty(
+      'tasks',
+      [{ aggregate: 'check', name: 'test' }],
+    );
+  });
+
   it('asks for nothing where only a package is a Cargo workspace', ({ expect }) => {
     const discovery = makeDiscovery([makePackage({ capabilities: new Set([cargoWorkspace]) })]);
 

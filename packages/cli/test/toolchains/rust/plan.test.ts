@@ -1,0 +1,63 @@
+import * as build from '@gtbuchanan/test-utils/builders';
+import { describe, it } from 'vitest';
+import type {
+  CliSource,
+  WorkspaceDiscovery,
+  WorkspacePackage,
+} from '#src/core/discovery.js';
+import type { PlanContext } from '#src/tasks/toolchain.js';
+import { cargoWorkspace } from '#src/toolchains/rust/capabilities.js';
+import { planTestScripts } from '#src/toolchains/rust/plan.js';
+import { makeDiscovery, makePackage } from '#test/helpers.js';
+
+const contextOf = (discovery: WorkspaceDiscovery): PlanContext =>
+  ({ discovery, force: false, ignored: new Set() });
+
+// A package whose manifest holds a `test` script
+const testingPackage = (): WorkspacePackage => {
+  const dir = `/fake/${build.packageName()}`;
+
+  return makePackage({ dir, manifest: { scripts: { test: build.packageName() } } });
+};
+
+const gtbBuilt: CliSource = { kind: 'dependency' };
+
+describe.concurrent(planTestScripts, () => {
+  it('flags a package\'s test script beside a root Cargo workspace', ({ expect }) => {
+    const pkg = testingPackage();
+    const discovery = makeDiscovery(
+      [pkg, makePackage()],
+      { capabilities: new Set([cargoWorkspace]), cli: gtbBuilt },
+    );
+    const messages = planTestScripts(contextOf(discovery))
+      .map(finding => (finding.kind === 'problem' ? finding.message : finding.path));
+
+    expect(messages).toStrictEqual([expect.stringMatching(`^${pkg.dir}: 'test' script`)]);
+  });
+
+  it('flags nothing without a root Cargo workspace', ({ expect }) => {
+    const discovery = makeDiscovery([testingPackage(), makePackage()], { cli: gtbBuilt });
+
+    expect(planTestScripts(contextOf(discovery))).toStrictEqual([]);
+  });
+
+  it('flags nothing when test is ignored', ({ expect }) => {
+    const discovery = makeDiscovery(
+      [testingPackage(), makePackage()],
+      { capabilities: new Set([cargoWorkspace]), cli: gtbBuilt },
+    );
+
+    expect(planTestScripts({ ...contextOf(discovery), ignored: new Set(['test']) }))
+      .toStrictEqual([]);
+  });
+
+  // An hk-only adopter has no generated turbo.json for the script to clash in
+  it('flags nothing in a repository gtb does not build', ({ expect }) => {
+    const discovery = makeDiscovery(
+      [testingPackage(), makePackage()],
+      { capabilities: new Set([cargoWorkspace]), cli: { kind: 'path' } },
+    );
+
+    expect(planTestScripts(contextOf(discovery))).toStrictEqual([]);
+  });
+});
