@@ -12,16 +12,21 @@ const gtbBuilt: CliSource = { kind: 'dependency' };
 
 interface RootOptions {
   readonly cli?: CliSource;
+  readonly hasLockfile?: boolean;
   readonly manifest: string;
 }
 
 /*
- * A gtb-built monorepo whose root holds `manifest` as its Cargo.toml, with
- * the capability discovery would detect from it.
+ * A gtb-built monorepo whose root holds `manifest` as its Cargo.toml, and a
+ * Cargo.lock unless told otherwise, with the capability discovery would
+ * detect from it.
  */
-const rootWith = ({ cli = gtbBuilt, manifest }: RootOptions): PlanContext => {
+const rootWith = ({ cli = gtbBuilt, hasLockfile = true, manifest }: RootOptions): PlanContext => {
   const rootDir = createTempDir();
   writeFileSync(path.join(rootDir, 'Cargo.toml'), manifest);
+  if (hasLockfile) {
+    writeFileSync(path.join(rootDir, 'Cargo.lock'), 'version = 4\n');
+  }
   const isVirtual = !manifest.includes('[package]');
   const discovery: WorkspaceDiscovery = {
     ...makeDiscovery(monorepoOf(), {
@@ -41,7 +46,14 @@ const messagesOf = (findings: readonly Finding[]): readonly string[] =>
   findings.map(finding => (finding.kind === 'problem' ? finding.message : finding.path));
 
 describe.concurrent(planCargoWorkspace, () => {
-  it('flags nothing for a named virtual workspace', ({ expect }) => {
+  it('flags a virtual workspace without a Cargo.lock', ({ expect }) => {
+    const context = rootWith({ hasLockfile: false, manifest: namedWorkspace() });
+
+    expect(messagesOf(planCargoWorkspace(context)))
+      .toStrictEqual([expect.stringContaining('Cargo.lock')]);
+  });
+
+  it('flags nothing for a named, locked virtual workspace', ({ expect }) => {
     const context = rootWith({ manifest: namedWorkspace() });
 
     expect(planCargoWorkspace(context)).toStrictEqual([]);

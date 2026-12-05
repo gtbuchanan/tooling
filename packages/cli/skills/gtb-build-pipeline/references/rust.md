@@ -9,7 +9,7 @@ turbo also needs:
 - A root `Cargo.lock`.
 - `/target` in the root `.gitignore`, as `cargo new` writes it. The workspace package's directory is the root, so turbo would otherwise hash each run's own build output and never hit the cache.
 
-`gtb verify` fails where turbo would refuse the workspace: without a metadata `name`, every turbo run fails, JavaScript tasks included.
+`gtb verify` fails where turbo would refuse the workspace or its Cargo tasks: without a metadata `name`, every turbo run fails, JavaScript tasks included, and without a `Cargo.lock` every Cargo task fails, since turbo runs each with `--locked`.
 
 Path dependencies give turbo the edges between crates, with nothing to declare.
 

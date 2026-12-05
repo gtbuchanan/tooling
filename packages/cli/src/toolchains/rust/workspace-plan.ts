@@ -1,3 +1,5 @@
+import { statSync } from 'node:fs';
+import path from 'node:path';
 import { isGtbBuild } from '#src/core/discovery.js';
 import type { Finding, PlanContext } from '#src/tasks/toolchain.js';
 import { cargoWorkspace } from '#src/toolchains/rust/capabilities.js';
@@ -18,6 +20,18 @@ const missingName = (rootDir: string): readonly Finding[] =>
         'the workspace by — every turbo run fails without one',
       )]);
 
+/*
+ * Every Cargo task gtb runs passes --locked, which fails without a lockfile
+ * to hold cargo to, and turbo falls back to conservative hashing.
+ */
+const missingLockfile = (rootDir: string): readonly Finding[] =>
+  (statSync(path.join(rootDir, 'Cargo.lock'), { throwIfNoEntry: false })?.isFile() === true
+    ? []
+    : [problem(
+        `${rootDir}: Cargo.lock is missing — run cargo generate-lockfile and commit it, ` +
+        'since every Cargo task runs with --locked',
+      )]);
+
 /**
  * Flags a root Cargo workspace turbo can't run, where gtb builds the
  * workspace. Each fix is an edit only the author can make, so each is a
@@ -25,5 +39,5 @@ const missingName = (rootDir: string): readonly Finding[] =>
  */
 export const planCargoWorkspace = ({ discovery }: PlanContext): readonly Finding[] =>
   (isGtbBuild(discovery) && discovery.root.capabilities.has(cargoWorkspace)
-    ? missingName(discovery.rootDir)
+    ? [...missingName(discovery.rootDir), ...missingLockfile(discovery.rootDir)]
     : []);

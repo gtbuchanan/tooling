@@ -19,4 +19,5 @@ way. Since a JavaScript package's own `test` script would join `check` with it,
 `gtb verify` fails on any package holding one beside a root Cargo workspace.
 
 `gtb verify` also fails on a root Cargo workspace turbo would refuse: one without
-the `[workspace.metadata]` `name` turbo names it by.
+the `[workspace.metadata]` `name` turbo names it by, or without a `Cargo.lock`
+for its `--locked` Cargo commands.
