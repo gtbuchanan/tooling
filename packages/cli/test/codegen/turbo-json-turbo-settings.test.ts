@@ -3,6 +3,7 @@ import { generateTurboJson } from '#src/codegen/turbo-config.js';
 import type { WorkspaceDiscovery } from '#src/core/discovery.js';
 import type { TurboSettings } from '#src/tasks/toolchain.js';
 import { eslint } from '#src/toolchains/eslint/capabilities.js';
+import { cargoWorkspace } from '#src/toolchains/rust/capabilities.js';
 import { makeDiscovery, makePackage } from '#test/helpers.js';
 
 const noSettings: TurboSettings = { cached: [], futureFlags: [] };
@@ -31,6 +32,17 @@ describe.concurrent('generateTurboJson (toolchain settings)', () => {
     const result = generateTurboJson(eslintDiscovery(), settings);
 
     expect(result.tasks['lint']).toStrictEqual({ cache: true, dependsOn: ['lint:eslint'] });
+  });
+
+  it('takes the registered toolchains\' settings by default', ({ expect }) => {
+    const discovery = makeDiscovery(
+      [makePackage({ capabilities: new Set([eslint]) })],
+      { capabilities: new Set([cargoWorkspace]) },
+    );
+
+    const result = generateTurboJson(discovery);
+
+    expect(result.futureFlags).toStrictEqual({ experimentalCargoWorkspaces: true });
   });
 
   it('leaves undeclared a task a toolchain asks to cache', ({ expect }) => {
