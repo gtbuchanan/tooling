@@ -11,6 +11,7 @@ import { eslintToolchain } from '#src/toolchains/eslint/index.js';
 import { miseToolchain } from '#src/toolchains/mise/index.js';
 import { npmToolchain } from '#src/toolchains/npm/index.js';
 import { pklToolchain } from '#src/toolchains/pkl/index.js';
+import { rustToolchain } from '#src/toolchains/rust/index.js';
 import { skillsToolchain } from '#src/toolchains/skills/index.js';
 import { tsdownToolchain } from '#src/toolchains/tsdown/index.js';
 import { typescriptToolchain } from '#src/toolchains/typescript/index.js';
@@ -28,6 +29,7 @@ export const toolchains: readonly Toolchain[] = [
   miseToolchain,
   npmToolchain,
   pklToolchain,
+  rustToolchain,
   skillsToolchain,
   tsdownToolchain,
   typescriptToolchain,

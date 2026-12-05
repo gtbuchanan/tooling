@@ -4,9 +4,14 @@ import type { WorkspaceDiscovery } from '#src/core/discovery.js';
 import { toPosixRelative } from '#src/core/paths.js';
 import { localeComparer } from '#src/core/sort.js';
 import { createTaskGraph, leafTasks } from '#src/tasks/graph.js';
+import {
+  type FutureFlag,
+  type TurboSettings,
+  toolchainTurboSettings,
+} from '#src/tasks/toolchain.js';
 import { toTurboGlobs } from '#src/tasks/turbo-globs.js';
 import type { TurboTask } from '#src/tasks/turbo-task.js';
-import { leaves } from '#src/toolchains/index.js';
+import { leaves, toolchains } from '#src/toolchains/index.js';
 import { buildInclude } from '#src/toolchains/typescript/layout.js';
 
 /**
@@ -20,6 +25,10 @@ export interface TurboJson {
    * uncommitted change in every agent session.
    */
   readonly agentGuidance: false;
+  /**
+   * The future flags the toolchains turn on. Emitted only when one does.
+   */
+  readonly futureFlags?: Readonly<Partial<Record<FutureFlag, true>>>;
   /**
    * Files hashed into every task. Emitted only when discovery detects them.
    */
@@ -40,19 +49,30 @@ const vendoredCliSources = (rootDir: string, cliDir: string): readonly string[] 
 
 /**
  * Every task the workspace declares: the leaf tasks applying in it, then the
- * aggregates over them.
+ * aggregates over them and over the toolchains' own tools, with the settings
+ * the registered toolchains ask for unless others are given.
  */
-export const workspaceTasks = (discovery: WorkspaceDiscovery): readonly TaskEntry[] => {
+export const workspaceTasks = (
+  discovery: WorkspaceDiscovery,
+  { runsUnder }: TurboSettings = toolchainTurboSettings(toolchains, discovery),
+): readonly TaskEntry[] => {
   const graph = createTaskGraph(leaves, discovery);
   const leafEntries = leafTasks(leaves, graph);
 
-  return [...leafEntries, ...aggregateTasks(graph, leafEntries)];
+  return [...leafEntries, ...aggregateTasks(graph, leafEntries, runsUnder)]
+    .map(([name, task]): TaskEntry =>
+      [name, runsUnder.some(aggregate => aggregate === name) ? { ...task, cache: true } : task]);
 };
 
 /**
- * Generates turbo.json from workspace discovery.
+ * Generates turbo.json from workspace discovery, with the settings the
+ * registered toolchains ask for unless others are given.
  */
-export const generateTurboJson = (discovery: WorkspaceDiscovery): TurboJson => {
+export const generateTurboJson = (
+  discovery: WorkspaceDiscovery,
+  settings: TurboSettings = toolchainTurboSettings(toolchains, discovery),
+): TurboJson => {
+  const { futureFlags } = settings;
   /*
    * Self-hosted workspaces vendor tool-config packages (eslint-config,
    * vitest-config) internally. Turbo hashes internal dependencies by their
@@ -69,12 +89,16 @@ export const generateTurboJson = (discovery: WorkspaceDiscovery): TurboJson => {
     ? ['pnpm-lock.yaml', ...vendoredCliSources(rootDir, cli.dir)]
     : [];
   const globalDependencies = [...miseFiles, ...selfHosted].toSorted(localeComparer);
+  const tasks = workspaceTasks(discovery, settings);
 
   return {
     $schema: 'https://turbo.build/schema.json',
     agentGuidance: false,
+    ...(futureFlags.length > 0 && {
+      futureFlags: Object.fromEntries(futureFlags.map(flag => [flag, true])),
+    }),
     ...(globalDependencies.length > 0 && { globalDependencies }),
-    tasks: Object.fromEntries(workspaceTasks(discovery)),
+    tasks: Object.fromEntries(tasks),
   };
 };
 

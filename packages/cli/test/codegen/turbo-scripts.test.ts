@@ -8,6 +8,7 @@ import {
 import { eslint } from '#src/toolchains/eslint/capabilities.js';
 import { published } from '#src/toolchains/npm/capabilities.js';
 import { pklPackage, pklSource } from '#src/toolchains/pkl/capabilities.js';
+import { cargoWorkspace } from '#src/toolchains/rust/capabilities.js';
 import { skills } from '#src/toolchains/skills/capabilities.js';
 import { typescript } from '#src/toolchains/typescript/capabilities.js';
 import { vitestE2e, vitestTests } from '#src/toolchains/vitest/capabilities.js';
@@ -78,6 +79,14 @@ describe.concurrent(generateRootScripts, () => {
 
     expect(result).toHaveProperty('build', 'pnpm run gtb turbo run build');
     expect(result).toHaveProperty('pack', 'pnpm run gtb turbo run pack');
+  });
+
+  it('generates a check alias for a Cargo workspace no leaf applies beside', ({ expect }) => {
+    const discovery = makeDiscovery(monorepoOf(), { capabilities: new Set([cargoWorkspace]) });
+
+    const result = generateRootScripts(discovery);
+
+    expect(result).toHaveProperty('check', 'gtb turbo run check');
   });
 
   it('generates pack alias when published packages exist', ({ expect }) => {

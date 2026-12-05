@@ -1,0 +1,42 @@
+# Running a Cargo workspace through turbo
+
+turbo discovers the crates of a Cargo workspace as packages of their own, beside the JavaScript ones, behind its `experimentalCargoWorkspaces` future flag. `gtb sync` turns the flag on whenever the repository root's `Cargo.toml` declares a virtual workspace: a `[workspace]` with no `[package]`. A `Cargo.toml` in a package directory turns on nothing, since turbo reads the workspace from the root alone.
+
+turbo also needs:
+
+- `cargo` and `rustc` on PATH wherever turbo runs.
+- A `[workspace.metadata]` `name`, which names the workspace package in turbo's graph. It shares one namespace with every crate and every JavaScript package.
+- A root `Cargo.lock`.
+- `/target` in the root `.gitignore`, as `cargo new` writes it. The workspace package's directory is the root, so turbo would otherwise hash each run's own build output and never hit the cache.
+
+Path dependencies give turbo the edges between crates, with nothing to declare.
+
+## Cargo tasks under gtb's aggregates
+
+turbo runs a Cargo command for every task whose name it recognises, and three of those names are gtb aggregates:
+
+| Aggregate | On a crate                 | On the workspace package   |
+| --------- | -------------------------- | -------------------------- |
+| `lint`    | `cargo clippy --package=…` | `cargo clippy --workspace` |
+| `check`   | `cargo check --package=…`  | `cargo check --workspace`  |
+| `build`   | `cargo build --package=…`  | none                       |
+
+An unfiltered run takes the workspace package's command; `--filter` and `--affected` take each crate's. turbo runs these even where `turbo.json` declares no such task, but only a declared `check` waits on `lint`, so `gtb sync` declares both for a Cargo workspace whether or not a JavaScript leaf feeds them. `check` therefore runs `cargo check` after clippy has already type-checked the same code, `build:ci` included. Clippy shares dependency artifacts with `cargo check`, so the repeat covers only the workspace's own crates.
+
+Never make a Cargo task depend on its own `^` task (`test` on `^test`): the workspace package depends on every crate, so an unfiltered run would then run each crate's command and the workspace-wide one too.
+
+## Caching Cargo tasks
+
+turbo disables caching for every Cargo task wherever Cargo config exists outside the repository, such as a `~/.cargo/config.toml`, because it cannot hash that config. `gtb sync` sets `cache: true` on `check` and `lint` to restore it, which trusts out-of-repository config not to change what a task produces.
+
+Most user-level settings don't: `build.rustc-wrapper` (sccache), `build.jobs`, `[net]`, `[http]` and registry credentials. These do, and after a change to one turbo replays results built under the old value until the task's inputs change or the run passes `--force`:
+
+- an `[alias]` named after an external subcommand, such as `clippy`, which cargo runs in its place (an alias named after a built-in such as `check` is ignored)
+- `build.rustflags`, and `rustflags` under `[target.<triple>]`
+- `[target.<triple>]` `linker` and `runner`
+- `[profile.*]`
+- `build.target` and `build.target-dir`
+
+Keep such settings in the repository's own `.cargo/config.toml`, which turbo hashes, or set them through environment variables (`RUSTFLAGS`, `CARGO_BUILD_TARGET`), which turbo already hashes for Cargo tasks.
+
+`build` stays uncached for library crates: turbo has no outputs to restore for a library, so a cache hit would restore nothing.
