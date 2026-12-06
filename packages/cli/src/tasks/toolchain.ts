@@ -82,13 +82,31 @@ export type Plan = (context: PlanContext) => readonly Finding[];
 /**
  * A turbo future flag a toolchain can turn on in the root `turbo.json`.
  */
-export type FutureFlag = 'experimentalCargoWorkspaces';
+export type FutureFlag = 'experimentalCargoWorkspaces' | 'experimentalTaskCommand';
 
 /**
  * The future flags under which turbo discovers packages beyond the
  * JavaScript workspace, which makes it treat any repository as a monorepo.
  */
 export const monorepoFlags: readonly FutureFlag[] = ['experimentalCargoWorkspaces'];
+
+/**
+ * A command replacing the one turbo supplies for a task in one package, as
+ * a Cargo workspace's own `lint` runs clippy over every target rather than
+ * turbo's default ones. Keyed to the package, since a command on the bare
+ * task would run in every package, JavaScript ones included.
+ */
+export interface CommandOverride {
+  /**
+   * The argument array turbo spawns in place of its own, with no shell.
+   */
+  readonly command: readonly [string, ...string[]];
+  /**
+   * The package it applies in, as turbo names it in its graph.
+   */
+  readonly package: string;
+  readonly task: string;
+}
 
 /**
  * A task turbo supplies the command for on a toolchain's behalf, as it runs
@@ -119,6 +137,11 @@ export interface TurboSettings {
    * reason, and made a member of its aggregate.
    */
   readonly tasks: readonly ToolTask[];
+  /**
+   * Commands replacing turbo's own for a task in one package. Each is cached
+   * explicitly, like the tasks a tool runs under.
+   */
+  readonly overrides: readonly CommandOverride[];
 }
 
 /**
@@ -173,6 +196,7 @@ export const toolchainTurboSettings = (
   return {
     futureFlags: distinct(settings.flatMap(({ futureFlags }) => futureFlags ?? [])),
     runsUnder: distinct(settings.flatMap(({ runsUnder }) => runsUnder ?? [])),
+    overrides: settings.flatMap(({ overrides }) => overrides ?? []),
     tasks: distinctTasks(settings.flatMap(({ tasks }) => tasks ?? [])),
   };
 };

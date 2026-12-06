@@ -9,7 +9,7 @@ import { makeDiscovery, monorepoOf } from '#test/helpers.js';
 const leaflessDiscovery = (): WorkspaceDiscovery => makeDiscovery(monorepoOf());
 
 const settingsWith = (...tasks: readonly ToolTask[]): TurboSettings =>
-  ({ futureFlags: [], runsUnder: [], tasks });
+  ({ futureFlags: [], overrides: [], runsUnder: [], tasks });
 
 describe.concurrent('generateTurboJson (tool tasks)', () => {
   it('declares a tool task, cached', ({ expect }) => {
