@@ -45,3 +45,13 @@ export const isCrateWorkspace = (manifest: unknown): boolean =>
  */
 export const hasCargoWorkspaceName = (manifest: unknown): boolean =>
   v.is(WorkspaceNameSchema, manifest);
+
+/**
+ * The `[workspace.metadata]` `name` a manifest declares, or `undefined`
+ * where it declares none.
+ */
+export const cargoWorkspaceName = (manifest: unknown): string | undefined => {
+  const result = v.safeParse(WorkspaceNameSchema, manifest);
+
+  return result.success ? result.output.workspace.metadata.name : undefined;
+};

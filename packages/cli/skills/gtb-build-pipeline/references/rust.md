@@ -17,13 +17,13 @@ Path dependencies give turbo the edges between crates, with nothing to declare.
 
 turbo runs a Cargo command for every task whose name it recognises, and three of those names are gtb aggregates:
 
-| Aggregate | On a crate                 | On the workspace package   |
-| --------- | -------------------------- | -------------------------- |
-| `lint`    | `cargo clippy --package=…` | `cargo clippy --workspace` |
-| `check`   | `cargo check --package=…`  | `cargo check --workspace`  |
-| `build`   | `cargo build --package=…`  | none                       |
+| Aggregate | On a crate                 | On the workspace package                                |
+| --------- | -------------------------- | ------------------------------------------------------- |
+| `lint`    | `cargo clippy --package=…` | `cargo clippy --workspace --all-targets -- -D warnings` |
+| `check`   | `cargo check --package=…`  | `cargo check --workspace`                               |
+| `build`   | `cargo build --package=…`  | none                                                    |
 
-An unfiltered run takes the workspace package's command; `--filter` and `--affected` take each crate's. turbo runs these even where `turbo.json` declares no such task, but only a declared `check` waits on `lint`, so `gtb sync` declares both for a Cargo workspace whether or not a JavaScript leaf feeds them. `check` therefore runs `cargo check` after clippy has already type-checked the same code, `build:ci` included. Clippy shares dependency artifacts with `cargo check`, so the repeat covers only the workspace's own crates.
+An unfiltered run takes the workspace package's command; `--filter` and `--affected` take each crate's. gtb replaces turbo's own clippy command for the workspace package, which turbo keys by the metadata `name`: turbo's lints libraries and binaries alone and exits 0 on a warning, so test code went unlinted and clippy never failed CI. A crate named by `--filter` or `--affected` keeps turbo's command, so it skips test code and only reports warnings; CI's unfiltered `build:ci` gets the full lint. turbo runs these even where `turbo.json` declares no such task, but only a declared `check` waits on `lint`, so `gtb sync` declares both for a Cargo workspace whether or not a JavaScript leaf feeds them. `check` therefore runs `cargo check` after clippy has already type-checked the same code, `build:ci` included. Clippy shares dependency artifacts with `cargo check`, so the repeat covers only the workspace's own crates.
 
 Never make a Cargo task depend on its own `^` task (`test` on `^test`): the workspace package depends on every crate, so an unfiltered run would then run each crate's command and the workspace-wide one too.
 

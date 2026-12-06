@@ -113,7 +113,45 @@ const writeCargoWorkspace = (dir: string, hasEslintPackage: boolean): CargoWorks
   return { crateName, dir, workspaceName };
 };
 
+// `gtb turbo run check` on the workspace package alone
+const checkArgs = ({ dir, workspaceName }: CargoWorkspace): readonly string[] => [
+  'turbo',
+  '--cwd',
+  dir,
+  'run',
+  'check',
+  `--filter=${workspaceName}`,
+  localCacheOnly,
+  /*
+   * Under GitHub Actions turbo groups each task's log and drops the task
+   * prefix from its status line, which the assertions read.
+   */
+  '--log-order=stream',
+];
+
 describe.concurrent('Cargo workspaces through turbo', () => {
+  it('fails check on a clippy warning in test code', async ({ expect }) => {
+    using fixture = createProjectFixture({ packageName: '@gtbuchanan/cli' });
+    const workspace = writeCargoWorkspace(path.join(fixture.projectDir, 'workspace'), false);
+    // clippy's useless_vec, which turbo's own clippy never sees in a test module
+    writeText(workspace.dir, `crates/${workspace.crateName}/src/lib.rs`, [
+      'pub fn answer() -> u32 { 42 }',
+      '',
+      '#[cfg(test)]',
+      'mod tests {',
+      '    #[test]',
+      '    fn answers() { let answers = vec![super::answer()]; assert_eq!(answers.len(), 1); }',
+      '}',
+      '',
+    ].join('\n'));
+    await fixture.run('gtb', ['sync', '-C', workspace.dir]);
+
+    const result = await fixture.run('gtb', checkArgs(workspace));
+
+    expect(result.exitCode).not.toBe(0);
+    expect(result.stdout).toContain('useless use of `vec!`');
+  });
+
   /*
    * Without the ESLint package no leaf declares `lint` or `check`, so the
    * Rust toolchain alone has to.
@@ -138,20 +176,7 @@ describe.concurrent('Cargo workspaces through turbo', () => {
 
     expect(sync).toMatchObject({ exitCode: 0 });
 
-    const args = [
-      'turbo',
-      '--cwd',
-      workspace.dir,
-      'run',
-      'check',
-      `--filter=${workspace.workspaceName}`,
-      localCacheOnly,
-      /*
-       * Under GitHub Actions turbo groups each task's log and drops the
-       * task prefix from its status line, which the assertions read.
-       */
-      '--log-order=stream',
-    ];
+    const args = checkArgs(workspace);
     const first = await fixture.run('gtb', args);
 
     expect(first).toMatchObject({ exitCode: 0 });
