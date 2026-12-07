@@ -85,10 +85,16 @@ export const workspaceTasks = (
   ].map(([name, task]): TaskEntry =>
     [name, runsUnder.some(aggregate => aggregate === name) ? { ...task, cache: true } : task]);
 
+  /*
+   * turbo takes a package's own entry in place of the task's, merging
+   * nothing, so each override starts from the task's entry to keep its edges.
+   */
+  const byName = new Map(declared);
+
   return [
     ...declared,
     ...overrides.map(({ command, package: pkg, task }): TaskEntry =>
-      [`${pkg}#${task}`, { cache: true, command }]),
+      [`${pkg}#${task}`, { ...byName.get(task), cache: true, command }]),
   ];
 };
 

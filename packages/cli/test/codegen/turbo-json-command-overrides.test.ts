@@ -29,6 +29,24 @@ describe.concurrent('generateTurboJson (command overrides)', () => {
     });
   });
 
+  /*
+   * turbo takes a package's own entry in place of the task's, merging
+   * nothing, so the override would otherwise drop the task's edges.
+   */
+  it('keeps the dependencies of the task it overrides', ({ expect }) => {
+    const override = overrideOf();
+    const toolTask = build.packageName();
+    const settings: TurboSettings = {
+      ...settingsWith(override),
+      runsUnder: ['lint'],
+      tasks: [{ aggregate: 'lint', name: toolTask }],
+    };
+
+    const result = generateTurboJson(leaflessDiscovery(), settings);
+
+    expect(result.tasks[`${override.package}#lint`]).toHaveProperty('dependsOn', [toolTask]);
+  });
+
   it('turns on task commands for an override', ({ expect }) => {
     const result = generateTurboJson(leaflessDiscovery(), settingsWith(overrideOf()));
 
