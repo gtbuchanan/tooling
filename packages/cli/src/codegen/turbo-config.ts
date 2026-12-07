@@ -73,18 +73,39 @@ export const workspaceTasks = (
   discovery: WorkspaceDiscovery,
   settings: TurboSettings = toolchainTurboSettings(toolchains, discovery),
 ): readonly TaskEntry[] => {
-  const { runsUnder, tasks } = settings;
+  const { overrides, runsUnder, tasks } = settings;
   rejectTakenNames(tasks);
   const graph = createTaskGraph(leaves, discovery);
   const leafEntries = leafTasks(leaves, graph);
 
-  return [
+  const declared = [
     ...leafEntries,
     ...tasks.map(({ name }): TaskEntry => [name, { cache: true }]),
     ...aggregateTasks(graph, leafEntries, settings),
   ].map(([name, task]): TaskEntry =>
     [name, runsUnder.some(aggregate => aggregate === name) ? { ...task, cache: true } : task]);
+
+  /*
+   * turbo takes a package's own entry in place of the task's, merging
+   * nothing, so each override starts from the task's entry to keep its edges.
+   */
+  const byName = new Map(declared);
+
+  return [
+    ...declared,
+    ...overrides.map(({ command, package: pkg, task }): TaskEntry =>
+      [`${pkg}#${task}`, { ...byName.get(task), cache: true, command }]),
+  ];
 };
+
+/*
+ * An override's command needs turbo's task-command flag, so the flag follows
+ * the overrides rather than each toolchain having to ask for it.
+ */
+const futureFlagsOf = ({ futureFlags, overrides }: TurboSettings): readonly FutureFlag[] =>
+  (overrides.length > 0 && !futureFlags.includes('experimentalTaskCommand')
+    ? [...futureFlags, 'experimentalTaskCommand']
+    : futureFlags);
 
 /**
  * Generates turbo.json from workspace discovery, with the settings the
@@ -94,7 +115,7 @@ export const generateTurboJson = (
   discovery: WorkspaceDiscovery,
   settings: TurboSettings = toolchainTurboSettings(toolchains, discovery),
 ): TurboJson => {
-  const { futureFlags } = settings;
+  const futureFlags = futureFlagsOf(settings);
   /*
    * Self-hosted workspaces vendor tool-config packages (eslint-config,
    * vitest-config) internally. Turbo hashes internal dependencies by their

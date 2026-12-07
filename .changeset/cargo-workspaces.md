@@ -13,6 +13,15 @@ every Cargo task uncached wherever Cargo config exists outside the repository.
 Keep settings that change build output, such as `rustflags`, in the
 repository's own `.cargo/config.toml`. Run `gtb sync` to update `turbo.json`.
 
+Unfiltered, `lint` runs clippy over every target, test code included, and fails
+on any warning (`cargo clippy --workspace --all-targets -- -D warnings`). A
+workspace with clippy warnings now fails `check` until they are fixed or
+allowed, and so does one with a bench that needs nightly features on a stable
+toolchain, since `lint` now compiles benches. The turbo peer range rises to
+`>=2.10.13`, the first turbo that keeps hashing Cargo's environment for a
+task whose command gtb replaces. On earlier releases `lint` replays results
+cached under another `RUSTFLAGS`.
+
 `check` also runs turbo's `test` task, which is `cargo test` across the
 workspace, or for each crate under `--filter` or `--affected`, cached the same
 way. Since a JavaScript package's own `test` script would join `check` with it,

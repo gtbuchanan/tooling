@@ -5,6 +5,7 @@ turbo discovers the crates of a Cargo workspace as packages of their own, beside
 turbo also needs:
 
 - `cargo` and `rustc` on PATH wherever turbo runs.
+- turbo 2.10.13 or later. Earlier releases stop hashing Cargo's environment for the workspace package's `lint` once gtb replaces its command, so it replays results cached under another `RUSTFLAGS`.
 - A `[workspace.metadata]` `name`, which names the workspace package in turbo's graph. It shares one namespace with every crate and every JavaScript package.
 - A root `Cargo.lock`.
 - `/target` in the root `.gitignore`, as `cargo new` writes it. The workspace package's directory is the root, so turbo would otherwise hash each run's own build output and never hit the cache.
@@ -17,13 +18,13 @@ Path dependencies give turbo the edges between crates, with nothing to declare.
 
 turbo runs a Cargo command for every task whose name it recognises, and three of those names are gtb aggregates:
 
-| Aggregate | On a crate                 | On the workspace package   |
-| --------- | -------------------------- | -------------------------- |
-| `lint`    | `cargo clippy --package=…` | `cargo clippy --workspace` |
-| `check`   | `cargo check --package=…`  | `cargo check --workspace`  |
-| `build`   | `cargo build --package=…`  | none                       |
+| Aggregate | On a crate                 | On the workspace package                                |
+| --------- | -------------------------- | ------------------------------------------------------- |
+| `lint`    | `cargo clippy --package=…` | `cargo clippy --workspace --all-targets -- -D warnings` |
+| `check`   | `cargo check --package=…`  | `cargo check --workspace`                               |
+| `build`   | `cargo build --package=…`  | none                                                    |
 
-An unfiltered run takes the workspace package's command; `--filter` and `--affected` take each crate's. turbo runs these even where `turbo.json` declares no such task, but only a declared `check` waits on `lint`, so `gtb sync` declares both for a Cargo workspace whether or not a JavaScript leaf feeds them. `check` therefore runs `cargo check` after clippy has already type-checked the same code, `build:ci` included. Clippy shares dependency artifacts with `cargo check`, so the repeat covers only the workspace's own crates.
+An unfiltered run takes the workspace package's command; `--filter` and `--affected` take each crate's. gtb replaces turbo's own clippy command for the workspace package, which turbo keys by the metadata `name`: turbo's lints libraries and binaries alone and exits 0 on a warning, so test code went unlinted and clippy never failed CI. Covering every target compiles benches too, which `cargo test` skips, so a bench needing nightly features fails `lint` on a stable toolchain: pin nightly in `rust-toolchain.toml` or put the bench behind a Cargo feature. A crate named by `--filter` or `--affected` keeps turbo's command, so it skips test code and only reports warnings; CI's unfiltered `build:ci` gets the full lint. turbo runs these even where `turbo.json` declares no such task, but only a declared `check` waits on `lint`, so `gtb sync` declares both for a Cargo workspace whether or not a JavaScript leaf feeds them. `check` therefore runs `cargo check` after clippy has already type-checked the same code, `build:ci` included. Clippy shares dependency artifacts with `cargo check`, so the repeat covers only the workspace's own crates.
 
 Never make a Cargo task depend on its own `^` task (`test` on `^test`): the workspace package depends on every crate, so an unfiltered run would then run each crate's command and the workspace-wide one too.
 

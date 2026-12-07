@@ -6,6 +6,11 @@ export interface TurboTask {
    * Opts a task out of caching entirely. Omitted means turbo's default (`true`).
    */
   readonly cache?: boolean;
+  /**
+   * An argument array turbo spawns in place of the task's script or its own
+   * mapping, under the `experimentalTaskCommand` future flag.
+   */
+  readonly command?: readonly string[];
   readonly dependsOn?: readonly string[];
   readonly env?: readonly string[];
   readonly inputs?: readonly string[];

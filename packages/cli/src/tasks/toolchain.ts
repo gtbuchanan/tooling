@@ -82,13 +82,31 @@ export type Plan = (context: PlanContext) => readonly Finding[];
 /**
  * A turbo future flag a toolchain can turn on in the root `turbo.json`.
  */
-export type FutureFlag = 'experimentalCargoWorkspaces';
+export type FutureFlag = 'experimentalCargoWorkspaces' | 'experimentalTaskCommand';
 
 /**
  * The future flags under which turbo discovers packages beyond the
  * JavaScript workspace, which makes it treat any repository as a monorepo.
  */
 export const monorepoFlags: readonly FutureFlag[] = ['experimentalCargoWorkspaces'];
+
+/**
+ * A command replacing the one turbo supplies for a task in one package, as
+ * a Cargo workspace's own `lint` runs clippy over every target rather than
+ * turbo's default ones. Keyed to the package, since a command on the bare
+ * task would run in every package, JavaScript ones included.
+ */
+export interface CommandOverride {
+  /**
+   * The argument array turbo spawns in place of its own, with no shell.
+   */
+  readonly command: readonly [string, ...string[]];
+  /**
+   * The package it applies in, as turbo names it in its graph.
+   */
+  readonly package: string;
+  readonly task: string;
+}
 
 /**
  * A task turbo supplies the command for on a toolchain's behalf, as it runs
@@ -105,6 +123,12 @@ export interface ToolTask {
  */
 export interface TurboSettings {
   readonly futureFlags: readonly FutureFlag[];
+  /**
+   * Commands replacing turbo's own for a task in one package. Each starts
+   * from the task's own entry and is cached explicitly, like the tasks a
+   * tool runs under.
+   */
+  readonly overrides: readonly CommandOverride[];
   /**
    * Aggregates the toolchain's tool runs a task of its own under, one turbo
    * supplies the command for rather than a leaf, as turbo runs clippy under
@@ -158,6 +182,22 @@ const distinctTasks = (tasks: readonly ToolTask[]): readonly ToolTask[] => {
   return first;
 };
 
+/*
+ * turbo.json holds one entry per key, so a second override of a task in the
+ * same package would silently replace the first.
+ */
+const distinctOverrides = (
+  overrides: readonly CommandOverride[],
+): readonly CommandOverride[] => {
+  const keys = overrides.map(override => `${override.package}#${override.task}`);
+  const repeated = [...new Set(keys.filter((key, index) => keys.indexOf(key) !== index))];
+  if (repeated.length > 0) {
+    throw new Error(`Toolchains override one task twice: '${repeated.join('\', \'')}'`);
+  }
+
+  return overrides;
+};
+
 /**
  * Every toolchain's turbo settings for the workspace, the flags and
  * aggregates deduplicated and in name order, since two toolchains can need
@@ -172,6 +212,7 @@ export const toolchainTurboSettings = (
 
   return {
     futureFlags: distinct(settings.flatMap(({ futureFlags }) => futureFlags ?? [])),
+    overrides: distinctOverrides(settings.flatMap(({ overrides }) => overrides ?? [])),
     runsUnder: distinct(settings.flatMap(({ runsUnder }) => runsUnder ?? [])),
     tasks: distinctTasks(settings.flatMap(({ tasks }) => tasks ?? [])),
   };
