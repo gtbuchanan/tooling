@@ -144,11 +144,13 @@ describe.concurrent('Cargo workspaces through turbo', () => {
       '}',
       '',
     ].join('\n'));
-    await fixture.run('gtb', ['sync', '-C', workspace.dir]);
+    const sync = await fixture.run('gtb', ['sync', '-C', workspace.dir]);
+
+    expect(sync).toMatchObject({ exitCode: 0 });
 
     const result = await fixture.run('gtb', checkArgs(workspace));
 
-    expect(result.exitCode).not.toBe(0);
+    expect(result).not.toMatchObject({ exitCode: 0 });
     expect(result.stdout).toContain('useless use of `vec!`');
   });
 
