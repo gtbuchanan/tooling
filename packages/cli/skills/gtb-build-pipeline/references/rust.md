@@ -5,6 +5,7 @@ turbo discovers the crates of a Cargo workspace as packages of their own, beside
 turbo also needs:
 
 - `cargo` and `rustc` on PATH wherever turbo runs.
+- turbo 2.10.13 or later. Earlier releases stop hashing Cargo's environment for the workspace package's `lint` once gtb replaces its command, so it replays results cached under another `RUSTFLAGS`.
 - A `[workspace.metadata]` `name`, which names the workspace package in turbo's graph. It shares one namespace with every crate and every JavaScript package.
 - A root `Cargo.lock`.
 - `/target` in the root `.gitignore`, as `cargo new` writes it. The workspace package's directory is the root, so turbo would otherwise hash each run's own build output and never hit the cache.
