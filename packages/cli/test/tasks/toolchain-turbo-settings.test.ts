@@ -86,6 +86,22 @@ describe.concurrent(toolchainTurboSettings, () => {
     expect(settings.overrides).toStrictEqual([second, first]);
   });
 
+  // turbo.json holds one entry per key, so the last override would silently win
+  it('rejects two overrides of one task in one package', ({ expect }) => {
+    const override: CommandOverride = {
+      command: [build.packageName()],
+      package: build.packageName(),
+      task: 'lint',
+    };
+    const toolchains: readonly Toolchain[] = [
+      { registrations: [], turbo: () => ({ overrides: [override] }) },
+      { registrations: [], turbo: () => ({ overrides: [{ ...override, command: ['other'] }] }) },
+    ];
+
+    expect(() => toolchainTurboSettings(toolchains, makeDiscovery([makePackage()])))
+      .toThrow(`'${override.package}#lint'`);
+  });
+
   it('hands each toolchain the workspace', ({ expect }) => {
     const discovery = makeDiscovery([makePackage()]);
     const seen: WorkspaceDiscovery[] = [];

@@ -124,6 +124,12 @@ export interface ToolTask {
 export interface TurboSettings {
   readonly futureFlags: readonly FutureFlag[];
   /**
+   * Commands replacing turbo's own for a task in one package. Each starts
+   * from the task's own entry and is cached explicitly, like the tasks a
+   * tool runs under.
+   */
+  readonly overrides: readonly CommandOverride[];
+  /**
    * Aggregates the toolchain's tool runs a task of its own under, one turbo
    * supplies the command for rather than a leaf, as turbo runs clippy under
    * `lint` in a Cargo crate. Each is declared even where no leaf feeds it,
@@ -137,11 +143,6 @@ export interface TurboSettings {
    * reason, and made a member of its aggregate.
    */
   readonly tasks: readonly ToolTask[];
-  /**
-   * Commands replacing turbo's own for a task in one package. Each is cached
-   * explicitly, like the tasks a tool runs under.
-   */
-  readonly overrides: readonly CommandOverride[];
 }
 
 /**
@@ -181,6 +182,22 @@ const distinctTasks = (tasks: readonly ToolTask[]): readonly ToolTask[] => {
   return first;
 };
 
+/*
+ * turbo.json holds one entry per key, so a second override of a task in the
+ * same package would silently replace the first.
+ */
+const distinctOverrides = (
+  overrides: readonly CommandOverride[],
+): readonly CommandOverride[] => {
+  const keys = overrides.map(override => `${override.package}#${override.task}`);
+  const repeated = [...new Set(keys.filter((key, index) => keys.indexOf(key) !== index))];
+  if (repeated.length > 0) {
+    throw new Error(`Toolchains override one task twice: '${repeated.join('\', \'')}'`);
+  }
+
+  return overrides;
+};
+
 /**
  * Every toolchain's turbo settings for the workspace, the flags and
  * aggregates deduplicated and in name order, since two toolchains can need
@@ -195,8 +212,8 @@ export const toolchainTurboSettings = (
 
   return {
     futureFlags: distinct(settings.flatMap(({ futureFlags }) => futureFlags ?? [])),
+    overrides: distinctOverrides(settings.flatMap(({ overrides }) => overrides ?? [])),
     runsUnder: distinct(settings.flatMap(({ runsUnder }) => runsUnder ?? [])),
-    overrides: settings.flatMap(({ overrides }) => overrides ?? []),
     tasks: distinctTasks(settings.flatMap(({ tasks }) => tasks ?? [])),
   };
 };
