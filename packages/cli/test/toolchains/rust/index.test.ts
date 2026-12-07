@@ -9,19 +9,20 @@ import { createTempDir, makeDiscovery, makePackage } from '#test/helpers.js';
 
 const turboSettings = (discovery: WorkspaceDiscovery) => rustToolchain.turbo?.(discovery);
 
-// A root Cargo workspace whose manifest names it `name`
-const namedWorkspace = (name: string): WorkspaceDiscovery => {
+// A root Cargo workspace whose manifest ends with `rest`
+const cargoWorkspaceWith = (rest: string): WorkspaceDiscovery => {
   const rootDir = createTempDir();
-  writeFileSync(
-    path.join(rootDir, 'Cargo.toml'),
-    `[workspace]\nmembers = ["crates/*"]\n\n[workspace.metadata]\nname = "${name}"\n`,
-  );
+  writeFileSync(path.join(rootDir, 'Cargo.toml'), `[workspace]\nmembers = ["crates/*"]\n${rest}`);
 
   return {
     ...makeDiscovery([makePackage()], { capabilities: new Set([cargoWorkspace]) }),
     rootDir,
   };
 };
+
+// A root Cargo workspace whose manifest names it `name`
+const namedWorkspace = (name: string): WorkspaceDiscovery =>
+  cargoWorkspaceWith(`\n[workspace.metadata]\nname = "${name}"\n`);
 
 describe.concurrent('rustToolchain turbo settings', () => {
   it('lints every target of the workspace from its own lint, denying warnings', ({ expect }) => {
@@ -38,10 +39,7 @@ describe.concurrent('rustToolchain turbo settings', () => {
 
   // turbo names the workspace package from the metadata, so there is nothing to key it to
   it('overrides nothing for a workspace without a metadata name', ({ expect }) => {
-    const discovery = makeDiscovery(
-      [makePackage()],
-      { capabilities: new Set([cargoWorkspace]) },
-    );
+    const discovery = cargoWorkspaceWith('\n[workspace.metadata]\nowner = "someone"\n');
 
     expect(turboSettings(discovery)).toHaveProperty('overrides', []);
   });
