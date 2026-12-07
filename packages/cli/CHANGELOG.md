@@ -1,5 +1,171 @@
 # @gtbuchanan/cli
 
+## 3.0.0
+
+### Major Changes
+
+- 9c1acf3: Drop the scopes from `gtb sync` and `gtb verify`
+
+  Both commands now always run in full and reject any positional argument, so
+  `gtb sync mise` or `gtb verify toolchains` exits 1 instead of running. Replace
+  a scoped call with a bare `gtb sync` or `gtb verify`, or an hk step with
+  `Defaults.gtbCliSteps` from `@gtbuchanan/hk-config`.
+
+  `gtb verify` also fails when `mise.tasks.toml` is missing or edited, not only
+  when `mise.toml` lacks its include.
+- 70c2055: Find a mise config wherever mise reads one, `.config/` included
+
+  `gtb sync` now recognizes `mise.toml`, `.mise.toml`, `.config/mise.toml` and
+  `.config/mise/config.toml`, and turbo's global dependencies hash every mise
+  config and lockfile present.
+
+  The `hk:all` / `hk:base` tasks move from `mise.tasks.toml` to
+  `.config/mise/conf.d/gtb.toml`, which mise loads with no `include`, so
+  `gtb verify` no longer asks for a `[task_config] includes` entry. After
+  upgrading, run `gtb sync`, then delete `mise.tasks.toml` and its `includes`
+  entry: while both remain, the old tasks override the new ones, so `gtb verify`
+  fails until the file is gone.
+
+### Minor Changes
+
+- 73cad1e: Run a root Cargo workspace's crates through turbo
+
+  `gtb sync` turns on turbo's `experimentalCargoWorkspaces` flag when the
+  repository root's `Cargo.toml` declares a virtual workspace, so `lint`, `check`
+  and `build` run clippy, `cargo check` and `cargo build` on its crates. It
+  declares `lint` and `check` even where no JavaScript task feeds them, so `check`
+  always runs clippy, and sets `cache: true` on both, since turbo otherwise leaves
+  every Cargo task uncached wherever Cargo config exists outside the repository.
+  Keep settings that change build output, such as `rustflags`, in the
+  repository's own `.cargo/config.toml`. Run `gtb sync` to update `turbo.json`.
+
+  Unfiltered, `lint` runs clippy over every target, test code included, and fails
+  on any warning (`cargo clippy --workspace --all-targets -- -D warnings`). A
+  workspace with clippy warnings now fails `check` until they are fixed or
+  allowed, and so does one with a bench that needs nightly features on a stable
+  toolchain, since `lint` now compiles benches. The turbo peer range rises to
+  `>=2.10.13`, the first turbo that keeps hashing Cargo's environment for a
+  task whose command gtb replaces. On earlier releases `lint` replays results
+  cached under another `RUSTFLAGS`.
+
+  `check` also runs turbo's `test` task, which is `cargo test` across the
+  workspace, or for each crate under `--filter` or `--affected`, cached the same
+  way. Since a JavaScript package's own `test` script would join `check` with it,
+  `gtb verify` fails on any package holding one beside a root Cargo workspace.
+
+  `gtb verify` also fails on a root Cargo workspace turbo would refuse: one without
+  the `[workspace.metadata]` `name` turbo names it by, without a `Cargo.lock` for
+  its `--locked` Cargo commands, or with a root crate beside the `[workspace]`,
+  which turbo doesn't discover. It fails on one in a single-package repository
+  too, where turbo's Cargo support would stop the root's own tasks running, if the
+  root has any.
+- cfdfb0b: Write `lint:eslint` findings as a SARIF log
+
+  `gtb task lint:eslint` now runs ESLint with a formatter of its own, which
+  prints the same `stylish` report as before and writes the findings to
+  `dist/findings/eslint.sarif`, a turbo output of the task, with locations
+  relative to the git repository root. Findings suppressed by a directive or by
+  ESLint's bulk suppressions file appear in the log marked as suppressed. A
+  `--format` passed to the task replaces gtb's formatter, and no log is written.
+
+  `eslint` is now an optional peer dependency, at `>=9.0.0`.
+- 9ebdbe4: Generate the mise settings every gtb repository shares
+
+  `.config/mise/conf.d/gtb.toml` now sets `min_version = "2026.9.16"`,
+  `lockfile = true`, a 3-day `minimum_release_age` that exempts gtb's own
+  releases, and `DO_NOT_TRACK`. A repository with an `hk.pkl` or
+  `.config/hk.pkl` also gets `HK_MISE` and a `postinstall` hook running
+  `hk install --mise`. A key the repository sets in its own mise config still
+  wins, so after `gtb sync` you can delete the copies of these settings it
+  carries. Delete its own `hk install` hook too: mise runs the hooks of every
+  file, so it would install twice.
+
+  The `hk:all` / `hk:base` tasks are now written only where the repository
+  configures hk.
+- 1e993f7: Check the monorepo root's turbo alias scripts in `gtb verify`
+
+  `gtb verify` now reports a missing `check`, `build` or other turbo alias in a
+  monorepo root's `package.json`, which `gtb sync` already adds back on every run.
+  `--ignore <name>` exempts one. `gtb sync` also fails on a single-package root
+  script that shadows a turbo aggregate, as `gtb verify` already did.
+- 1e993f7: Report hand edits to the root `turbo.json` in `gtb verify`
+
+  `gtb verify` now fails when the root `turbo.json` differs in any way from what
+  `gtb sync` generates, not only when it lacks a task, since sync rewrites the
+  whole file. `--ignore <task>` still exempts a task.
+- a880ad7: Remove leaf scripts that no longer apply in `gtb sync`
+
+  A `package.json` script that runs `gtb task <leaf>` after the leaf stops
+  applying to its package is now deleted by `gtb sync` and reported by
+  `gtb verify`. Left in place it would still run, failing on a missing config or
+  running beside a leaf that supersedes it. Scripts holding anything other than
+  the command sync writes, with or without arguments, are left alone.
+- 7a2cdb8: Bundle published packages holding a `tsdown.config.*` with `compile:tsdown`
+
+  The new leaf replaces `compile:ts` for that package, so a published package can
+  inline a private workspace package rather than import one no registry holds.
+  It writes to `dist/source` with tsc's extensions and a source map, so existing
+  `publishConfig` paths keep working. tsdown is an optional peer dependency;
+  `gtb verify` fails for a package with a tsdown config that can't resolve it.
+
+  `compile:ts` now waits on `^compile` rather than `^compile:ts`, so it also
+  waits on a dependency bundled by tsdown. Run `gtb sync` to update `turbo.json`.
+- 9f5d4b6: Run the npm turbo on Termux instead of `pkg install turbo`
+
+  turbo 2.10.8 publishes its `linux-arm64` binary under `os: ["android",
+  "linux"]`, so `node_modules/.bin/turbo` starts on Android and `gtb turbo` no
+  longer looks for the Termux-packaged turbo at `$PREFIX/bin/turbo`. That package
+  lags upstream and rejects keys `gtb sync` writes into `turbo.json`. The turbo
+  peer range rises to `>=2.10.8` to match, and `pkg install turbo` is no longer
+  needed.
+
+  On Android, `gtb turbo` also puts `@gtbuchanan/pnpm-termux-shim`'s `pnpm` first
+  on turbo's PATH. The CLI takes the shim as an optional dependency, so remove it
+  from your workspace root's `optionalDependencies` unless something other than
+  `gtb turbo` runs turbo.
+
+  `gtb turbo` now makes every PATH entry absolute before running turbo, so turbo
+  finds a root-declared shim from each package directory under pnpm 11 and
+  earlier. See the shim's README for the setup.
+- 8e78e83: Share the vitest test tasks' cache between CI and local runs
+
+  `test:vitest:fast`, `test:vitest:slow` and `test:vitest:e2e` no longer hash
+  `CI`, so a result cached locally replays in CI and the reverse. Run `gtb sync`
+  to drop `CI` from their `env` in `turbo.json`.
+
+  In exchange, those tasks now fail a `.only` and a missing snapshot locally, as
+  vitest already did in CI. Forward `-u` to write new snapshots, or
+  `--allowOnly` to focus a test. A plain `vitest` run outside gtb keeps vitest's
+  own defaults.
+
+### Patch Changes
+
+- e98b980: Stop taking a directory for a config file, or a file for a directory
+
+  A directory named like `tsconfig.json`, `eslint.config.*`, `vitest.config.*`
+  or a `.pkl` file no longer turns on that toolchain, and a file named `skills`
+  or `test` no longer counts as that directory. Each used to put the package in
+  the plan and leave `gtb sync` writing config the package couldn't use.
+- 6f82268: Spawn commands through `cross-spawn` v8
+
+  On Windows, `gtb` now runs a batch file such as `pnpm.cmd` by its resolved
+  path with echo off, and reports a missing command as Node's own `ENOENT`
+  rather than through `cmd.exe`. A command `cmd.exe` can't run safely, one
+  containing a double quote, `^` or `%`, now throws a `TypeError` instead of
+  running.
+- a55beac: Upload coverage from fork pull requests to Codecov
+
+  A fork's run has no Codecov token, and Codecov accepts a tokenless upload only
+  for a branch named `owner:branch`. `gtb task coverage:codecov:upload` now passes
+  the pull request's head label as the branch when its head repository differs
+  from its base, so Codecov stops refusing the upload as one to a protected
+  branch.
+- 971eaf0: Drop the `get-tsconfig` dependency
+
+  `compile:ts` hashes `bin` and `src` directly instead of reading them back
+  from each package's `tsconfig.build.json`, where `gtb sync` writes exactly
+  those two and `gtb verify` rejects any other `include`.
+
 ## 2.1.0
 
 ### Minor Changes
