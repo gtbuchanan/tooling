@@ -307,8 +307,8 @@ catalogs:
       specifier: ^4.0.0
       version: 4.1.0
     skills:
-      specifier: 1.10.0
-      version: 1.10.0
+      specifier: 1.10.1
+      version: 1.10.1
     skills-npm:
       specifier: 4.1.0
       version: 4.1.0
@@ -388,7 +388,7 @@ importers:
         version: 3.10.1
       skills:
         specifier: 'catalog:'
-        version: 1.10.0
+        version: 1.10.1
       skills-npm:
         specifier: 'catalog:'
         version: 4.1.0
@@ -426,7 +426,7 @@ importers:
         version: 10.1.1
       skills:
         specifier: ^1.5.1
-        version: 1.10.0
+        version: 1.10.1
       skills-npm:
         specifier: ^4.0.0
         version: 4.1.0
@@ -2994,8 +2994,8 @@ packages:
     engines: {node: '>=22.20.0'}
     hasBin: true
 
-  skills@1.10.0:
-    resolution: {integrity: sha512-GCi3k1IoaJuRlra9ebby+ANYphAnkBiehRm6ql+FIGA33pM6cLGTWLyrzC+Pxt5HIT95q5o92niW8B0oKWM2fQ==}
+  skills@1.10.1:
+    resolution: {integrity: sha512-1MeCSbmkj2h67upAOckv0Wvo22hjnghhJGp7NeBWkmWe0+1Pmmat5apbNd+RfmzpJZHMyD00Ztk+YojglGS6bQ==}
     engines: {node: '>=22.20.0'}
     hasBin: true
 
@@ -5520,13 +5520,13 @@ snapshots:
       '@vercel/detect-agent': 1.2.7
       cac: 7.1.1
       picocolors: 1.1.1
-      skills: 1.10.0
+      skills: 1.10.1
       tinyglobby: 0.2.17
       unconfig: 7.5.0
       xdg-basedir: 5.1.0
       yaml: 2.9.1
 
-  skills@1.10.0:
+  skills@1.10.1:
     dependencies:
       nostics: 1.4.0
       tar: 7.5.24
