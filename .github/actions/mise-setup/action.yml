@@ -13,6 +13,14 @@ runs:
     # (analogous to pnpm `--frozen-lockfile`). jdx/mise-action already
     # sets MISE_YES + MISE_TRUSTED_CONFIG_PATHS, so trust prompts and
     # interactive confirmations are handled by the action itself.
+    #
+    # Rust and .NET install outside MISE_DATA_DIR, rustup into ~/.rustup and
+    # ~/.cargo and every .NET SDK into one shared root, so a cache hit would
+    # restore mise's links to them and not the tools. These mise settings
+    # move both into the cached directory. They affect only a tool the
+    # consumer pins, and a RUSTUP_HOME or CARGO_HOME in its mise [env] still
+    # wins. mise prune uninstalls through rustup and per SDK, so the prune
+    # step below still drops stale versions.
     - env:
         DATA_DIR: ${{ runner.temp }}/.mise
       name: Configure mise environment
@@ -20,6 +28,9 @@ runs:
         {
           echo "MISE_DATA_DIR=${DATA_DIR}"
           echo "MISE_LOCKED=1"
+          echo "MISE_RUSTUP_HOME=${DATA_DIR}/rustup"
+          echo "MISE_CARGO_HOME=${DATA_DIR}/cargo"
+          echo "MISE_DOTNET_ROOT=${DATA_DIR}/dotnet-root"
         } >> "$GITHUB_ENV"
       shell: bash
 

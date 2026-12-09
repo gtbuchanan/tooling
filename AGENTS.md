@@ -574,7 +574,10 @@ Composite actions:
   `jdx/mise-action` (with `cache: false` so we own the cache layer),
   and prunes unreferenced versions on inexact restore. Sets
   `MISE_LOCKED=1` so `mise install` fails on `mise.toml` ↔ `mise.lock`
-  drift. Called as the first step of every job that needs mise tools.
+  drift, and points rustup's homes and the .NET root into the data dir,
+  since both install outside it and a cache hit would otherwise restore
+  only mise's links to them. Called as the first step of every job that
+  needs mise tools.
 - **`turbo-run`** — Runs a turbo task, skipping `pnpm install` when
   turbo remote cache covers all tasks. Resolves the locked turbo version,
   dry-runs to check cache status, and delegates to `pnpm-tasks` for the
