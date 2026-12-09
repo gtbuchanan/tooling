@@ -6,7 +6,7 @@ import { rootNames } from '#src/core/command-names.js';
 import { discoverWorkspace } from '#src/core/discovery.js';
 import { type Logger, createLogger } from '#src/core/logger.js';
 import { planFindings } from '#src/tasks/toolchain.js';
-import { capabilities } from '#src/toolchains/index.js';
+import { capabilities, probes } from '#src/toolchains/index.js';
 
 /**
  * Parses `--ignore <name>` flags from raw CLI args.
@@ -39,7 +39,11 @@ export interface RunVerifyOptions {
  * (empty result = no drift).
  */
 export const runVerify = (options: RunVerifyOptions = {}): readonly string[] => {
-  const discovery = discoverWorkspace({ capabilities, cwd: options.cwd ?? process.cwd() });
+  const discovery = discoverWorkspace({
+    capabilities,
+    cwd: options.cwd ?? process.cwd(),
+    probes,
+  });
 
   return reportFindings(planFindings(workspacePlans, {
     discovery,

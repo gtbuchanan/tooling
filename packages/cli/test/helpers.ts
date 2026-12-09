@@ -20,6 +20,7 @@ import {
 import { mergePackageScripts, sortKeysDeep, writeJsonFile } from '#src/core/file-writer.js';
 import { type Logger, createLogger } from '#src/core/logger.js';
 import { ManifestSchema, unscopedName } from '#src/core/manifest.js';
+import type { ProbeResults } from '#src/core/probe.js';
 import { UnknownRecord } from '#src/core/schemas.js';
 import type { GithubReleaseDeps } from '#src/release/github-release.js';
 import { capabilities } from '#src/toolchains/index.js';
@@ -409,6 +410,10 @@ export interface MakeDiscoveryOverrides {
    * package under a `packages/*` glob, which no package count can express.
    */
   readonly isMonorepo?: boolean;
+  /**
+   * Overrides the probe results at the root (defaults to none collected).
+   */
+  readonly probes?: ProbeResults;
 }
 
 export const makeDiscovery = (
@@ -421,6 +426,7 @@ export const makeDiscovery = (
     hkFiles = [],
     isMonorepo = packages.length > 1,
     miseFiles = [],
+    probes = new Map(),
   } = overrides;
   return {
     cli,
@@ -429,7 +435,7 @@ export const makeDiscovery = (
     packageGlobs: isMonorepo
       ? [{ dirs: packages.map(({ dir }) => dir), pattern: 'packages/*' }]
       : [],
-    root: { capabilities, hkFiles, miseFiles, name: 'root' },
+    root: { capabilities, hkFiles, miseFiles, name: 'root', probes },
     rootDir: '/fake/root',
   };
 };

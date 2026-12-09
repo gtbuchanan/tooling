@@ -1,9 +1,11 @@
 import type { Capability } from '#src/core/capability.js';
+import type { Probe } from '#src/core/probe.js';
 import type { Leaf } from '#src/tasks/leaf.js';
 import {
   type Toolchain,
   toolchainCapabilities,
   toolchainLeaves,
+  toolchainProbes,
 } from '#src/tasks/toolchain.js';
 import { changesetsToolchain } from '#src/toolchains/changesets/index.js';
 import { codecovToolchain } from '#src/toolchains/codecov/index.js';
@@ -46,3 +48,9 @@ export const leaves: readonly Leaf[] = toolchainLeaves(toolchains);
  * Every capability the toolchains declare, which is what discovery detects.
  */
 export const capabilities: readonly Capability[] = toolchainCapabilities(toolchains);
+
+/**
+ * Every probe the toolchains declare, which is what discovery collects for
+ * the commands that plan the workspace.
+ */
+export const probes: readonly Probe<unknown>[] = toolchainProbes(toolchains);

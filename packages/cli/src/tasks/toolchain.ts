@@ -1,6 +1,7 @@
 import type { SubCommandsDef } from 'citty';
 import type { Capability } from '#src/core/capability.js';
 import type { WorkspaceDiscovery } from '#src/core/discovery.js';
+import type { Probe } from '#src/core/probe.js';
 import { localeComparer } from '#src/core/sort.js';
 import type { AggregateName } from '#src/tasks/aggregates.js';
 import type {
@@ -157,6 +158,11 @@ export interface Toolchain {
    */
   readonly detects?: readonly Capability[];
   readonly plan?: Plan;
+  /**
+   * What discovery collects at the root on the toolchain's behalf, which its
+   * plan and turbo settings read back with `readProbe`.
+   */
+  readonly probes?: readonly Probe<unknown>[];
   readonly registrations: readonly Registration[];
   readonly turbo?: (discovery: WorkspaceDiscovery) => Partial<TurboSettings>;
 }
@@ -224,6 +230,13 @@ export const toolchainTurboSettings = (
 export const toolchainCapabilities = (
   toolchains: readonly Toolchain[],
 ): readonly Capability[] => toolchains.flatMap(({ detects }) => detects ?? []);
+
+/**
+ * Every probe the toolchains declare, which is what discovery collects.
+ */
+export const toolchainProbes = (
+  toolchains: readonly Toolchain[],
+): readonly Probe<unknown>[] => toolchains.flatMap(({ probes }) => probes ?? []);
 
 /**
  * Every toolchain's plan, in registry order.

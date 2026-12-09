@@ -3,6 +3,7 @@ import path from 'node:path';
 import { type Capability, listDirectory } from '#src/core/capability.js';
 import { generateTaskPrefix } from '#src/core/layout.js';
 import type { Manifest } from '#src/core/manifest.js';
+import { type Probe, type ProbeResults, collectProbes } from '#src/core/probe.js';
 import { localeComparer } from '#src/core/sort.js';
 import {
   type PackageGlob,
@@ -101,6 +102,11 @@ export interface WorkspaceRoot {
    * `workspace:` specifier can name it.
    */
   readonly name: string;
+  /**
+   * What each probe discovery was given collected at the root, read back
+   * with `readProbe`.
+   */
+  readonly probes: ProbeResults;
 }
 
 /**
@@ -209,13 +215,18 @@ export interface DiscoverWorkspaceOptions extends ResolveWorkspaceOptions {
    * cannot discover a workspace in which nothing ever holds.
    */
   readonly capabilities: readonly Capability[];
+  /**
+   * What to collect at the root, which is every toolchain's. Optional, since
+   * reading a probe left out throws rather than finding nothing.
+   */
+  readonly probes?: readonly Probe<unknown>[];
 }
 
 /**
  * Discovers every package of a workspace, and its root.
  */
 export const discoverWorkspace = (
-  { capabilities, ...options }: DiscoverWorkspaceOptions,
+  { capabilities, probes = [], ...options }: DiscoverWorkspaceOptions,
 ): WorkspaceDiscovery => {
   const ctx = resolveWorkspace(options);
   const isMonorepo = ctx.packageDirs.length > 1 ||
@@ -225,6 +236,7 @@ export const discoverWorkspace = (
 
   const presentAtRoot = (candidates: readonly string[]): readonly string[] =>
     candidates.filter(file => isFile(path.join(ctx.rootDir, file)));
+  const rootCapabilities = detectCapabilities(ctx.rootDir, rootManifest, capabilities);
 
   return {
     cli: locateCli(rootManifest, packages),
@@ -232,10 +244,11 @@ export const discoverWorkspace = (
     packages,
     packageGlobs: ctx.packageGlobs,
     root: {
-      capabilities: detectCapabilities(ctx.rootDir, rootManifest, capabilities),
+      capabilities: rootCapabilities,
       hkFiles: presentAtRoot(hkFileCandidates),
       miseFiles: presentAtRoot(miseFileCandidates),
       name: rootManifest.name ?? path.basename(ctx.rootDir),
+      probes: collectProbes(probes, { capabilities: rootCapabilities, dir: ctx.rootDir }),
     },
     rootDir: ctx.rootDir,
   };

@@ -2,9 +2,11 @@ import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { faker } from '@faker-js/faker';
 import * as build from '@gtbuchanan/test-utils/builders';
+import * as v from 'valibot';
 import { describe, it } from 'vitest';
 import type { Capability } from '#src/core/capability.js';
 import { discoverPackage, discoverWorkspace } from '#src/core/discovery.js';
+import type { Probe, ProbeSource } from '#src/core/probe.js';
 import { localeComparer } from '#src/core/sort.js';
 import { eslint } from '#src/toolchains/eslint/capabilities.js';
 import { capabilities } from '#src/toolchains/index.js';
@@ -230,6 +232,25 @@ describe.concurrent(discoverWorkspace, () => {
 
     expect(result.root.capabilities).toStrictEqual(new Set([atRoot]));
     expect(result.packages.map(pkg => pkg.capabilities)).toStrictEqual([new Set([atPackage])]);
+  });
+
+  it('collects each probe from the root and the capabilities holding there', ({ expect }) => {
+    const root = createTempDir();
+    const rootName = build.scopedPackageName();
+    writeJson(root, 'package.json', { name: rootName });
+    writeMarker(root);
+    const atRoot = markedAs(rootName);
+    const probe: Probe<ProbeSource> = {
+      collect: source => source,
+      name: build.packageName(),
+      schema: v.custom<ProbeSource>(() => true),
+    };
+
+    const result = discoverWorkspace({ capabilities: [atRoot, never], cwd: root, probes: [probe] });
+
+    expect(result.root.probes).toStrictEqual(new Map([
+      [probe, { capabilities: new Set([atRoot]), dir: result.rootDir }],
+    ]));
   });
 
   it('runs the CLI from the workspace package that vendors it', ({ expect }) => {

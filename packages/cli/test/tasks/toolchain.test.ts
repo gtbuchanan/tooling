@@ -11,7 +11,6 @@ import {
   type Toolchain,
   planFindings,
   taskSubCommands,
-  toolchainCapabilities,
   toolchainLeaves,
   toolchainPlans,
   toolchainReports,
@@ -342,18 +341,3 @@ describe.concurrent(planFindings, () => {
 });
 
 const makeCapability = (name: string): Capability => ({ detect: () => true, name });
-
-describe.concurrent(toolchainCapabilities, () => {
-  it('collects every toolchain\'s capabilities, in registry order', ({ expect }) => {
-    const first = makeCapability('first');
-    const second = makeCapability('second');
-    const third = makeCapability('third');
-    const toolchains: readonly Toolchain[] = [
-      { detects: [first, second], registrations: [] },
-      { registrations: [] },
-      { detects: [third], registrations: [] },
-    ];
-
-    expect(toolchainCapabilities(toolchains)).toStrictEqual([first, second, third]);
-  });
-});

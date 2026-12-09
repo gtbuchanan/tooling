@@ -5,7 +5,7 @@ import { workspacePlans } from '#src/codegen/workspace-plans.js';
 import { rootNames } from '#src/core/command-names.js';
 import { type WorkspaceDiscovery, discoverWorkspace } from '#src/core/discovery.js';
 import { type Logger, createLogger } from '#src/core/logger.js';
-import { capabilities } from '#src/toolchains/index.js';
+import { capabilities, probes } from '#src/toolchains/index.js';
 
 /**
  * Options for {@link runSync}.
@@ -28,7 +28,7 @@ export interface RunSyncOptions {
  */
 export const runSync = (options: RunSyncOptions = {}): readonly string[] => {
   const cwd = options.cwd ?? process.cwd();
-  const discover = (): WorkspaceDiscovery => discoverWorkspace({ capabilities, cwd });
+  const discover = (): WorkspaceDiscovery => discoverWorkspace({ capabilities, cwd, probes });
 
   return syncPlans(workspacePlans, {
     discover,
