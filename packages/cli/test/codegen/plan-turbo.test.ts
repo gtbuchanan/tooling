@@ -4,11 +4,12 @@ import * as build from '@gtbuchanan/test-utils/builders';
 import * as v from 'valibot';
 import { describe, it } from 'vitest';
 import { planTurbo } from '#src/codegen/plan-turbo.js';
-import { discoverWorkspace } from '#src/core/discovery.js';
+import { type WorkspaceDiscovery, discoverWorkspace } from '#src/core/discovery.js';
 import { jsonContent, sortKeysDeep } from '#src/core/file-writer.js';
 import { UnknownRecord } from '#src/core/schemas.js';
 import type { Finding, PlanContext } from '#src/tasks/toolchain.js';
 import { capabilities } from '#src/toolchains/index.js';
+import { type CargoMetadata, cargoMetadata } from '#src/toolchains/rust/metadata.js';
 import { createTempDir, writeJson } from '#test/helpers.js';
 
 interface Root {
@@ -35,9 +36,21 @@ const createRoot = (hasCliDependency = true): Root => {
   return { root, turboPath: path.join(root, 'turbo.json') };
 };
 
+/*
+ * Discovers `root` with cargo reporting no crates, since what it reports
+ * doesn't reach these findings and running it would spawn cargo per test.
+ */
+const discoverWithoutCargo = (root: string): WorkspaceDiscovery => {
+  const discovery = discoverWorkspace({ capabilities, cwd: root });
+  const noCrates: CargoMetadata = { crates: [], kind: 'resolved' };
+  const probes = new Map([[cargoMetadata, noCrates]]);
+
+  return { ...discovery, root: { ...discovery.root, probes } };
+};
+
 const plan = (root: string, options: Partial<PlanContext> = {}): readonly Finding[] =>
   planTurbo({
-    discovery: discoverWorkspace({ capabilities, cwd: root }),
+    discovery: discoverWithoutCargo(root),
     force: false,
     ignored: new Set(),
     ...options,

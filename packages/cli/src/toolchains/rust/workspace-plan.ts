@@ -1,6 +1,7 @@
 import { statSync } from 'node:fs';
 import path from 'node:path';
-import { isGtbBuild } from '#src/core/discovery.js';
+import { type WorkspaceDiscovery, isGtbBuild } from '#src/core/discovery.js';
+import { readProbe } from '#src/core/probe.js';
 import type { Finding, PlanContext } from '#src/tasks/toolchain.js';
 import { cargoWorkspace } from '#src/toolchains/rust/capabilities.js';
 import {
@@ -8,6 +9,7 @@ import {
   isCrateWorkspace,
   readCargoManifest,
 } from '#src/toolchains/rust/manifest.js';
+import { type CargoMetadata, cargoMetadata } from '#src/toolchains/rust/metadata.js';
 
 const problem = (message: string): Finding => ({ kind: 'problem', message });
 
@@ -49,10 +51,25 @@ const crateRoot = (rootDir: string): readonly Finding[] =>
     : []);
 
 /*
+ * Without the crates, sync leaves each crate's lint on turbo's clippy,
+ * which passes test code and warnings that the workspace's lint rejects.
+ */
+const metadataFailure = (rootDir: string, metadata: CargoMetadata): readonly Finding[] =>
+  (metadata.kind === 'failed'
+    ? [problem(
+        `${rootDir}: ${metadata.message} — gtb lists the crates from it, so each ` +
+        'crate\'s lint keeps turbo\'s clippy until it succeeds',
+      )]
+    : []);
+
+/*
  * The checks of a virtual workspace, the one shape turbo discovers.
  */
-const virtualWorkspace = (rootDir: string): readonly Finding[] =>
-  [...missingName(rootDir), ...missingLockfile(rootDir)];
+const virtualWorkspace = ({ root, rootDir }: WorkspaceDiscovery): readonly Finding[] => [
+  ...missingName(rootDir),
+  ...missingLockfile(rootDir),
+  ...metadataFailure(rootDir, readProbe(root.probes, cargoMetadata)),
+];
 
 /**
  * Flags a root Cargo workspace turbo can't run, where gtb builds the
@@ -65,6 +82,6 @@ export const planCargoWorkspace = ({ discovery }: PlanContext): readonly Finding
   }
 
   return discovery.root.capabilities.has(cargoWorkspace)
-    ? virtualWorkspace(discovery.rootDir)
+    ? virtualWorkspace(discovery)
     : crateRoot(discovery.rootDir);
 };

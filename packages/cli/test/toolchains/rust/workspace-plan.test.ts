@@ -5,6 +5,7 @@ import { describe, it } from 'vitest';
 import type { CliSource, WorkspaceDiscovery } from '#src/core/discovery.js';
 import type { Finding, PlanContext } from '#src/tasks/toolchain.js';
 import { cargoWorkspace } from '#src/toolchains/rust/capabilities.js';
+import { type CargoMetadata, cargoMetadata } from '#src/toolchains/rust/metadata.js';
 import { planCargoWorkspace } from '#src/toolchains/rust/workspace-plan.js';
 import { createTempDir, makeDiscovery, monorepoOf } from '#test/helpers.js';
 
@@ -14,6 +15,11 @@ interface RootOptions {
   readonly cli?: CliSource;
   readonly hasLockfile?: boolean;
   readonly manifest: string;
+  /**
+   * What the cargo metadata probe collected (defaults to what cargo reports
+   * for the manifest: no crates in a virtual workspace, nothing elsewhere).
+   */
+  readonly metadata?: CargoMetadata;
 }
 
 /*
@@ -21,17 +27,21 @@ interface RootOptions {
  * Cargo.lock unless told otherwise, with the capability discovery would
  * detect from it.
  */
-const rootWith = ({ cli = gtbBuilt, hasLockfile = true, manifest }: RootOptions): PlanContext => {
+const rootWith = (options: RootOptions): PlanContext => {
+  const { cli = gtbBuilt, hasLockfile = true, manifest } = options;
   const rootDir = createTempDir();
   writeFileSync(path.join(rootDir, 'Cargo.toml'), manifest);
   if (hasLockfile) {
     writeFileSync(path.join(rootDir, 'Cargo.lock'), 'version = 4\n');
   }
   const isVirtual = !manifest.includes('[package]');
+  const metadata = options.metadata ??
+    (isVirtual ? { crates: [], kind: 'resolved' } : { kind: 'absent' });
   const discovery: WorkspaceDiscovery = {
     ...makeDiscovery(monorepoOf(), {
       capabilities: new Set(isVirtual ? [cargoWorkspace] : []),
       cli,
+      probes: new Map([[cargoMetadata, metadata]]),
     }),
     rootDir,
   };
@@ -57,6 +67,15 @@ describe.concurrent(planCargoWorkspace, () => {
     const context = rootWith({ manifest: namedWorkspace() });
 
     expect(planCargoWorkspace(context)).toStrictEqual([]);
+  });
+
+  // Each crate's lint then falls back to turbo's clippy, which passes what CI rejects
+  it('flags a workspace cargo metadata fails on', ({ expect }) => {
+    const message = `cargo metadata failed: error: ${build.packageName()}`;
+    const context = rootWith({ manifest: namedWorkspace(), metadata: { kind: 'failed', message } });
+
+    expect(messagesOf(planCargoWorkspace(context)))
+      .toStrictEqual([expect.stringContaining(message)]);
   });
 
   it('flags a virtual workspace without a metadata name', ({ expect }) => {

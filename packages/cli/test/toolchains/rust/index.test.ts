@@ -5,24 +5,39 @@ import { describe, it } from 'vitest';
 import type { WorkspaceDiscovery } from '#src/core/discovery.js';
 import { cargoWorkspace } from '#src/toolchains/rust/capabilities.js';
 import { rustToolchain } from '#src/toolchains/rust/index.js';
+import { type CargoMetadata, cargoMetadata } from '#src/toolchains/rust/metadata.js';
 import { createTempDir, makeDiscovery, makePackage } from '#test/helpers.js';
 
 const turboSettings = (discovery: WorkspaceDiscovery) => rustToolchain.turbo?.(discovery);
 
-// A root Cargo workspace whose manifest ends with `rest`
-const cargoWorkspaceWith = (rest: string): WorkspaceDiscovery => {
+const noCrates: CargoMetadata = { crates: [], kind: 'resolved' };
+
+// A root Cargo workspace whose manifest ends with `rest`, for which cargo reported `metadata`
+const cargoWorkspaceWith = (
+  rest: string,
+  metadata: CargoMetadata = noCrates,
+): WorkspaceDiscovery => {
   const rootDir = createTempDir();
   writeFileSync(path.join(rootDir, 'Cargo.toml'), `[workspace]\nmembers = ["crates/*"]\n${rest}`);
 
   return {
-    ...makeDiscovery([makePackage()], { capabilities: new Set([cargoWorkspace]) }),
+    ...makeDiscovery([makePackage()], {
+      capabilities: new Set([cargoWorkspace]),
+      probes: new Map([[cargoMetadata, metadata]]),
+    }),
     rootDir,
   };
 };
 
-// A root Cargo workspace whose manifest names it `name`
-const namedWorkspace = (name: string): WorkspaceDiscovery =>
-  cargoWorkspaceWith(`\n[workspace.metadata]\nname = "${name}"\n`);
+// A root Cargo workspace whose manifest names it `name`, for which cargo reported `metadata`
+const namedWorkspace = (name: string, metadata: CargoMetadata = noCrates): WorkspaceDiscovery =>
+  cargoWorkspaceWith(`\n[workspace.metadata]\nname = "${name}"\n`, metadata);
+
+const workspaceLint = (name: string) => ({
+  command: ['cargo', 'clippy', '--workspace', '--locked', '--all-targets', '--', '-D', 'warnings'],
+  package: name,
+  task: 'lint',
+});
 
 describe.concurrent('rustToolchain turbo settings', () => {
   it('lints every target of the workspace from its own lint, denying warnings', ({ expect }) => {
@@ -35,6 +50,32 @@ describe.concurrent('rustToolchain turbo settings', () => {
       package: name,
       task: 'lint',
     }]);
+  });
+
+  // A run filtered to one crate must reject what the workspace run rejects
+  it('lints every target of each member crate, denying warnings', ({ expect }) => {
+    const crate = build.packageName();
+    const discovery = namedWorkspace(build.packageName(), { crates: [crate], kind: 'resolved' });
+
+    const command = ['cargo', 'clippy', `--package=${crate}`, '--locked', '--all-targets'];
+
+    expect(turboSettings(discovery)?.overrides).toContainEqual({
+      command: [...command, '--', '-D', 'warnings'],
+      package: crate,
+      task: 'lint',
+    });
+  });
+
+  // gtb verify reports the failure, so sync still writes what it can
+  it('keeps turbo\'s clippy in each crate where cargo metadata failed', ({ expect }) => {
+    const name = build.packageName();
+    const discovery = namedWorkspace(name, { kind: 'failed', message: build.packageName() });
+
+    expect(turboSettings(discovery)).toHaveProperty('overrides', [workspaceLint(name)]);
+  });
+
+  it('collects cargo metadata at the root', ({ expect }) => {
+    expect(rustToolchain.probes).toStrictEqual([cargoMetadata]);
   });
 
   // turbo names the workspace package from the metadata, so there is nothing to key it to
