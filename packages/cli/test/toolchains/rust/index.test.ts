@@ -10,7 +10,7 @@ import { createTempDir, makeDiscovery, makePackage } from '#test/helpers.js';
 
 const turboSettings = (discovery: WorkspaceDiscovery) => rustToolchain.turbo?.(discovery);
 
-const noCrates: CargoMetadata = { crates: [], kind: 'resolved' };
+const noCrates: CargoMetadata = { crates: [], kind: 'resolved', targetDirectory: '/fake/target' };
 
 // A root Cargo workspace whose manifest ends with `rest`, for which cargo reported `metadata`
 const cargoWorkspaceWith = (
@@ -55,7 +55,11 @@ describe.concurrent('rustToolchain turbo settings', () => {
   // A run filtered to one crate must reject what the workspace run rejects
   it('lints every target of each member crate, denying warnings', ({ expect }) => {
     const crate = build.packageName();
-    const discovery = namedWorkspace(build.packageName(), { crates: [crate], kind: 'resolved' });
+    const discovery = namedWorkspace(build.packageName(), {
+      crates: [{ binaries: [], name: crate }],
+      kind: 'resolved',
+      targetDirectory: '/fake/target',
+    });
 
     const command = ['cargo', 'clippy', `--package=${crate}`, '--locked', '--all-targets'];
 

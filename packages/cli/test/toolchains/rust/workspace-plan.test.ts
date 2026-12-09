@@ -36,7 +36,7 @@ const rootWith = (options: RootOptions): PlanContext => {
   }
   const isVirtual = !manifest.includes('[package]');
   const metadata = options.metadata ??
-    (isVirtual ? { crates: [], kind: 'resolved' } : { kind: 'absent' });
+    (isVirtual ? { crates: [], kind: 'resolved', targetDirectory: rootDir } : { kind: 'absent' });
   const discovery: WorkspaceDiscovery = {
     ...makeDiscovery(monorepoOf(), {
       capabilities: new Set(isVirtual ? [cargoWorkspace] : []),

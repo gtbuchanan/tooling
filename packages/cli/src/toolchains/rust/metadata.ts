@@ -10,12 +10,29 @@ import { cargoWorkspace } from '#src/toolchains/rust/capabilities.js';
  *
  * - `absent`: the root holds no Cargo workspace, so cargo never ran.
  * - `failed`: cargo couldn't run or refused the workspace, with why.
- * - `resolved`: the names of the workspace's member crates, sorted.
+ * - `resolved`: the workspace's member crates, sorted by name, and the
+ *   directory cargo builds them into.
  */
 export type CargoMetadata =
   | { readonly kind: 'absent' }
   | { readonly kind: 'failed'; readonly message: string }
-  | { readonly crates: readonly string[]; readonly kind: 'resolved' };
+  | {
+    readonly crates: readonly Crate[];
+    readonly kind: 'resolved';
+    readonly targetDirectory: string;
+  };
+
+/**
+ * One member crate of a Cargo workspace.
+ */
+export interface Crate {
+  /**
+   * The names of its binary targets, sorted, each the file name cargo
+   * writes the binary under, less any `.exe`.
+   */
+  readonly binaries: readonly string[];
+  readonly name: string;
+}
 
 /**
  * How a `cargo metadata` run ended: never started, or exited with a code.
@@ -29,13 +46,31 @@ export type CargoRun =
     readonly stdout: string;
   };
 
-const PackageSchema = v.looseObject({ id: v.string(), name: v.string() });
-
 const StringsSchema = v.array(v.string());
+
+const TargetSchema = v.looseObject({ kind: StringsSchema, name: v.string() });
+
+const PackageSchema = v.looseObject({
+  id: v.string(),
+  name: v.string(),
+  targets: v.array(TargetSchema),
+});
 
 const MetadataOutputSchema = v.looseObject({
   packages: v.array(PackageSchema),
+  target_directory: v.string(),
   workspace_members: StringsSchema,
+});
+
+type Package = v.InferOutput<typeof PackageSchema>;
+
+// A target is a binary where cargo gives it the `bin` kind; libraries, tests and examples aren't
+const crateOf = ({ name, targets }: Package): Crate => ({
+  binaries: targets
+    .filter(({ kind }) => kind.includes('bin'))
+    .map(target => target.name)
+    .toSorted(localeComparer),
+  name,
 });
 
 const parseJson = (text: string): unknown => {
@@ -53,8 +88,8 @@ const unreadable: CargoMetadata = {
 
 /*
  * Matched by package id, since `packages` can hold crates beyond the
- * workspace's own. The names are sorted so the overrides they feed don't
- * churn with cargo's order.
+ * workspace's own. The crates are sorted by name so the overrides they feed
+ * don't churn with cargo's order.
  */
 const readCrates = (stdout: string): CargoMetadata => {
   const result = v.safeParse(MetadataOutputSchema, parseJson(stdout));
@@ -62,13 +97,14 @@ const readCrates = (stdout: string): CargoMetadata => {
     return unreadable;
   }
 
-  const members = new Set(result.output.workspace_members);
-  const crates = result.output.packages
+  const { packages, target_directory: targetDirectory, workspace_members: ids } = result.output;
+  const members = new Set(ids);
+  const crates = packages
     .filter(({ id }) => members.has(id))
-    .map(({ name }) => name)
-    .toSorted(localeComparer);
+    .map(crateOf)
+    .toSorted((left, right) => localeComparer(left.name, right.name));
 
-  return { crates, kind: 'resolved' };
+  return { crates, kind: 'resolved', targetDirectory };
 };
 
 /**
@@ -113,10 +149,16 @@ const collectCargoMetadata = ({ capabilities, dir }: ProbeSource): CargoMetadata
     ? interpretCargoMetadata(runCargoMetadata(dir))
     : { kind: 'absent' });
 
+const CrateSchema = v.object({ binaries: StringsSchema, name: v.string() });
+
 const CargoMetadataSchema = v.variant('kind', [
   v.object({ kind: v.literal('absent') }),
   v.object({ kind: v.literal('failed'), message: v.string() }),
-  v.object({ crates: StringsSchema, kind: v.literal('resolved') }),
+  v.object({
+    crates: v.array(CrateSchema),
+    kind: v.literal('resolved'),
+    targetDirectory: v.string(),
+  }),
 ]);
 
 /**

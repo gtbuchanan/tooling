@@ -11,9 +11,9 @@ import { planCargoWorkspace } from '#src/toolchains/rust/workspace-plan.js';
 // clippy's arguments after the package selection, shared by the workspace and each crate
 const clippyFlags = ['--locked', '--all-targets', '--', '-D', 'warnings'];
 
-// The crates cargo reported, or none where it failed, which gtb verify reports
-const cratesOf = (metadata: CargoMetadata): readonly string[] =>
-  (metadata.kind === 'resolved' ? metadata.crates : []);
+// The names of the crates cargo reported, or none where it failed, which gtb verify reports
+const crateNamesOf = (metadata: CargoMetadata): readonly string[] =>
+  (metadata.kind === 'resolved' ? metadata.crates.map(({ name }) => name) : []);
 
 /*
  * turbo's clippy covers libraries and binaries alone and exits 0 on a
@@ -34,7 +34,7 @@ const lintOverrides = ({ rootDir, root }: WorkspaceDiscovery): readonly CommandO
           package: name,
           task: 'lint',
         },
-        ...cratesOf(readProbe(root.probes, cargoMetadata)).map((crate): CommandOverride => ({
+        ...crateNamesOf(readProbe(root.probes, cargoMetadata)).map((crate): CommandOverride => ({
           command: ['cargo', 'clippy', `--package=${crate}`, ...clippyFlags],
           package: crate,
           task: 'lint',

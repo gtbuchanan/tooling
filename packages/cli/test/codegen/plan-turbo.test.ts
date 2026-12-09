@@ -42,7 +42,7 @@ const createRoot = (hasCliDependency = true): Root => {
  */
 const discoverWithoutCargo = (root: string): WorkspaceDiscovery => {
   const discovery = discoverWorkspace({ capabilities, cwd: root });
-  const noCrates: CargoMetadata = { crates: [], kind: 'resolved' };
+  const noCrates: CargoMetadata = { crates: [], kind: 'resolved', targetDirectory: root };
   const probes = new Map([[cargoMetadata, noCrates]]);
 
   return { ...discovery, root: { ...discovery.root, probes } };
