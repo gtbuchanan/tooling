@@ -8,11 +8,10 @@ import {
 import { eslint } from '#src/toolchains/eslint/capabilities.js';
 import { published } from '#src/toolchains/npm/capabilities.js';
 import { pklPackage, pklSource } from '#src/toolchains/pkl/capabilities.js';
-import { cargoWorkspace } from '#src/toolchains/rust/capabilities.js';
 import { skills } from '#src/toolchains/skills/capabilities.js';
 import { typescript } from '#src/toolchains/typescript/capabilities.js';
 import { vitestE2e, vitestTests } from '#src/toolchains/vitest/capabilities.js';
-import { makeDiscovery, makePackage, monorepoOf } from '#test/helpers.js';
+import { cargoRoot, makeDiscovery, makePackage, monorepoOf } from '#test/helpers.js';
 
 describe.concurrent(generatePackageScripts, () => {
   it('generates gtb shim for self-hosted packages', ({ expect }) => {
@@ -82,7 +81,7 @@ describe.concurrent(generateRootScripts, () => {
   });
 
   it('generates a check alias for a Cargo workspace no leaf applies beside', ({ expect }) => {
-    const discovery = makeDiscovery(monorepoOf(), { capabilities: new Set([cargoWorkspace]) });
+    const discovery = makeDiscovery(monorepoOf(), cargoRoot());
 
     const result = generateRootScripts(discovery);
 

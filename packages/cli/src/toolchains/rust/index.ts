@@ -6,6 +6,7 @@ import * as capabilities from '#src/toolchains/rust/capabilities.js';
 import { cargoWorkspaceName, readCargoManifest } from '#src/toolchains/rust/manifest.js';
 import { type CargoMetadata, cargoMetadata } from '#src/toolchains/rust/metadata.js';
 import { planTestScripts } from '#src/toolchains/rust/plan.js';
+import { releaseBuildOverrides } from '#src/toolchains/rust/release-build.js';
 import { planCargoWorkspace } from '#src/toolchains/rust/workspace-plan.js';
 
 // clippy's arguments after the package selection, shared by the workspace and each crate
@@ -66,7 +67,7 @@ export const rustToolchain: Toolchain = {
   turbo: discovery => (discovery.root.capabilities.has(capabilities.cargoWorkspace)
     ? {
         futureFlags: ['experimentalCargoWorkspaces'],
-        overrides: lintOverrides(discovery),
+        overrides: [...lintOverrides(discovery), ...releaseBuildOverrides(discovery)],
         runsUnder: [Aggregate.check, Aggregate.lint],
         tasks: [{ aggregate: Aggregate.check, name: 'test' }],
       }

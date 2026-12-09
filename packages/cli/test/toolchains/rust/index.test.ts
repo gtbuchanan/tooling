@@ -78,6 +78,20 @@ describe.concurrent('rustToolchain turbo settings', () => {
     expect(turboSettings(discovery)).toHaveProperty('overrides', [workspaceLint(name)]);
   });
 
+  it('builds a binary crate for release from its build', ({ expect }) => {
+    const crate = build.packageName();
+    const discovery = namedWorkspace(build.packageName());
+    const metadata: CargoMetadata = {
+      crates: [{ binaries: [build.packageName()], name: crate }],
+      kind: 'resolved',
+      targetDirectory: path.join(discovery.rootDir, 'target'),
+    };
+    const probes = new Map([[cargoMetadata, metadata]]);
+
+    expect(turboSettings({ ...discovery, root: { ...discovery.root, probes } })?.overrides)
+      .toContainEqual(expect.objectContaining({ package: crate, task: 'build' }));
+  });
+
   it('collects cargo metadata at the root', ({ expect }) => {
     expect(rustToolchain.probes).toStrictEqual([cargoMetadata]);
   });
@@ -90,10 +104,7 @@ describe.concurrent('rustToolchain turbo settings', () => {
   });
 
   it('turns on Cargo workspaces where the root is a Cargo workspace', ({ expect }) => {
-    const discovery = makeDiscovery(
-      [makePackage()],
-      { capabilities: new Set([cargoWorkspace]) },
-    );
+    const discovery = cargoWorkspaceWith('');
 
     expect(turboSettings(discovery)).toHaveProperty(
       'futureFlags',
@@ -106,19 +117,13 @@ describe.concurrent('rustToolchain turbo settings', () => {
    * outside the repository, even config that changes no output.
    */
   it('runs under the aggregates Cargo commands back', ({ expect }) => {
-    const discovery = makeDiscovery(
-      [makePackage()],
-      { capabilities: new Set([cargoWorkspace]) },
-    );
+    const discovery = cargoWorkspaceWith('');
 
     expect(turboSettings(discovery)).toHaveProperty('runsUnder', ['check', 'lint']);
   });
 
   it('runs turbo\'s built-in Cargo test from check', ({ expect }) => {
-    const discovery = makeDiscovery(
-      [makePackage()],
-      { capabilities: new Set([cargoWorkspace]) },
-    );
+    const discovery = cargoWorkspaceWith('');
 
     expect(turboSettings(discovery)).toHaveProperty(
       'tasks',

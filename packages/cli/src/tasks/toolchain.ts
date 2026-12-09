@@ -103,6 +103,11 @@ export interface CommandOverride {
    */
   readonly command: readonly [string, ...string[]];
   /**
+   * The files the command leaves for turbo to cache and restore, replacing
+   * the task's own. Without them a cache hit replays the log alone.
+   */
+  readonly outputs?: readonly string[];
+  /**
    * The package it applies in, as turbo names it in its graph.
    */
   readonly package: string;

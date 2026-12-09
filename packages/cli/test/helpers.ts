@@ -24,6 +24,8 @@ import type { ProbeResults } from '#src/core/probe.js';
 import { UnknownRecord } from '#src/core/schemas.js';
 import type { GithubReleaseDeps } from '#src/release/github-release.js';
 import { capabilities } from '#src/toolchains/index.js';
+import { cargoWorkspace } from '#src/toolchains/rust/capabilities.js';
+import { type CargoMetadata, cargoMetadata } from '#src/toolchains/rust/metadata.js';
 import {
   generateTsconfigBase,
   planTsconfigs,
@@ -439,6 +441,21 @@ export const makeDiscovery = (
     rootDir: '/fake/root',
   };
 };
+
+const noCrates: CargoMetadata = {
+  crates: [],
+  kind: 'resolved',
+  targetDirectory: '/fake/root/target',
+};
+
+/**
+ * The `makeDiscovery` overrides for a root Cargo workspace whose
+ * `cargo metadata` reported no crates, which the Rust toolchain reads.
+ */
+export const cargoRoot = (): MakeDiscoveryOverrides => ({
+  capabilities: new Set([cargoWorkspace]),
+  probes: new Map([[cargoMetadata, noCrates]]),
+});
 
 /**
  * Two identical packages — the minimum `makeDiscovery` reads as a monorepo.

@@ -18,11 +18,11 @@ Path dependencies give turbo the edges between crates, with nothing to declare.
 
 turbo runs a Cargo command for every task whose name it recognises, and three of those names are gtb aggregates:
 
-| Aggregate | On a crate                                              | On the workspace package                                |
-| --------- | ------------------------------------------------------- | ------------------------------------------------------- |
-| `lint`    | `cargo clippy --package=… --all-targets -- -D warnings` | `cargo clippy --workspace --all-targets -- -D warnings` |
-| `check`   | `cargo check --package=…`                               | `cargo check --workspace`                               |
-| `build`   | `cargo build --package=…`                               | none                                                    |
+| Aggregate | On a crate                                                                               | On the workspace package                                |
+| --------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| `lint`    | `cargo clippy --package=… --all-targets -- -D warnings`                                  | `cargo clippy --workspace --all-targets -- -D warnings` |
+| `check`   | `cargo check --package=…`                                                                | `cargo check --workspace`                               |
+| `build`   | `cargo build --release --package=…` with a binary target, else `cargo build --package=…` | none                                                    |
 
 An unfiltered run takes the workspace package's command; `--filter` and `--affected` take each crate's. gtb replaces turbo's own clippy command for the workspace package, which turbo keys by the metadata `name`, and for each member crate `cargo metadata` lists, the same command turbo reads the crates from: turbo's lints libraries and binaries alone and exits 0 on a warning, so test code went unlinted and clippy never failed CI. Each crate takes the workspace's flags, so a filtered run rejects what CI's unfiltered `build:ci` rejects. The crates are listed in the generated `turbo.json`, so adding or renaming one fails `gtb verify` until `gtb sync` runs. Where `cargo metadata` fails, as where cargo isn't on PATH, `gtb verify` reports it and each crate keeps turbo's clippy. Covering every target compiles benches too, which `cargo test` skips, so a bench needing nightly features fails `lint` on a stable toolchain: pin nightly in `rust-toolchain.toml` or put the bench behind a Cargo feature. turbo runs these even where `turbo.json` declares no such task, but only a declared `check` waits on `lint`, so `gtb sync` declares both for a Cargo workspace whether or not a JavaScript leaf feeds them. `check` therefore runs `cargo check` after clippy has already type-checked the same code, `build:ci` included. Clippy shares dependency artifacts with `cargo check`, so the repeat covers only the workspace's own crates.
 
@@ -33,6 +33,14 @@ Never make a Cargo task depend on its own `^` task (`test` on `^test`): the work
 `check` also waits on turbo's own `test` task, which runs `cargo test --workspace` unfiltered and `cargo test --package=…` for each crate under `--filter` or `--affected`. That covers unit, integration and doc tests alike. gtb does not split Rust tests into fast and slow buckets: every test runs under `check`, and an expensive one can opt out the way libtest provides, with `#[ignore]`, which `cargo test -- --ignored` runs.
 
 `test` is a global task name, so a JavaScript package's own `test` script would join `check` too, without the `transit` and `^compile` edges gtb's own test leaves carry, and a bare `vitest` would sit in watch mode. `gtb verify` fails on any package holding one beside a root Cargo workspace: rename the script, or run its tests through a gtb leaf.
+
+## Release builds of binary crates
+
+`build` on a crate with a binary target runs `cargo build --release --locked --package=…`, cached with each binary under the target directory's `release/` as its outputs, so `gtb turbo run build --filter=<crate>` leaves an optimized binary to install and replays it from cache when nothing changed. gtb takes the binaries and the target directory from `cargo metadata`, so a `build.target-dir` moved in the repository's `.cargo/config.toml` is followed. A `CARGO_TARGET_DIR` set when the build runs but not when `gtb sync` ran leaves the outputs pointing elsewhere: the build still succeeds, and turbo caches no binary. A target directory outside the repository gets no release build, since turbo can't cache from there.
+
+The override keeps turbo's own `build` name, since turbo hashes the Rust toolchain and Cargo's environment only for the task names it maps to Cargo: under a task of gtb's own, a binary built with one `RUSTFLAGS` would replay under another. The crate's `build` keeps the `build` aggregate's edges, so it runs after the crate's `check`, its clippy and tests included. `build` sits under neither `check` nor `build:ci`, so neither compiles for release.
+
+A crate without a binary target keeps turbo's dev `build`, which stays uncached: a library leaves nothing to restore.
 
 ## Caching Cargo tasks
 
@@ -47,5 +55,3 @@ Most user-level settings don't: `build.rustc-wrapper` (sccache), `build.jobs`, `
 - `build.target` and `build.target-dir`
 
 Keep such settings in the repository's own `.cargo/config.toml`, which turbo hashes, or set them through environment variables (`RUSTFLAGS`, `CARGO_BUILD_TARGET`), which turbo already hashes for Cargo tasks.
-
-`build` stays uncached for library crates: turbo has no outputs to restore for a library, so a cache hit would restore nothing.

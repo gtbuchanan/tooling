@@ -93,8 +93,10 @@ export const workspaceTasks = (
 
   return [
     ...declared,
-    ...overrides.map(({ command, package: pkg, task }): TaskEntry =>
-      [`${pkg}#${task}`, { ...byName.get(task), cache: true, command }]),
+    ...overrides.map(({ command, outputs, package: pkg, task }): TaskEntry => [
+      `${pkg}#${task}`,
+      { ...byName.get(task), cache: true, command, ...(outputs !== undefined && { outputs }) },
+    ]),
   ];
 };
 
