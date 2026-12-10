@@ -6,6 +6,7 @@ import { localeComparer } from '#src/core/sort.js';
 import { Aggregate } from '#src/tasks/aggregates.js';
 import { createTaskGraph, leafTasks } from '#src/tasks/graph.js';
 import {
+  type CommandOverride,
   type FutureFlag,
   type ToolTask,
   type TurboSettings,
@@ -63,6 +64,20 @@ const rejectTakenNames = (tasks: readonly ToolTask[]): void => {
   throw new Error(`Tool tasks take a leaf's or an aggregate's name: '${clashing.join('\', \'')}'`);
 };
 
+// An override's entry: the task's own, with the override's command, outputs and added edges
+const overrideTask = (
+  { command, extraDependsOn, outputs }: CommandOverride,
+  base: TurboTask | undefined,
+): TurboTask => ({
+  ...base,
+  cache: true,
+  command,
+  ...(extraDependsOn !== undefined && {
+    dependsOn: [...(base?.dependsOn ?? []), ...extraDependsOn],
+  }),
+  ...(outputs !== undefined && { outputs }),
+});
+
 /**
  * Every task the workspace declares: the leaf tasks applying in it, the
  * tasks turbo runs for the toolchains' own tools, then the aggregates over
@@ -93,10 +108,8 @@ export const workspaceTasks = (
 
   return [
     ...declared,
-    ...overrides.map(({ command, outputs, package: pkg, task }): TaskEntry => [
-      `${pkg}#${task}`,
-      { ...byName.get(task), cache: true, command, ...(outputs !== undefined && { outputs }) },
-    ]),
+    ...overrides.map((override): TaskEntry =>
+      [`${override.package}#${override.task}`, overrideTask(override, byName.get(override.task))]),
   ];
 };
 

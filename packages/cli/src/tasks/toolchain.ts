@@ -103,6 +103,11 @@ export interface CommandOverride {
    */
   readonly command: readonly [string, ...string[]];
   /**
+   * Edges added to the task's own, as a Cargo workspace's task depends on
+   * the same task in each crate with `^`.
+   */
+  readonly extraDependsOn?: readonly string[];
+  /**
    * The files the command leaves for turbo to cache and restore, replacing
    * the task's own. Without them a cache hit replays the log alone.
    */

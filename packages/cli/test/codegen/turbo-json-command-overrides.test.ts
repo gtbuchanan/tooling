@@ -47,6 +47,21 @@ describe.concurrent('generateTurboJson (command overrides)', () => {
     expect(result.tasks[`${override.package}#lint`]).toHaveProperty('dependsOn', [toolTask]);
   });
 
+  it('adds its extra dependencies after the task\'s own', ({ expect }) => {
+    const toolTask = build.packageName();
+    const override = { ...overrideOf(), extraDependsOn: ['^lint'] };
+    const settings: TurboSettings = {
+      ...settingsWith(override),
+      runsUnder: ['lint'],
+      tasks: [{ aggregate: 'lint', name: toolTask }],
+    };
+
+    const result = generateTurboJson(leaflessDiscovery(), settings);
+
+    expect(result.tasks[`${override.package}#lint`])
+      .toHaveProperty('dependsOn', [toolTask, '^lint']);
+  });
+
   it('declares the outputs an override leaves', ({ expect }) => {
     const outputs = [`$TURBO_ROOT$/target/release/${build.packageName()}`];
     const override = { ...overrideOf(), outputs };
