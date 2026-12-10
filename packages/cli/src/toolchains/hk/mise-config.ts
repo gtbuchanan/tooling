@@ -1,4 +1,5 @@
-import type { CliSource, WorkspaceDiscovery, WorkspaceRoot } from '#src/core/discovery.js';
+import type { WorkspaceDiscovery, WorkspaceRoot } from '#src/core/discovery.js';
+import { gtbCommand } from '#src/core/gtb-command.js';
 
 /**
  * What of discovery the hk mise config is generated from.
@@ -34,21 +35,6 @@ export interface HkMiseConfig {
   readonly tasks: Readonly<Record<string, MiseTask>>;
 }
 
-/*
- * mise tasks run outside pnpm, so `node_modules/.bin` is not on PATH and a
- * bare `gtb` won't resolve the way it does in package.json scripts. Resolve
- * gtb per CLI source:
- *   - workspace: the `pnpm run gtb` script shim (source, no build needed)
- *   - dependency: `pnpm exec` finds it in node_modules
- *   - path (hk-only adopter): bare `gtb` from mise's npm: backend, so no
- *     node_modules/pnpm project is needed — add `npm:@gtbuchanan/cli` to [tools]
- */
-const miseTaskPrefixes: Readonly<Record<CliSource['kind'], string>> = {
-  dependency: 'pnpm exec gtb',
-  path: 'gtb',
-  workspace: 'pnpm run gtb',
-};
-
 /**
  * What hk needs from mise, or `undefined` in a repo with no hk config, where
  * none of it would do anything.
@@ -64,7 +50,8 @@ export const hkMiseConfig = (
     return undefined;
   }
 
-  const gtb = miseTaskPrefixes[cli.kind];
+  // mise tasks run outside pnpm
+  const gtb = gtbCommand(cli).join(' ');
   return {
     env: [{
       comment: [
