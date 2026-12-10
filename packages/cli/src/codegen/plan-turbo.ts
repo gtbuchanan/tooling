@@ -97,15 +97,19 @@ const planTurboJson = (
  * `//`, so the bare keys gtb generates for the root's own leaves resolve to
  * the discovered packages instead and silently stop running. A root with no
  * leaves of its own loses nothing, counting the tasks sync would leave, so
- * an ignored leaf the file lacks counts as none.
+ * an ignored leaf the file lacks counts as none. A leaf counts only where it
+ * applies to the root: one declared as an override's base, as the upload a
+ * Cargo package's coverage pulls in, isn't the root's.
  */
 const checkMonorepoFlags = (
   discovery: WorkspaceDiscovery,
   { expected, generated: { futureFlags = {} } }: TurboState,
 ): readonly Finding[] => {
   const flagged = monorepoFlags.filter(flag => Object.hasOwn(futureFlags, flag));
-  const hasRootLeaves = leaves.some(leaf => Object.hasOwn(expected, leaf.name));
-  const { isMonorepo, rootDir } = discovery;
+  const { isMonorepo, packages, rootDir } = discovery;
+  const rootPackage = packages.find(pkg => pkg.dir === rootDir);
+  const hasRootLeaves = rootPackage !== undefined && leaves.some(leaf =>
+    leaf.appliesTo(rootPackage) && Object.hasOwn(expected, leaf.name));
 
   return isMonorepo || !hasRootLeaves || flagged.length === 0
     ? []
