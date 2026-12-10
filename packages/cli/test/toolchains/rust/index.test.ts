@@ -33,23 +33,22 @@ const cargoWorkspaceWith = (
 const namedWorkspace = (name: string, metadata: CargoMetadata = noCrates): WorkspaceDiscovery =>
   cargoWorkspaceWith(`\n[workspace.metadata]\nname = "${name}"\n`, metadata);
 
-const workspaceLint = (name: string) => ({
-  command: ['cargo', 'clippy', '--workspace', '--locked', '--all-targets', '--', '-D', 'warnings'],
+const cargoTasks = ['check', 'lint', 'test'] as const;
+
+// The workspace package's task, doing nothing itself but waiting on each crate's
+const fanOut = (name: string, task: string) => ({
+  command: ['rustc', '--version'],
+  extraDependsOn: [`^${task}`],
   package: name,
-  task: 'lint',
+  task,
 });
 
 describe.concurrent('rustToolchain turbo settings', () => {
-  it('lints every target of the workspace from its own lint, denying warnings', ({ expect }) => {
+  // A crate edit then reruns only that crate's task, where a workspace-wide command reruns all
+  it.for(cargoTasks)('runs each crate\'s own %s from the workspace\'s', (task, { expect }) => {
     const name = build.packageName();
 
-    const command = ['cargo', 'clippy', '--workspace', '--locked', '--all-targets'];
-
-    expect(turboSettings(namedWorkspace(name))).toHaveProperty('overrides', [{
-      command: [...command, '--', '-D', 'warnings'],
-      package: name,
-      task: 'lint',
-    }]);
+    expect(turboSettings(namedWorkspace(name))?.overrides).toContainEqual(fanOut(name, task));
   });
 
   // A run filtered to one crate must reject what the workspace run rejects
@@ -75,7 +74,8 @@ describe.concurrent('rustToolchain turbo settings', () => {
     const name = build.packageName();
     const discovery = namedWorkspace(name, { kind: 'failed', message: build.packageName() });
 
-    expect(turboSettings(discovery)).toHaveProperty('overrides', [workspaceLint(name)]);
+    expect(turboSettings(discovery))
+      .toHaveProperty('overrides', cargoTasks.map(task => fanOut(name, task)));
   });
 
   it('builds a binary crate for release from its build', ({ expect }) => {

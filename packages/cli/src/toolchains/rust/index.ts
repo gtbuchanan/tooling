@@ -9,38 +9,57 @@ import { planTestScripts } from '#src/toolchains/rust/plan.js';
 import { releaseBuildOverrides } from '#src/toolchains/rust/release-build.js';
 import { planCargoWorkspace } from '#src/toolchains/rust/workspace-plan.js';
 
-// clippy's arguments after the package selection, shared by the workspace and each crate
+// clippy's arguments after the package selection
 const clippyFlags = ['--locked', '--all-targets', '--', '-D', 'warnings'];
+
+// The tasks turbo maps to Cargo that the workspace package runs per crate
+const fannedOutTasks = ['check', 'lint', 'test'] as const;
+
+// A command that succeeds without doing anything on every platform, as `true` doesn't on Windows
+const noOp: readonly [string, ...string[]] = ['rustc', '--version'];
 
 // The names of the crates cargo reported, or none where it failed, which gtb verify reports
 const crateNamesOf = (metadata: CargoMetadata): readonly string[] =>
   (metadata.kind === 'resolved' ? metadata.crates.map(({ name }) => name) : []);
 
 /*
+ * An unfiltered run takes the workspace package's command for each task
+ * turbo maps to Cargo, and that package's directory is the repository root,
+ * so editing one crate reruns the whole workspace's clippy, check and tests.
+ * Doing nothing itself and depending on each crate's task instead, it runs
+ * every crate's own command, each cached apart, which a turbo cache shared
+ * across machines turns into hits for the crates that didn't change.
+ */
+const fanOutOverrides = (name: string): readonly CommandOverride[] =>
+  fannedOutTasks.map((task): CommandOverride => ({
+    command: noOp,
+    extraDependsOn: [`^${task}`],
+    package: name,
+    task,
+  }));
+
+/*
  * turbo's clippy covers libraries and binaries alone and exits 0 on a
  * warning, so test code went unlinted and nothing clippy found failed CI.
- * Overriding the workspace package's own `lint` keeps turbo's Cargo hashing
- * and covers the unfiltered run CI makes. Each crate's `lint` takes the same
- * flags, so a run filtered to one crate rejects what CI rejects. Without
- * the metadata name turbo runs nothing, so there is nothing to override.
+ * Each crate's own `lint` runs clippy over every target and denies warnings.
  */
-const lintOverrides = ({ rootDir, root }: WorkspaceDiscovery): readonly CommandOverride[] => {
+const crateLintOverrides = (metadata: CargoMetadata): readonly CommandOverride[] =>
+  crateNamesOf(metadata).map((crate): CommandOverride => ({
+    command: ['cargo', 'clippy', `--package=${crate}`, ...clippyFlags],
+    package: crate,
+    task: 'lint',
+  }));
+
+/*
+ * Without the metadata name turbo runs nothing, so there is nothing to
+ * override.
+ */
+const workspaceOverrides = ({ rootDir, root }: WorkspaceDiscovery): readonly CommandOverride[] => {
   const name = cargoWorkspaceName(readCargoManifest(rootDir));
 
   return name === undefined
     ? []
-    : [
-        {
-          command: ['cargo', 'clippy', '--workspace', ...clippyFlags],
-          package: name,
-          task: 'lint',
-        },
-        ...crateNamesOf(readProbe(root.probes, cargoMetadata)).map((crate): CommandOverride => ({
-          command: ['cargo', 'clippy', `--package=${crate}`, ...clippyFlags],
-          package: crate,
-          task: 'lint',
-        })),
-      ];
+    : [...fanOutOverrides(name), ...crateLintOverrides(readProbe(root.probes, cargoMetadata))];
 };
 
 /**
@@ -67,7 +86,7 @@ export const rustToolchain: Toolchain = {
   turbo: discovery => (discovery.root.capabilities.has(capabilities.cargoWorkspace)
     ? {
         futureFlags: ['experimentalCargoWorkspaces'],
-        overrides: [...lintOverrides(discovery), ...releaseBuildOverrides(discovery)],
+        overrides: [...workspaceOverrides(discovery), ...releaseBuildOverrides(discovery)],
         runsUnder: [Aggregate.check, Aggregate.lint],
         tasks: [{ aggregate: Aggregate.check, name: 'test' }],
       }

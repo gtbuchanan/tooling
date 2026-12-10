@@ -185,6 +185,10 @@ describe.concurrent('Cargo workspaces through turbo', () => {
     expect(first.stdout).toContain(`${workspace.workspaceName}:lint: cache miss`);
     expect(first.stdout).toContain(`${workspace.workspaceName}:check: cache miss`);
     expect(first.stdout).toContain(`${workspace.workspaceName}:test: cache miss`);
+    // The workspace's tasks do nothing themselves and wait on each crate's own
+    expect(first.stdout).toContain(`${workspace.crateName}:lint: cache miss`);
+    expect(first.stdout).toContain(`${workspace.crateName}:check: cache miss`);
+    expect(first.stdout).toContain(`${workspace.crateName}:test: cache miss`);
     expect(first.stdout).toContain(`Checking ${workspace.crateName}`);
     expect(first.stdout).toContain('test answers ... ok');
     expect(existsSync(path.join(workspace.dir, 'target'))).toBe(true);
