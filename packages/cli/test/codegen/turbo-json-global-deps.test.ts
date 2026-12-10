@@ -5,7 +5,11 @@ import { makeDiscovery, makePackage } from '#test/helpers.js';
 
 const rootMiseFiles = ['mise.lock', 'mise.toml'];
 
-const workspaceCli: CliSource = { dir: '/fake/root/tools/cli', kind: 'workspace' };
+const workspaceCli: CliSource = {
+  dir: '/fake/root/tools/cli',
+  kind: 'workspace',
+  packageManager: 'pnpm',
+};
 
 describe.concurrent('generateTurboJson (globalDependencies)', () => {
   it('emits globalDependencies for every mise file the workspace has', ({ expect }) => {
@@ -49,7 +53,7 @@ describe.concurrent('generateTurboJson (globalDependencies)', () => {
 
   it('emits neither for a CLI the root depends on', ({ expect }) => {
     const discovery = makeDiscovery([makePackage()], {
-      cli: { kind: 'dependency' },
+      cli: { kind: 'dependency', packageManager: 'pnpm' },
       miseFiles: rootMiseFiles,
     });
 

@@ -4,7 +4,7 @@ import type { HkMiseInput } from '#src/toolchains/hk/mise-config.js';
 import { generateMiseFragment } from '#src/toolchains/mise/fragment.js';
 
 const withHk: HkMiseInput = {
-  cli: { kind: 'dependency' },
+  cli: { kind: 'dependency', packageManager: 'pnpm' },
   root: { hkFiles: ['.config/hk.pkl'] },
 };
 const withoutHk: HkMiseInput = { ...withHk, root: { hkFiles: [] } };

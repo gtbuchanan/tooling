@@ -5,6 +5,7 @@ import {
   generateRequiredRootScripts,
   generateRootScripts,
 } from '#src/codegen/turbo-config.js';
+import type { CliSource } from '#src/core/discovery.js';
 import { eslint } from '#src/toolchains/eslint/capabilities.js';
 import { published } from '#src/toolchains/npm/capabilities.js';
 import { pklPackage, pklSource } from '#src/toolchains/pkl/capabilities.js';
@@ -13,6 +14,9 @@ import { typescript } from '#src/toolchains/typescript/capabilities.js';
 import { vitestE2e, vitestTests } from '#src/toolchains/vitest/capabilities.js';
 import { cargoRoot, makeDiscovery, makePackage, monorepoOf } from '#test/helpers.js';
 
+// The CLI a repository vendors in its own workspace, at `dir`
+const vendoredAt = (dir: string): CliSource => ({ dir, kind: 'workspace', packageManager: 'pnpm' });
+
 describe.concurrent(generatePackageScripts, () => {
   it('generates gtb shim for self-hosted packages', ({ expect }) => {
     const caps = makePackage({
@@ -20,7 +24,7 @@ describe.concurrent(generatePackageScripts, () => {
       dir: '/root/packages/app',
     });
 
-    const result = generatePackageScripts(caps, { dir: '/root/packages/cli', kind: 'workspace' });
+    const result = generatePackageScripts(caps, vendoredAt('/root/packages/cli'));
 
     expect(result).toHaveProperty('typecheck:ts', 'pnpm run gtb task typecheck:ts');
     expect(result).toHaveProperty('gtb', 'node ../cli/bin/gtb.ts');
@@ -29,7 +33,7 @@ describe.concurrent(generatePackageScripts, () => {
   it('points the gtb shim at the CLI wherever the workspace keeps it', ({ expect }) => {
     const caps = makePackage({ dir: '/root/packages/app' });
 
-    const result = generatePackageScripts(caps, { dir: '/root/tools/gtb', kind: 'workspace' });
+    const result = generatePackageScripts(caps, vendoredAt('/root/tools/gtb'));
 
     expect(result).toHaveProperty(
       'gtb',
@@ -40,7 +44,7 @@ describe.concurrent(generatePackageScripts, () => {
   it('points the CLI package\'s own gtb shim at its bin', ({ expect }) => {
     const caps = makePackage({ dir: '/root/tools/gtb' });
 
-    const result = generatePackageScripts(caps, { dir: '/root/tools/gtb', kind: 'workspace' });
+    const result = generatePackageScripts(caps, vendoredAt('/root/tools/gtb'));
 
     expect(result).toHaveProperty('gtb', 'node bin/gtb.ts');
   });
@@ -71,7 +75,7 @@ describe.concurrent(generateRootScripts, () => {
   it('routes aliases through pnpm run gtb in self-hosted repos', ({ expect }) => {
     const discovery = makeDiscovery(
       monorepoOf({ capabilities: new Set([eslint, typescript, published]) }),
-      { cli: { dir: '/fake/root/packages/cli', kind: 'workspace' } },
+      { cli: { dir: '/fake/root/packages/cli', kind: 'workspace', packageManager: 'pnpm' } },
     );
 
     const result = generateRootScripts(discovery);

@@ -9,7 +9,7 @@ import { type CargoMetadata, cargoMetadata } from '#src/toolchains/rust/metadata
 import { planCargoWorkspace } from '#src/toolchains/rust/workspace-plan.js';
 import { createTempDir, makeDiscovery, monorepoOf } from '#test/helpers.js';
 
-const gtbBuilt: CliSource = { kind: 'dependency' };
+const gtbBuilt: CliSource = { kind: 'dependency', packageManager: 'pnpm' };
 
 interface RootOptions {
   readonly cli?: CliSource;

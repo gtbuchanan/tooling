@@ -33,6 +33,7 @@
     "cross-spawn": "catalog:",
     "find-up-simple": "catalog:",
     "hosted-git-info": "catalog:",
+    "package-manager-detector": "catalog:",
     "smol-toml": "catalog:",
     "valibot": "catalog:",
     "yaml": "catalog:"

@@ -272,7 +272,7 @@ describe.concurrent(discoverWorkspace, () => {
 
     const result = await discoverWorkspace({ capabilities, cwd: root });
 
-    expect(result.cli).toStrictEqual({ dir: cliDir, kind: 'workspace' });
+    expect(result.cli).toStrictEqual({ dir: cliDir, kind: 'workspace', packageManager: 'pnpm' });
   });
 
   it('runs the CLI the root depends on', async ({ expect }) => {
@@ -283,7 +283,31 @@ describe.concurrent(discoverWorkspace, () => {
 
     const result = await discoverWorkspace({ capabilities, cwd: root });
 
-    expect(result.cli).toStrictEqual({ kind: 'dependency' });
+    expect(result.cli).toStrictEqual({ kind: 'dependency', packageManager: undefined });
+  });
+
+  it('runs the CLI through the package manager the lockfile names', async ({ expect }) => {
+    const root = createTempDir();
+    writeJson(root, 'package.json', {
+      devDependencies: { '@gtbuchanan/cli': build.semverRange() },
+    });
+    writeJson(root, 'package-lock.json', { lockfileVersion: 3 });
+
+    const result = await discoverWorkspace({ capabilities, cwd: root });
+
+    expect(result.cli).toHaveProperty('packageManager', 'npm');
+  });
+
+  it('runs the CLI through the package manager package.json names', async ({ expect }) => {
+    const root = createTempDir();
+    writeJson(root, 'package.json', {
+      devDependencies: { '@gtbuchanan/cli': build.semverRange() },
+      packageManager: 'yarn@4.5.0',
+    });
+
+    const result = await discoverWorkspace({ capabilities, cwd: root });
+
+    expect(result.cli).toHaveProperty('packageManager', 'yarn@berry');
   });
 
   it('runs whatever CLI is on PATH when the root does not depend on it', async ({ expect }) => {

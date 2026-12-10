@@ -20,7 +20,7 @@ const testingPackage = (): WorkspacePackage => {
   return makePackage({ dir, manifest: { scripts: { test: build.packageName() } } });
 };
 
-const gtbBuilt: CliSource = { kind: 'dependency' };
+const gtbBuilt: CliSource = { kind: 'dependency', packageManager: 'pnpm' };
 
 describe.concurrent(planTestScripts, () => {
   it('flags a package\'s test script beside a root Cargo workspace', ({ expect }) => {

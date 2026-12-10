@@ -33,6 +33,8 @@ const createRepo = (
     private: true,
   });
   writeFileSync(path.join(root, 'hk.pkl'), '');
+  // pnpm installed the CLI, which decides how the tasks run it
+  writeFileSync(path.join(root, 'pnpm-lock.yaml'), "lockfileVersion: '9.0'\n");
   if (miseConfig !== '') {
     mkdirSync(path.dirname(path.join(root, miseConfig)), { recursive: true });
     writeFileSync(path.join(root, miseConfig), '[tools]\nnode = "24"\n');

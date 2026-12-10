@@ -1,11 +1,12 @@
 import { describe, it } from 'vitest';
+import type { CliSource } from '#src/core/discovery.js';
 import { hkMiseConfig } from '#src/toolchains/hk/mise-config.js';
 
 const root = { hkFiles: ['hk.pkl'] };
 
 describe.concurrent(hkMiseConfig, () => {
   it('runs gtb through pnpm exec in a repo depending on the CLI', ({ expect }) => {
-    const config = hkMiseConfig({ cli: { kind: 'dependency' }, root });
+    const config = hkMiseConfig({ cli: { kind: 'dependency', packageManager: 'pnpm' }, root });
 
     expect(config?.tasks).toMatchObject({
       'hk:all': { run: 'pnpm exec gtb hk all' },
@@ -14,7 +15,8 @@ describe.concurrent(hkMiseConfig, () => {
   });
 
   it('uses the gtb script shim when the CLI is the workspace\'s', ({ expect }) => {
-    const config = hkMiseConfig({ cli: { dir: '/fake/root/cli', kind: 'workspace' }, root });
+    const cli: CliSource = { dir: '/fake/root/cli', kind: 'workspace', packageManager: 'pnpm' };
+    const config = hkMiseConfig({ cli, root });
 
     expect(config?.tasks).toMatchObject({
       'hk:all': { run: 'pnpm run gtb hk all' },
@@ -32,6 +34,8 @@ describe.concurrent(hkMiseConfig, () => {
   });
 
   it('contributes nothing to a repo without an hk config', ({ expect }) => {
-    expect(hkMiseConfig({ cli: { kind: 'dependency' }, root: { hkFiles: [] } })).toBeUndefined();
+    const cli: CliSource = { kind: 'dependency', packageManager: 'pnpm' };
+
+    expect(hkMiseConfig({ cli, root: { hkFiles: [] } })).toBeUndefined();
   });
 });

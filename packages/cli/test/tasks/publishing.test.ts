@@ -66,7 +66,7 @@ describe.concurrent(publishingCommands, () => {
   // turbo spawns the command itself, outside pnpm, where a bare gtb resolves only from PATH
   it('runs gtb the way the repository vendoring it needs', ({ expect }) => {
     const tasks = [{ package: build.packageName(), reports: [coverage()] }];
-    const cli: CliSource = { dir: '/fake/cli', kind: 'workspace' };
+    const cli: CliSource = { dir: '/fake/cli', kind: 'workspace', packageManager: 'pnpm' };
 
     expect(publishingCommands([publisher()], tasks, cli))
       .toHaveProperty([0, 'command'], expect.arrayContaining(['pnpm', 'run', 'gtb']));

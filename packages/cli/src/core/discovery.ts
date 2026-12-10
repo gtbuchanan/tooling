@@ -1,5 +1,6 @@
 import { statSync } from 'node:fs';
 import path from 'node:path';
+import { type Agent, detect } from 'package-manager-detector';
 import { type Capability, listDirectory } from '#src/core/capability.js';
 import { generateTaskPrefix } from '#src/core/layout.js';
 import type { Manifest } from '#src/core/manifest.js';
@@ -71,8 +72,8 @@ const hkFileCandidates = ['.config/hk.pkl', 'hk.pkl'] as const;
  *   PATH (mise's `npm:` backend) and has no build for gtb to drive.
  */
 export type CliSource =
-  | { readonly dir: string; readonly kind: 'workspace' }
-  | { readonly kind: 'dependency' }
+  | { readonly dir: string; readonly kind: 'workspace'; readonly packageManager: Agent | undefined }
+  | { readonly kind: 'dependency'; readonly packageManager: Agent | undefined }
   | { readonly kind: 'path' };
 
 /**
@@ -159,14 +160,27 @@ const cliPackageName = '@gtbuchanan/cli';
 const locateCli = (
   rootManifest: Manifest,
   packages: readonly WorkspacePackage[],
+  packageManager: Agent | undefined,
 ): CliSource => {
   const specifier = mergeDeps(rootManifest)[cliPackageName];
   const vendored = packages.find(pkg => pkg.name === cliPackageName);
   if (vendored !== undefined && specifier?.startsWith('workspace:') === true) {
-    return { dir: vendored.dir, kind: 'workspace' };
+    return { dir: vendored.dir, kind: 'workspace', packageManager };
   }
 
-  return specifier === undefined ? { kind: 'path' } : { kind: 'dependency' };
+  return specifier === undefined ? { kind: 'path' } : { kind: 'dependency', packageManager };
+};
+
+/*
+ * The package manager that installed the workspace, from its lockfile or
+ * its package.json `packageManager` or `devEngines` field, looking no
+ * further up than the workspace root, so a lockfile in a parent directory
+ * never decides how this repository runs gtb.
+ */
+const detectPackageManager = async (rootDir: string): Promise<Agent | undefined> => {
+  const detected = await detect({ cwd: rootDir, stopDir: rootDir });
+
+  return detected?.agent;
 };
 
 const collectGenerateScripts = (manifest: Manifest): readonly string[] =>
@@ -239,7 +253,7 @@ export const discoverWorkspace = async (
   const rootCapabilities = detectCapabilities(ctx.rootDir, rootManifest, capabilities);
 
   return {
-    cli: locateCli(rootManifest, packages),
+    cli: locateCli(rootManifest, packages, await detectPackageManager(ctx.rootDir)),
     isMonorepo,
     packages,
     packageGlobs: ctx.packageGlobs,
