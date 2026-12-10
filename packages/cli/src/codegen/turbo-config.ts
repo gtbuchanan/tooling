@@ -86,16 +86,29 @@ export const workspaceTasks = (
     [name, runsUnder.some(aggregate => aggregate === name) ? { ...task, cache: true } : task]);
 
   /*
+   * A leaf no package runs but an override names, as the upload a Cargo
+   * package's report pulls in, is declared from the leaf itself.
+   */
+  const declaredNames = new Set(declared.map(([name]) => name));
+  const undeclared = [...new Set(overrides.map(({ task }) => task))]
+    .filter(task => !declaredNames.has(task))
+    .flatMap(task => leaves
+      .filter(leaf => leaf.name === task)
+      .map((leaf): TaskEntry => [task, leaf.task(graph)]));
+
+  /*
    * turbo takes a package's own entry in place of the task's, merging
    * nothing, so each override starts from the task's entry to keep its edges.
+   * It's cached unless that entry opts out, as an upload does.
    */
-  const byName = new Map(declared);
+  const byName = new Map([...declared, ...undeclared]);
 
   return [
     ...declared,
+    ...undeclared,
     ...overrides.map(({ command, outputs, package: pkg, task }): TaskEntry => [
       `${pkg}#${task}`,
-      { ...byName.get(task), cache: true, command, ...(outputs !== undefined && { outputs }) },
+      { cache: true, ...byName.get(task), command, ...(outputs !== undefined && { outputs }) },
     ]),
   ];
 };

@@ -3,7 +3,9 @@ import { describe, it } from 'vitest';
 import { generateTurboJson } from '#src/codegen/turbo-config.js';
 import type { WorkspaceDiscovery } from '#src/core/discovery.js';
 import type { CommandOverride, TurboSettings } from '#src/tasks/toolchain.js';
-import { makeDiscovery, monorepoOf } from '#test/helpers.js';
+import { coverageCodecovUploadLeaf } from '#src/toolchains/codecov/leaves.js';
+import { vitestTests } from '#src/toolchains/vitest/capabilities.js';
+import { makeDiscovery, makePackage, monorepoOf } from '#test/helpers.js';
 
 // A monorepo whose packages no leaf applies to
 const leaflessDiscovery = (): WorkspaceDiscovery => makeDiscovery(monorepoOf());
@@ -54,6 +56,35 @@ describe.concurrent('generateTurboJson (command overrides)', () => {
     const result = generateTurboJson(leaflessDiscovery(), settingsWith(override));
 
     expect(result.tasks[`${override.package}#lint`]).toHaveProperty('outputs', outputs);
+  });
+
+  // An upload stays uncached, so every run reports to Codecov
+  it('keeps the cache: false of the task it overrides', ({ expect }) => {
+    const discovery = makeDiscovery([makePackage({ capabilities: new Set([vitestTests]) })]);
+    const override = { ...overrideOf(), task: coverageCodecovUploadLeaf.name };
+
+    const result = generateTurboJson(discovery, settingsWith(override));
+
+    expect(result.tasks[`${override.package}#${override.task}`]).toHaveProperty('cache', false);
+  });
+
+  // A Cargo-only repository has no package running the upload leaf to declare it
+  it('starts an override from its leaf where no package runs the leaf', ({ expect }) => {
+    const override = { ...overrideOf(), task: coverageCodecovUploadLeaf.name };
+
+    const result = generateTurboJson(leaflessDiscovery(), settingsWith(override));
+
+    expect(result.tasks[`${override.package}#${override.task}`])
+      .toHaveProperty('env', ['CI', 'CODECOV_TOKEN']);
+  });
+
+  it('declares the leaf an override names where no package runs it', ({ expect }) => {
+    const override = { ...overrideOf(), task: coverageCodecovUploadLeaf.name };
+
+    const result = generateTurboJson(leaflessDiscovery(), settingsWith(override));
+
+    expect(result.tasks[override.task])
+      .toStrictEqual({ cache: false, env: ['CI', 'CODECOV_TOKEN'] });
   });
 
   it('turns on task commands for an override', ({ expect }) => {

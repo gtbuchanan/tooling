@@ -163,6 +163,52 @@ describe('coverage:codecov:upload', () => {
     expect(getRunArgs()).toContain(name);
   });
 
+  // A package with no package.json to name it, as a Cargo crate, names itself
+  it('passes the package --package names as flag', async ({ expect }) => {
+    vi.stubEnv('CI', 'true');
+    mockExistsSync.mockReturnValue(true);
+    const name = build.packageName();
+
+    await invoke(['--package', name]);
+
+    const args = getRunArgs();
+
+    expect(args[args.indexOf('-F') + 1]).toBe(name);
+  });
+
+  it('forwards nothing of --package to codecov', async ({ expect }) => {
+    vi.stubEnv('CI', 'true');
+    mockExistsSync.mockReturnValue(true);
+    const name = build.packageName();
+
+    await invoke(['--package', name, '--verbose']);
+
+    expect(getRunArgs().filter(arg => arg === '--package' || arg === name)).toStrictEqual([name]);
+  });
+
+  // A command override's report is known only when turbo.json is generated
+  it('uploads each report --report names', async ({ expect }) => {
+    vi.stubEnv('CI', 'true');
+    const report = `dist/coverage/${build.packageName()}/lcov.info`;
+    mockExistsSync.mockImplementation(path => String(path) === report);
+
+    await invoke(['--report', report]);
+
+    const args = getRunArgs();
+
+    expect(args.filter((_arg, index) => args[index - 1] === '-f')).toStrictEqual([report]);
+  });
+
+  it('forwards nothing of --report to codecov', async ({ expect }) => {
+    vi.stubEnv('CI', 'true');
+    mockExistsSync.mockReturnValue(true);
+    const report = `dist/coverage/${build.packageName()}/lcov.info`;
+
+    await invoke(['--report', report]);
+
+    expect(getRunArgs()).not.toContain('--report');
+  });
+
   it('discovers the package from the working directory', async ({ expect }) => {
     vi.stubEnv('CI', 'true');
     mockExistsSync.mockReturnValue(true);

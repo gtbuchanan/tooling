@@ -103,6 +103,38 @@ const resolveForkBranch = (event: unknown): string | undefined => {
   return head.repo.full_name === base.repo.full_name ? undefined : head.label;
 };
 
+/*
+ * What the generated upload of a command override passes, since that
+ * package has no package.json to name it and its reports are known only
+ * when turbo.json is generated, and what's left for the Codecov CLI.
+ */
+interface UploadArgs {
+  readonly forwarded: readonly string[];
+  readonly packageName: string | undefined;
+  readonly reports: readonly string[];
+}
+
+const noArgs: UploadArgs = { forwarded: [], packageName: undefined, reports: [] };
+
+const splitArgs = (rawArgs: readonly string[]): UploadArgs => {
+  const [arg, value, ...rest] = rawArgs;
+  if (arg === undefined) {
+    return noArgs;
+  }
+  if (value !== undefined && arg === '--package') {
+    return { ...splitArgs(rest), packageName: value };
+  }
+  if (value !== undefined && arg === '--report') {
+    const parsed = splitArgs(rest);
+
+    return { ...parsed, reports: [value, ...parsed.reports] };
+  }
+
+  const parsed = splitArgs(value === undefined ? [] : [value, ...rest]);
+
+  return { ...parsed, forwarded: [arg, ...parsed.forwarded] };
+};
+
 /**
  * Uploads the declared coverage reports to Codecov. No-ops outside CI.
  */
@@ -119,7 +151,9 @@ export const coverageCodecovUpload = (
       return;
     }
 
-    const files = reports.map(report => report.path).filter(file => existsSync(file));
+    const { forwarded, packageName, reports: passed } = splitArgs(rawArgs);
+    const files = [...reports.map(report => report.path), ...passed]
+      .filter(file => existsSync(file));
     if (files.length === 0) {
       console.log('No coverage files found, skipping Codecov upload');
       return;
@@ -134,7 +168,7 @@ export const coverageCodecovUpload = (
      * lands under a flag the config never declared. The name is all it
      * reads, so no capability needs detecting.
      */
-    const flag = codecovName(discoverPackage(process.cwd(), []));
+    const flag = packageName ?? codecovName(discoverPackage(process.cwd(), []));
 
     await run('codecov', {
       args: [
@@ -154,7 +188,7 @@ export const coverageCodecovUpload = (
         ...files.flatMap(file => ['-f', file]),
         '-F',
         flag,
-        ...rawArgs,
+        ...forwarded,
       ],
     });
   },

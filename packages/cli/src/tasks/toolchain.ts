@@ -10,6 +10,7 @@ import type {
   Report,
   ReportKind,
 } from '#src/tasks/leaf.js';
+import { publishingCommands } from '#src/tasks/publishing.js';
 
 type TaskCommand = SubCommandsDef[string];
 
@@ -111,6 +112,11 @@ export interface CommandOverride {
    * The package it applies in, as turbo names it in its graph.
    */
   readonly package: string;
+  /**
+   * The reports the command writes, relative to the package, which a leaf
+   * publishing their kind uploads from that package as it does a leaf's.
+   */
+  readonly reports?: readonly Report[];
   readonly task: string;
 }
 
@@ -220,10 +226,17 @@ export const toolchainTurboSettings = (
 ): TurboSettings => {
   const settings = toolchains.flatMap(({ turbo }) =>
     (turbo === undefined ? [] : [turbo(discovery)]));
+  const overrides = settings.flatMap(({ overrides: declared }) => declared ?? []);
+  const publishers = toolchains
+    .flatMap(({ registrations }) => registrations)
+    .flatMap(registration => ('commandFor' in registration ? [registration.leaf] : []));
 
   return {
     futureFlags: distinct(settings.flatMap(({ futureFlags }) => futureFlags ?? [])),
-    overrides: distinctOverrides(settings.flatMap(({ overrides }) => overrides ?? [])),
+    overrides: distinctOverrides([
+      ...overrides,
+      ...publishingCommands(publishers, overrides, discovery.cli),
+    ]),
     runsUnder: distinct(settings.flatMap(({ runsUnder }) => runsUnder ?? [])),
     tasks: distinctTasks(settings.flatMap(({ tasks }) => tasks ?? [])),
   };
