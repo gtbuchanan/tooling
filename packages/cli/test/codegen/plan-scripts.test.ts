@@ -63,9 +63,12 @@ const createMonorepo = (): Root => {
   return { manifestPath: path.join(root, 'package.json'), name, root };
 };
 
-const plan = (root: string, options: Partial<PlanContext> = {}): readonly Finding[] =>
+const plan = async (
+  root: string,
+  options: Partial<PlanContext> = {},
+): Promise<readonly Finding[]> =>
   planScripts({
-    discovery: discoverWorkspace({ capabilities, cwd: root }),
+    discovery: await discoverWorkspace({ capabilities, cwd: root }),
     force: false,
     ignored: new Set(),
     ...options,
@@ -84,11 +87,11 @@ const writeTo = (findings: readonly Finding[], filePath: string) => {
 };
 
 describe.concurrent(planScripts, () => {
-  it('adds a missing script and keeps the manifest\'s other content', ({ expect }) => {
+  it('adds a missing script and keeps the manifest\'s other content', async ({ expect }) => {
     const custom = build.packageName();
     const { manifestPath, name, root } = createRoot({ custom });
 
-    const write = writeTo(plan(root), manifestPath);
+    const write = writeTo(await plan(root), manifestPath);
 
     expect(write?.changes).toContain("missing script 'lint:eslint'");
     expect(write?.manifest).toMatchObject({
@@ -97,28 +100,28 @@ describe.concurrent(planScripts, () => {
     });
   });
 
-  it('keeps an existing script value without force', ({ expect }) => {
+  it('keeps an existing script value without force', async ({ expect }) => {
     const custom = build.packageName();
     const { manifestPath, root } = createRoot({ 'lint:eslint': custom });
 
-    const write = writeTo(plan(root), manifestPath);
+    const write = writeTo(await plan(root), manifestPath);
 
     expect(write?.changes).not.toContain("missing script 'lint:eslint'");
     expect(write?.manifest.scripts).toHaveProperty('lint:eslint', custom);
   });
 
-  it('overwrites a differing script value with force', ({ expect }) => {
+  it('overwrites a differing script value with force', async ({ expect }) => {
     const { manifestPath, root } = createRoot({ 'lint:eslint': build.packageName() });
 
-    const write = writeTo(plan(root, { force: true }), manifestPath);
+    const write = writeTo(await plan(root, { force: true }), manifestPath);
 
     expect(write?.changes).toContain("script 'lint:eslint' should be 'gtb task lint:eslint'");
     expect(write?.manifest.scripts).toHaveProperty('lint:eslint', 'gtb task lint:eslint');
   });
 
-  it('plans nothing once its writes are applied', ({ expect }) => {
+  it('plans nothing once its writes are applied', async ({ expect }) => {
     const { manifestPath, root } = createRoot();
-    const findings = plan(root);
+    const findings = await plan(root);
     for (const finding of findings) {
       if (finding.kind === 'write') {
         writeFileSync(finding.path, finding.content);
@@ -126,13 +129,13 @@ describe.concurrent(planScripts, () => {
     }
 
     expect(writeTo(findings, manifestPath)?.changes).toContain("missing script 'lint:eslint'");
-    expect(writeTo(plan(root, { force: true }), manifestPath)).toBeUndefined();
+    expect(writeTo(await plan(root, { force: true }), manifestPath)).toBeUndefined();
   });
 
-  it('leaves an ignored script out', ({ expect }) => {
+  it('leaves an ignored script out', async ({ expect }) => {
     const { manifestPath, root } = createRoot();
 
-    const write = writeTo(plan(root, { ignored: new Set(['lint:eslint']) }), manifestPath);
+    const write = writeTo(await plan(root, { ignored: new Set(['lint:eslint']) }), manifestPath);
 
     expect(write?.changes).not.toContain("missing script 'lint:eslint'");
     expect(write?.manifest.scripts).not.toHaveProperty('lint:eslint');
@@ -142,73 +145,76 @@ describe.concurrent(planScripts, () => {
    * The root has no Vitest config, so `test:vitest:fast` applies to nothing
    * there. A script left from when it did would still run.
    */
-  it('removes a script running a leaf that no longer applies', ({ expect }) => {
+  it('removes a script running a leaf that no longer applies', async ({ expect }) => {
     const { manifestPath, root } = createRoot({ 'test:vitest:fast': 'gtb task test:vitest:fast' });
 
-    const write = writeTo(plan(root), manifestPath);
+    const write = writeTo(await plan(root), manifestPath);
 
     expect(write?.changes)
       .toContain("script 'test:vitest:fast' runs a leaf that no longer applies");
     expect(write?.manifest.scripts).not.toHaveProperty('test:vitest:fast');
   });
 
-  it('removes a leftover leaf script that passes arguments', ({ expect }) => {
+  it('removes a leftover leaf script that passes arguments', async ({ expect }) => {
     const { manifestPath, root } = createRoot({
       'test:vitest:fast': 'gtb task test:vitest:fast --reporter=dot',
     });
 
-    const write = writeTo(plan(root), manifestPath);
+    const write = writeTo(await plan(root), manifestPath);
 
     expect(write?.manifest.scripts).not.toHaveProperty('test:vitest:fast');
   });
 
-  it('keeps a hand-written script under a leaf\'s name', ({ expect }) => {
+  it('keeps a hand-written script under a leaf\'s name', async ({ expect }) => {
     const { manifestPath, root } = createRoot({ 'test:vitest:fast': 'vitest run' });
 
-    const write = writeTo(plan(root), manifestPath);
+    const write = writeTo(await plan(root), manifestPath);
 
     expect(write?.manifest.scripts).toHaveProperty('test:vitest:fast', 'vitest run');
   });
 
-  it('keeps a leaf script composed with another command', ({ expect }) => {
+  it('keeps a leaf script composed with another command', async ({ expect }) => {
     const composed = 'gtb task test:vitest:fast && echo done';
     const { manifestPath, root } = createRoot({ 'test:vitest:fast': composed });
 
-    const write = writeTo(plan(root), manifestPath);
+    const write = writeTo(await plan(root), manifestPath);
 
     expect(write?.manifest.scripts).toHaveProperty('test:vitest:fast', composed);
   });
 
-  it('keeps an ignored leftover leaf script', ({ expect }) => {
+  it('keeps an ignored leftover leaf script', async ({ expect }) => {
     const { manifestPath, root } = createRoot({ 'test:vitest:fast': 'gtb task test:vitest:fast' });
 
-    const write = writeTo(plan(root, { ignored: new Set(['test:vitest:fast']) }), manifestPath);
+    const findings = await plan(root, { ignored: new Set(['test:vitest:fast']) });
+    const write = writeTo(findings, manifestPath);
 
     expect(write?.manifest.scripts).toHaveProperty('test:vitest:fast', 'gtb task test:vitest:fast');
   });
 
-  it('requires the monorepo root\'s turbo aliases', ({ expect }) => {
+  it('requires the monorepo root\'s turbo aliases', async ({ expect }) => {
     const { manifestPath, root } = createMonorepo();
 
-    const write = writeTo(plan(root), manifestPath);
+    const write = writeTo(await plan(root), manifestPath);
 
     expect(write?.changes).toContain("missing script 'check'");
     expect(write?.manifest.scripts).toHaveProperty('check', 'gtb turbo run check');
   });
 
-  it('reports a single-package root script shadowing a turbo aggregate', ({ expect }) => {
+  it('reports a single-package root script shadowing a turbo aggregate', async ({ expect }) => {
     const { root } = createRoot({ check: 'gtb turbo run check' });
 
-    expect(plan(root).filter(({ kind }) => kind === 'problem')).toStrictEqual([{
+    const findings = await plan(root);
+
+    expect(findings.filter(({ kind }) => kind === 'problem')).toStrictEqual([{
       kind: 'problem',
       message: `${root}: script 'check' shadows the turbo task of the same name — ` +
         "delete it and run 'gtb turbo run check' instead",
     }]);
   });
 
-  it('plans nothing in a repo that does not build with gtb', ({ expect }) => {
+  it('plans nothing in a repo that does not build with gtb', async ({ expect }) => {
     const { root } = createRoot({}, false);
 
-    expect(plan(root)).toStrictEqual([]);
+    await expect(plan(root)).resolves.toStrictEqual([]);
   });
 });

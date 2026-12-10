@@ -16,19 +16,19 @@ const createStalePklWorkspace = () => {
 };
 
 describe.concurrent('toolchain plans', () => {
-  it('sync writes what a toolchain plans', ({ expect }) => {
+  it('sync writes what a toolchain plans', async ({ expect }) => {
     const { filePath, synced, ws } = createStalePklWorkspace();
     const { logger } = captureLogger();
 
-    runSync({ cwd: ws.root, logger });
+    await runSync({ cwd: ws.root, logger });
 
     expect(readFileSync(filePath, 'utf8')).toBe(synced);
   });
 
-  it('verify reports what a toolchain plans to write', ({ expect }) => {
+  it('verify reports what a toolchain plans to write', async ({ expect }) => {
     const { filePath, ws } = createStalePklWorkspace();
 
-    expect(runVerify({ cwd: ws.root }))
+    await expect(runVerify({ cwd: ws.root })).resolves
       .toStrictEqual([`${filePath}: out of date`, 'run gtb sync to apply these changes']);
   });
 
@@ -37,11 +37,11 @@ describe.concurrent('toolchain plans', () => {
    * the hk fix step running it would otherwise pass over what the check step
    * reports.
    */
-  it('sync reports what only a hand edit fixes and fails', ({ expect }) => {
+  it('sync reports what only a hand edit fixes and fails', async ({ expect }) => {
     const { dependency, root } = createWorkspaceDepProject();
     const { err, logger } = captureLogger();
 
-    expect(syncCommand({ cwd: root }, logger)).toBe(1);
+    await expect(syncCommand({ cwd: root }, logger)).resolves.toBe(1);
     expect(err()).toContain(dependency.name);
   });
 });

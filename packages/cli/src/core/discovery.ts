@@ -225,9 +225,9 @@ export interface DiscoverWorkspaceOptions extends ResolveWorkspaceOptions {
 /**
  * Discovers every package of a workspace, and its root.
  */
-export const discoverWorkspace = (
+export const discoverWorkspace = async (
   { capabilities, probes = [], ...options }: DiscoverWorkspaceOptions,
-): WorkspaceDiscovery => {
+): Promise<WorkspaceDiscovery> => {
   const ctx = resolveWorkspace(options);
   const isMonorepo = ctx.packageDirs.length > 1 ||
     ctx.packageDirs[0] !== ctx.rootDir;
@@ -248,7 +248,7 @@ export const discoverWorkspace = (
       hkFiles: presentAtRoot(hkFileCandidates),
       miseFiles: presentAtRoot(miseFileCandidates),
       name: rootManifest.name ?? path.basename(ctx.rootDir),
-      probes: collectProbes(probes, { capabilities: rootCapabilities, dir: ctx.rootDir }),
+      probes: await collectProbes(probes, { capabilities: rootCapabilities, dir: ctx.rootDir }),
     },
     rootDir: ctx.rootDir,
   };

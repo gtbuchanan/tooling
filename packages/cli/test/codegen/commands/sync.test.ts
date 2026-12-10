@@ -109,9 +109,9 @@ const createConsumerProject = (): ConsumerProject => {
 };
 
 describe.concurrent('sync helpers', () => {
-  it('generates turbo.json with correct tasks for consumer project', ({ expect }) => {
+  it('generates turbo.json with correct tasks for consumer project', async ({ expect }) => {
     const { root } = createConsumerProject();
-    const discovery = discoverWorkspace({ capabilities, cwd: root });
+    const discovery = await discoverWorkspace({ capabilities, cwd: root });
 
     const turboJson = generateTurboJson(discovery);
 
@@ -130,9 +130,9 @@ describe.concurrent('sync helpers', () => {
     );
   });
 
-  it('generates per-package scripts with gtb task commands', ({ expect }) => {
+  it('generates per-package scripts with gtb task commands', async ({ expect }) => {
     const { app, root } = createConsumerProject();
-    const discovery = discoverWorkspace({ capabilities, cwd: root });
+    const discovery = await discoverWorkspace({ capabilities, cwd: root });
     const appPkg = discovery.packages.find(pkg => pkg.dir === app.dir);
 
     const scripts = generatePackageScripts(appPkg!, discovery.cli);
@@ -146,9 +146,9 @@ describe.concurrent('sync helpers', () => {
     });
   });
 
-  it('generates fewer scripts for private package without tests', ({ expect }) => {
+  it('generates fewer scripts for private package without tests', async ({ expect }) => {
     const { lib, root } = createConsumerProject();
-    const discovery = discoverWorkspace({ capabilities, cwd: root });
+    const discovery = await discoverWorkspace({ capabilities, cwd: root });
     const libPkg = discovery.packages.find(pkg => pkg.dir === lib.dir);
 
     const scripts = generatePackageScripts(libPkg!, discovery.cli);
@@ -159,9 +159,9 @@ describe.concurrent('sync helpers', () => {
     expect(scripts).not.toHaveProperty('test:vitest:fast');
   });
 
-  it('generates root convenience scripts', ({ expect }) => {
+  it('generates root convenience scripts', async ({ expect }) => {
     const { root } = createConsumerProject();
-    const discovery = discoverWorkspace({ capabilities, cwd: root });
+    const discovery = await discoverWorkspace({ capabilities, cwd: root });
 
     const scripts = generateRootScripts(discovery);
 
@@ -175,9 +175,9 @@ describe.concurrent('sync helpers', () => {
     });
   });
 
-  it('writes turbo.json and merges scripts end-to-end', ({ expect }) => {
+  it('writes turbo.json and merges scripts end-to-end', async ({ expect }) => {
     const { root } = createConsumerProject();
-    const discovery = discoverWorkspace({ capabilities, cwd: root });
+    const discovery = await discoverWorkspace({ capabilities, cwd: root });
 
     const turboPath = path.join(root, 'turbo.json');
     writeJsonFile(turboPath, generateTurboJson(discovery));
@@ -190,9 +190,9 @@ describe.concurrent('sync helpers', () => {
     expect(parsed).toHaveProperty('tasks');
   });
 
-  it('merges scripts without overwriting existing', ({ expect }) => {
+  it('merges scripts without overwriting existing', async ({ expect }) => {
     const { root } = createConsumerProject();
-    const discovery = discoverWorkspace({ capabilities, cwd: root });
+    const discovery = await discoverWorkspace({ capabilities, cwd: root });
     const rootScripts = generateRootScripts(discovery);
 
     const result = mergePackageScripts(
@@ -207,9 +207,9 @@ describe.concurrent('sync helpers', () => {
 });
 
 describe.concurrent(runSync, () => {
-  it('writes turbo.json and scripts', ({ expect }) => {
+  it('writes turbo.json and scripts', async ({ expect }) => {
     const { app, root } = createConsumerProject();
-    runSync({ cwd: root, logger: silentLogger });
+    await runSync({ cwd: root, logger: silentLogger });
 
     expect(existsSync(path.join(root, 'turbo.json'))).toBe(true);
 
@@ -220,7 +220,7 @@ describe.concurrent(runSync, () => {
     expect(scripts).toHaveProperty('scripts.typecheck:ts');
   });
 
-  it('points the self-hosted gtb shim at the discovered CLI', ({ expect }) => {
+  it('points the self-hosted gtb shim at the discovered CLI', async ({ expect }) => {
     const root = createTempDir();
     writeFileSync(
       path.join(root, 'pnpm-workspace.yaml'),
@@ -236,7 +236,7 @@ describe.concurrent(runSync, () => {
     writeJson(appDir, 'package.json', { name: build.scopedPackageName() });
     writeJson(cliDir, 'package.json', { name: '@gtbuchanan/cli' });
 
-    runSync({ cwd: root, logger: silentLogger });
+    await runSync({ cwd: root, logger: silentLogger });
 
     const manifest: unknown = JSON.parse(
       readFileSync(path.join(appDir, 'package.json'), 'utf8'),
@@ -254,11 +254,11 @@ describe.concurrent(runSync, () => {
    * is a real shape — and the one where root blindness went unreported,
    * since a task the expectation never generates is a task verify can't miss.
    */
-  it('wires the root deploy:skills task when skills live at the root', ({ expect }) => {
+  it('wires the root deploy:skills task when skills live at the root', async ({ expect }) => {
     const { root } = createConsumerProject();
     mkdirSync(path.join(root, 'skills'));
 
-    runSync({ cwd: root, logger: silentLogger });
+    await runSync({ cwd: root, logger: silentLogger });
 
     const turboJson: unknown = JSON.parse(readFileSync(path.join(root, 'turbo.json'), 'utf8'));
     const manifest: unknown = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
@@ -267,16 +267,16 @@ describe.concurrent(runSync, () => {
     expect(manifest).toHaveProperty(['scripts', 'deploy:skills'], 'gtb task deploy:skills');
   });
 
-  it('writes the mise fragment only when the root has a mise.toml', ({ expect }) => {
+  it('writes the mise fragment only when the root has a mise.toml', async ({ expect }) => {
     const { root } = createConsumerProject();
     const tasksPath = path.join(root, '.config', 'mise', 'conf.d', 'gtb.toml');
 
-    runSync({ cwd: root, logger: silentLogger });
+    await runSync({ cwd: root, logger: silentLogger });
 
     expect(existsSync(tasksPath)).toBe(false);
 
     writeFileSync(path.join(root, 'mise.toml'), '[tools]\nnode = "24"\n');
-    runSync({ cwd: root, logger: silentLogger });
+    await runSync({ cwd: root, logger: silentLogger });
 
     expect(existsSync(tasksPath)).toBe(true);
     expect(readFileSync(tasksPath, 'utf8')).toContain('min_version');
@@ -286,11 +286,13 @@ describe.concurrent(runSync, () => {
    * An hk-only adopter runs gtb from mise rather than a dependency, so its
    * workspace builds without turbo and owns whatever tsconfig it has.
    */
-  it('writes only the mise fragment when the root does not depend on the CLI', ({ expect }) => {
+  it('writes only the mise fragment when the root does not depend on the CLI', async ({
+    expect,
+  }) => {
     const root = createHkOnlyProject();
     const manifestBefore = readFileSync(path.join(root, 'package.json'), 'utf8');
 
-    runSync({ cwd: root, logger: silentLogger });
+    await runSync({ cwd: root, logger: silentLogger });
 
     const written = readdirSync(root, { encoding: 'utf8', recursive: true });
 
@@ -306,16 +308,16 @@ describe.concurrent(runSync, () => {
     expect(readFileSync(path.join(root, 'package.json'), 'utf8')).toBe(manifestBefore);
   });
 
-  it('force overwrites existing scripts', ({ expect }) => {
+  it('force overwrites existing scripts', async ({ expect }) => {
     const { app, root } = createConsumerProject();
-    runSync({ cwd: root, logger: silentLogger });
+    await runSync({ cwd: root, logger: silentLogger });
 
     const appPkg = path.join(app.dir, 'package.json');
     const manifest = v.parse(ManifestSchema, readJsonFile(appPkg));
     const scripts = { ...manifest.scripts, 'typecheck:ts': 'custom-tsc' };
     writeJsonFile(appPkg, { ...manifest, scripts });
 
-    runSync({ cwd: root, force: true, logger: silentLogger });
+    await runSync({ cwd: root, force: true, logger: silentLogger });
 
     const result: unknown = JSON.parse(readFileSync(appPkg, 'utf8'));
 
@@ -325,30 +327,30 @@ describe.concurrent(runSync, () => {
 
 describe.concurrent(syncCommand, () => {
   // A former scope such as `toolchains` would otherwise pass silently
-  it('returns 1 and writes nothing when given a positional argument', ({ expect }) => {
+  it('returns 1 and writes nothing when given a positional argument', async ({ expect }) => {
     const { root } = createConsumerProject();
     const { logger, err } = captureLogger();
 
-    const code = syncCommand({ cwd: root, positionals: ['toolchains'] }, logger);
+    const code = await syncCommand({ cwd: root, positionals: ['toolchains'] }, logger);
 
     expect(code).toBe(1);
     expect(err()).toBe("gtb sync takes no arguments, but got 'toolchains'\n");
     expect(existsSync(path.join(root, 'turbo.json'))).toBe(false);
   });
 
-  it('passes cwd from args through to runSync', ({ expect }) => {
+  it('passes cwd from args through to runSync', async ({ expect }) => {
     const { root } = createConsumerProject();
     const { logger } = captureLogger();
 
-    syncCommand({ cwd: root }, logger);
+    await syncCommand({ cwd: root }, logger);
 
     expect(existsSync(path.join(root, 'turbo.json'))).toBe(true);
   });
 
-  it('passes force from args through to runSync', ({ expect }) => {
+  it('passes force from args through to runSync', async ({ expect }) => {
     const { app, root } = createConsumerProject();
     const { logger } = captureLogger();
-    syncCommand({ cwd: root }, logger);
+    await syncCommand({ cwd: root }, logger);
 
     const appPkg = path.join(app.dir, 'package.json');
     const manifest = v.parse(ManifestSchema, readJsonFile(appPkg));
@@ -357,18 +359,18 @@ describe.concurrent(syncCommand, () => {
       scripts: { ...manifest.scripts, 'typecheck:ts': 'custom-tsc' },
     });
 
-    syncCommand({ cwd: root, force: true }, logger);
+    await syncCommand({ cwd: root, force: true }, logger);
 
     const result: unknown = JSON.parse(readFileSync(appPkg, 'utf8'));
 
     expect(result).toHaveProperty('scripts.typecheck:ts', 'gtb task typecheck:ts');
   });
 
-  it('routes progress messages through the injected logger', ({ expect }) => {
+  it('routes progress messages through the injected logger', async ({ expect }) => {
     const { root } = createConsumerProject();
     const { logger, out } = captureLogger();
 
-    syncCommand({ cwd: root }, logger);
+    await syncCommand({ cwd: root }, logger);
 
     expect(out()).toContain(`wrote ${path.join(root, 'turbo.json')}`);
   });

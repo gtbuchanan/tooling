@@ -282,11 +282,11 @@ describe.concurrent(taskSubCommands, () => {
   });
 });
 
-const makeContext = (): PlanContext => {
+const makeContext = async (): Promise<PlanContext> => {
   const root = createTempDir();
   writeJson(root, 'package.json', { name: 'root' });
   return {
-    discovery: discoverWorkspace({ capabilities, cwd: root }),
+    discovery: await discoverWorkspace({ capabilities, cwd: root }),
     force: false,
     ignored: new Set(),
   };
@@ -308,8 +308,8 @@ describe.concurrent(toolchainPlans, () => {
 });
 
 describe.concurrent(planFindings, () => {
-  it('collects every plan\'s findings, in order', ({ expect }) => {
-    const context = makeContext();
+  it('collects every plan\'s findings, in order', async ({ expect }) => {
+    const context = await makeContext();
     const filePath = path.join(context.discovery.rootDir, 'first.json');
     const plans: readonly Plan[] = [
       ({ discovery }) => [{ kind: 'problem', message: `npm: ${discovery.rootDir}` }],
@@ -326,8 +326,8 @@ describe.concurrent(planFindings, () => {
     ]);
   });
 
-  it('hands each plan the run\'s context', ({ expect }) => {
-    const context = { ...makeContext(), force: true, ignored: new Set(['lint:eslint']) };
+  it('hands each plan the run\'s context', async ({ expect }) => {
+    const context = { ...(await makeContext()), force: true, ignored: new Set(['lint:eslint']) };
     const seen: PlanContext[] = [];
     const recording: Plan = (given) => {
       seen.push(given);

@@ -16,12 +16,12 @@ const probeOf = (value: string): Probe<string> => ({
 const sourceOf = (dir: string): ProbeSource => ({ capabilities: new Set(), dir });
 
 describe.concurrent(collectProbes, () => {
-  it('records each probe\'s result under the probe', ({ expect }) => {
+  it('records each probe\'s result under the probe', async ({ expect }) => {
     const [firstValue, secondValue] = [build.packageName(), build.packageName()];
     const first = probeOf(firstValue);
     const second = probeOf(secondValue);
 
-    const results = collectProbes([first, second], sourceOf(build.packageName()));
+    const results = await collectProbes([first, second], sourceOf(build.packageName()));
 
     expect(results).toStrictEqual(new Map<Probe<unknown>, unknown>([
       [first, firstValue],
@@ -29,7 +29,7 @@ describe.concurrent(collectProbes, () => {
     ]));
   });
 
-  it('collects from the root directory and capabilities given', ({ expect }) => {
+  it('collects from the root directory and capabilities given', async ({ expect }) => {
     const source = { capabilities: new Set([makeCapability('held')]), dir: build.packageName() };
     const probe: Probe<ProbeSource> = {
       collect: received => received,
@@ -37,7 +37,23 @@ describe.concurrent(collectProbes, () => {
       schema: v.custom<ProbeSource>(() => true),
     };
 
-    expect(collectProbes([probe], source).get(probe)).toBe(source);
+    const results = await collectProbes([probe], source);
+
+    expect(results.get(probe)).toBe(source);
+  });
+
+  // A probe reading files through an asynchronous API hands back a promise
+  it('records what a probe\'s promise resolves to', async ({ expect }) => {
+    const value = build.packageName();
+    const probe: Probe<string> = {
+      collect: () => Promise.resolve(value),
+      name: build.packageName(),
+      schema: v.string(),
+    };
+
+    const results = await collectProbes([probe], sourceOf(build.packageName()));
+
+    expect(results.get(probe)).toBe(value);
   });
 });
 

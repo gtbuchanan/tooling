@@ -39,7 +39,7 @@ interface GenerateProjectOptions {
  * Scaffolds a temp workspace whose one package declares `generate:*`
  * scripts, then writes the package configuration described by `options`.
  */
-const createGenerateProject = (options: GenerateProjectOptions): GenerateProject => {
+const createGenerateProject = async (options: GenerateProjectOptions): Promise<GenerateProject> => {
   const root = createTempDir();
   const scripts = Object.fromEntries(
     options.scripts.map(name => [name, `${build.packageName()} generate`]),
@@ -58,7 +58,7 @@ const createGenerateProject = (options: GenerateProjectOptions): GenerateProject
      * TypeScript capability between generating turbo.json and verifying it.
      */
     writeFileSync(path.join(root, 'tsconfig.json'), '{}');
-    initProject(root);
+    await initProject(root);
     return { configPath: path.join(root, 'turbo.json'), pkgDir: root, root };
   }
 
@@ -72,7 +72,7 @@ const createGenerateProject = (options: GenerateProjectOptions): GenerateProject
   const pkgDir = path.join(root, 'packages', build.packageName());
   mkdirSync(pkgDir, { recursive: true });
   writeJson(pkgDir, 'package.json', { name: build.scopedPackageName(), scripts });
-  initProject(root);
+  await initProject(root);
 
   const configPath = path.join(pkgDir, 'turbo.json');
   if (options.tasks !== undefined) {
@@ -94,15 +94,18 @@ const unextendedMessage = (configPath: string): string =>
   `${configPath}: task 'generate' must list '${extendsRoot}' first ` +
   'to keep the root\'s ^generate';
 
-const verifyTurbo = (root: string, ignored?: ReadonlySet<string>): readonly string[] =>
+const verifyTurbo = async (
+  root: string,
+  ignored?: ReadonlySet<string>,
+): Promise<readonly string[]> =>
   runVerify({
     cwd: root,
     ...(ignored !== undefined && { ignored }),
   });
 
 describe.concurrent('generate task verification', () => {
-  it('passes when the package configuration declares outputs', ({ expect }) => {
-    const { root } = createGenerateProject({
+  it('passes when the package configuration declares outputs', async ({ expect }) => {
+    const { root } = await createGenerateProject({
       scripts: ['generate:prisma'],
       tasks: {
         'generate': { dependsOn: [extendsRoot, 'generate:prisma'] },
@@ -110,11 +113,11 @@ describe.concurrent('generate task verification', () => {
       },
     });
 
-    expect(verifyTurbo(root)).toStrictEqual([]);
+    await expect(verifyTurbo(root)).resolves.toStrictEqual([]);
   });
 
-  it('passes when the leaf opts out of caching instead', ({ expect }) => {
-    const { root } = createGenerateProject({
+  it('passes when the leaf opts out of caching instead', async ({ expect }) => {
+    const { root } = await createGenerateProject({
       scripts: ['generate:prisma'],
       tasks: {
         'generate': { dependsOn: [extendsRoot, 'generate:prisma'] },
@@ -122,19 +125,19 @@ describe.concurrent('generate task verification', () => {
       },
     });
 
-    expect(verifyTurbo(root)).toStrictEqual([]);
+    await expect(verifyTurbo(root)).resolves.toStrictEqual([]);
   });
 
-  it('reports a package with generate scripts and no configuration', ({ expect }) => {
-    const { configPath, root } = createGenerateProject({ scripts: ['generate:prisma'] });
+  it('reports a package with generate scripts and no configuration', async ({ expect }) => {
+    const { configPath, root } = await createGenerateProject({ scripts: ['generate:prisma'] });
 
-    expect(verifyTurbo(root)).toStrictEqual([
+    await expect(verifyTurbo(root)).resolves.toStrictEqual([
       `${configPath}: missing — add a package configuration defining generate:* tasks`,
     ]);
   });
 
-  it('reports a configuration that does not extend the root', ({ expect }) => {
-    const { configPath, root } = createGenerateProject({
+  it('reports a configuration that does not extend the root', async ({ expect }) => {
+    const { configPath, root } = await createGenerateProject({
       extendsValue: [],
       scripts: ['generate:prisma'],
       tasks: {
@@ -143,11 +146,11 @@ describe.concurrent('generate task verification', () => {
       },
     });
 
-    expect(verifyTurbo(root)).toStrictEqual([`${configPath}: must extend '//'`]);
+    await expect(verifyTurbo(root)).resolves.toStrictEqual([`${configPath}: must extend '//'`]);
   });
 
-  it('reports a configuration with no extends key', ({ expect }) => {
-    const { configPath, pkgDir, root } = createGenerateProject({
+  it('reports a configuration with no extends key', async ({ expect }) => {
+    const { configPath, pkgDir, root } = await createGenerateProject({
       scripts: ['generate:prisma'],
       tasks: { generate: {} },
     });
@@ -158,11 +161,11 @@ describe.concurrent('generate task verification', () => {
       },
     });
 
-    expect(verifyTurbo(root)).toStrictEqual([`${configPath}: must extend '//'`]);
+    await expect(verifyTurbo(root)).resolves.toStrictEqual([`${configPath}: must extend '//'`]);
   });
 
-  it('reports an aggregate that depends on nothing', ({ expect }) => {
-    const { configPath, root } = createGenerateProject({
+  it('reports an aggregate that depends on nothing', async ({ expect }) => {
+    const { configPath, root } = await createGenerateProject({
       scripts: ['generate:prisma'],
       tasks: {
         'generate': {},
@@ -170,7 +173,7 @@ describe.concurrent('generate task verification', () => {
       },
     });
 
-    expect(verifyTurbo(root)).toStrictEqual([
+    await expect(verifyTurbo(root)).resolves.toStrictEqual([
       `${configPath}: task 'generate' must depend on 'generate:prisma'`,
       unextendedMessage(configPath),
     ]);
@@ -180,8 +183,8 @@ describe.concurrent('generate task verification', () => {
    * A package's `dependsOn` replaces the root's, so without the marker the
    * root's `^generate` stops here and a dependency two hops away races.
    */
-  it('reports an aggregate that drops the root\'s dependencies', ({ expect }) => {
-    const { configPath, root } = createGenerateProject({
+  it('reports an aggregate that drops the root\'s dependencies', async ({ expect }) => {
+    const { configPath, root } = await createGenerateProject({
       scripts: ['generate:prisma'],
       tasks: {
         'generate': { dependsOn: ['generate:prisma'] },
@@ -189,11 +192,11 @@ describe.concurrent('generate task verification', () => {
       },
     });
 
-    expect(verifyTurbo(root)).toStrictEqual([unextendedMessage(configPath)]);
+    await expect(verifyTurbo(root)).resolves.toStrictEqual([unextendedMessage(configPath)]);
   });
 
-  it('reports a marker that is not the first entry', ({ expect }) => {
-    const { configPath, root } = createGenerateProject({
+  it('reports a marker that is not the first entry', async ({ expect }) => {
+    const { configPath, root } = await createGenerateProject({
       scripts: ['generate:prisma'],
       tasks: {
         'generate': { dependsOn: ['generate:prisma', extendsRoot] },
@@ -201,11 +204,11 @@ describe.concurrent('generate task verification', () => {
       },
     });
 
-    expect(verifyTurbo(root)).toStrictEqual([unextendedMessage(configPath)]);
+    await expect(verifyTurbo(root)).resolves.toStrictEqual([unextendedMessage(configPath)]);
   });
 
-  it('reports a marker on a task that opts out of inheritance', ({ expect }) => {
-    const { configPath, root } = createGenerateProject({
+  it('reports a marker on a task that opts out of inheritance', async ({ expect }) => {
+    const { configPath, root } = await createGenerateProject({
       scripts: ['generate:prisma'],
       tasks: {
         'generate': { dependsOn: [extendsRoot, 'generate:prisma'], extends: false },
@@ -213,11 +216,11 @@ describe.concurrent('generate task verification', () => {
       },
     });
 
-    expect(verifyTurbo(root)).toStrictEqual([unextendedMessage(configPath)]);
+    await expect(verifyTurbo(root)).resolves.toStrictEqual([unextendedMessage(configPath)]);
   });
 
-  it('accepts an explicit ^generate in place of the marker', ({ expect }) => {
-    const { root } = createGenerateProject({
+  it('accepts an explicit ^generate in place of the marker', async ({ expect }) => {
+    const { root } = await createGenerateProject({
       scripts: ['generate:prisma'],
       tasks: {
         'generate': { dependsOn: ['^generate', 'generate:prisma'] },
@@ -225,11 +228,11 @@ describe.concurrent('generate task verification', () => {
       },
     });
 
-    expect(verifyTurbo(root)).toStrictEqual([]);
+    await expect(verifyTurbo(root)).resolves.toStrictEqual([]);
   });
 
-  it('reports a script left out of the generate aggregate', ({ expect }) => {
-    const { configPath, root } = createGenerateProject({
+  it('reports a script left out of the generate aggregate', async ({ expect }) => {
+    const { configPath, root } = await createGenerateProject({
       scripts: ['generate:paraglide', 'generate:prisma'],
       tasks: {
         'generate': { dependsOn: [extendsRoot, 'generate:prisma'] },
@@ -238,50 +241,50 @@ describe.concurrent('generate task verification', () => {
       },
     });
 
-    expect(verifyTurbo(root)).toStrictEqual([
+    await expect(verifyTurbo(root)).resolves.toStrictEqual([
       `${configPath}: task 'generate' must depend on 'generate:paraglide'`,
     ]);
   });
 
-  it('reports a configuration that declares a leaf but no aggregate', ({ expect }) => {
-    const { configPath, root } = createGenerateProject({
+  it('reports a configuration that declares a leaf but no aggregate', async ({ expect }) => {
+    const { configPath, root } = await createGenerateProject({
       scripts: ['generate:prisma'],
       tasks: { 'generate:prisma': { outputs: ['generated/**'] } },
     });
 
-    expect(verifyTurbo(root)).toStrictEqual([
+    await expect(verifyTurbo(root)).resolves.toStrictEqual([
       `${configPath}: task 'generate' must depend on 'generate:prisma'`,
       unextendedMessage(configPath),
     ]);
   });
 
-  it('reports a configuration with no tasks at all', ({ expect }) => {
-    const { configPath, pkgDir, root } = createGenerateProject({
+  it('reports a configuration with no tasks at all', async ({ expect }) => {
+    const { configPath, pkgDir, root } = await createGenerateProject({
       scripts: ['generate:prisma'],
       tasks: { generate: {} },
     });
     writeJson(pkgDir, 'turbo.json', { extends: ['//'] });
 
-    expect(verifyTurbo(root)).toStrictEqual([
+    await expect(verifyTurbo(root)).resolves.toStrictEqual([
       `${configPath}: task 'generate' must depend on 'generate:prisma'`,
       `${configPath}: missing task 'generate:prisma'`,
       unextendedMessage(configPath),
     ]);
   });
 
-  it('reports a leaf script with no task definition', ({ expect }) => {
-    const { configPath, root } = createGenerateProject({
+  it('reports a leaf script with no task definition', async ({ expect }) => {
+    const { configPath, root } = await createGenerateProject({
       scripts: ['generate:prisma'],
       tasks: { generate: { dependsOn: [extendsRoot, 'generate:prisma'] } },
     });
 
-    expect(verifyTurbo(root)).toStrictEqual([
+    await expect(verifyTurbo(root)).resolves.toStrictEqual([
       `${configPath}: missing task 'generate:prisma'`,
     ]);
   });
 
-  it('reports a leaf that would cache without restoring its output', ({ expect }) => {
-    const { configPath, root } = createGenerateProject({
+  it('reports a leaf that would cache without restoring its output', async ({ expect }) => {
+    const { configPath, root } = await createGenerateProject({
       scripts: ['generate:prisma'],
       tasks: {
         'generate': { dependsOn: [extendsRoot, 'generate:prisma'] },
@@ -289,13 +292,13 @@ describe.concurrent('generate task verification', () => {
       },
     });
 
-    expect(verifyTurbo(root)).toStrictEqual([
+    await expect(verifyTurbo(root)).resolves.toStrictEqual([
       `${configPath}: task 'generate:prisma' must declare outputs or cache: false`,
     ]);
   });
 
-  it('treats an empty outputs array as no outputs', ({ expect }) => {
-    const { configPath, root } = createGenerateProject({
+  it('treats an empty outputs array as no outputs', async ({ expect }) => {
+    const { configPath, root } = await createGenerateProject({
       scripts: ['generate:prisma'],
       tasks: {
         'generate': { dependsOn: [extendsRoot, 'generate:prisma'] },
@@ -303,44 +306,44 @@ describe.concurrent('generate task verification', () => {
       },
     });
 
-    expect(verifyTurbo(root)).toStrictEqual([
+    await expect(verifyTurbo(root)).resolves.toStrictEqual([
       `${configPath}: task 'generate:prisma' must declare outputs or cache: false`,
     ]);
   });
 
-  it('reports unparseable package configurations', ({ expect }) => {
-    const { configPath, root } = createGenerateProject({
+  it('reports unparseable package configurations', async ({ expect }) => {
+    const { configPath, root } = await createGenerateProject({
       scripts: ['generate:prisma'],
       tasks: { generate: {} },
     });
     writeFileSync(configPath, '{ not json');
 
-    expect(verifyTurbo(root)).toStrictEqual([`${configPath}: failed to parse`]);
+    await expect(verifyTurbo(root)).resolves.toStrictEqual([`${configPath}: failed to parse`]);
   });
 
-  it('ignores a script named in the ignored set', ({ expect }) => {
-    const { root } = createGenerateProject({ scripts: ['generate:prisma'] });
+  it('ignores a script named in the ignored set', async ({ expect }) => {
+    const { root } = await createGenerateProject({ scripts: ['generate:prisma'] });
 
-    expect(verifyTurbo(root, new Set(['generate:prisma']))).toStrictEqual([]);
+    await expect(verifyTurbo(root, new Set(['generate:prisma']))).resolves.toStrictEqual([]);
   });
 
-  it('skips packages without generate scripts', ({ expect }) => {
-    const { root } = createGenerateProject({ scripts: [] });
+  it('skips packages without generate scripts', async ({ expect }) => {
+    const { root } = await createGenerateProject({ scripts: [] });
 
-    expect(verifyTurbo(root)).toStrictEqual([]);
+    await expect(verifyTurbo(root)).resolves.toStrictEqual([]);
   });
 
-  it('skips single-package repos, which own no package configuration', ({ expect }) => {
-    const { root } = createGenerateProject({
+  it('skips single-package repos, which own no package configuration', async ({ expect }) => {
+    const { root } = await createGenerateProject({
       scripts: ['generate:prisma'],
       singlePackage: true,
     });
 
-    expect(verifyTurbo(root)).toStrictEqual([]);
+    await expect(verifyTurbo(root)).resolves.toStrictEqual([]);
   });
 
-  it('reports every unwired package in a multi-package workspace', ({ expect }) => {
-    const { root } = createGenerateProject({ scripts: ['generate:prisma'] });
+  it('reports every unwired package in a multi-package workspace', async ({ expect }) => {
+    const { root } = await createGenerateProject({ scripts: ['generate:prisma'] });
     const secondDir = path.join(root, 'packages', build.packageName());
     mkdirSync(secondDir, { recursive: true });
     writeJson(secondDir, 'package.json', {
@@ -348,7 +351,7 @@ describe.concurrent('generate task verification', () => {
       scripts: { 'generate:paraglide': 'paraglide compile' },
     });
 
-    const drift = verifyTurbo(root);
+    const drift = await verifyTurbo(root);
 
     expect(drift).toHaveLength(2);
     expect(drift).toContain(

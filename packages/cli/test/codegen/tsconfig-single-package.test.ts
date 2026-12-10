@@ -31,8 +31,8 @@ const createSinglePackageProject = (): string => {
   return root;
 };
 
-const syncTsconfigs = (root: string): void => {
-  runSync({
+const syncTsconfigs = async (root: string): Promise<void> => {
+  await runSync({
     cwd: root,
     force: true,
     logger: captureLogger().logger,
@@ -40,10 +40,10 @@ const syncTsconfigs = (root: string): void => {
 };
 
 describe.concurrent('single-package tsconfigs', () => {
-  it('writes tsconfigs that resolve inside the repo', ({ expect }) => {
+  it('writes tsconfigs that resolve inside the repo', async ({ expect }) => {
     const root = createSinglePackageProject();
 
-    syncTsconfigs(root);
+    await syncTsconfigs(root);
 
     for (const name of ['tsconfig.json', 'tsconfig.build.json']) {
       expect(readJsonFile(path.join(root, name)))
@@ -51,10 +51,10 @@ describe.concurrent('single-package tsconfigs', () => {
     }
   });
 
-  it('keeps the emit options the build task needs', ({ expect }) => {
+  it('keeps the emit options the build task needs', async ({ expect }) => {
     const root = createSinglePackageProject();
 
-    syncTsconfigs(root);
+    await syncTsconfigs(root);
 
     expect(readJsonFile(path.join(root, 'tsconfig.build.json'))).toMatchObject({
       compilerOptions: { declaration: true, outDir: 'dist/source', rootDir: '.' },
@@ -62,20 +62,20 @@ describe.concurrent('single-package tsconfigs', () => {
     });
   });
 
-  it('leaves no drift for verify to report', ({ expect }) => {
+  it('leaves no drift for verify to report', async ({ expect }) => {
     const root = createSinglePackageProject();
 
-    syncTsconfigs(root);
+    await syncTsconfigs(root);
 
-    expect(runVerify({ cwd: root })).toStrictEqual([]);
+    await expect(runVerify({ cwd: root })).resolves.toStrictEqual([]);
   });
 
-  it('stays idempotent across repeated syncs', ({ expect }) => {
+  it('stays idempotent across repeated syncs', async ({ expect }) => {
     const root = createSinglePackageProject();
 
-    syncTsconfigs(root);
+    await syncTsconfigs(root);
     const first = readJsonFile(path.join(root, 'tsconfig.build.json'));
-    syncTsconfigs(root);
+    await syncTsconfigs(root);
 
     expect(readJsonFile(path.join(root, 'tsconfig.build.json'))).toStrictEqual(first);
   });

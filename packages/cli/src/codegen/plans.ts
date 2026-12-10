@@ -31,7 +31,7 @@ export interface SyncPlansOptions {
    * Discovers the workspace afresh, since a pass's writes can change what
    * the next pass discovers.
    */
-  readonly discover: () => WorkspaceDiscovery;
+  readonly discover: () => Promise<WorkspaceDiscovery>;
   /**
    * What the first pass plans from, before anything has been written.
    */
@@ -68,12 +68,12 @@ const assertOneWriterPerFile = (writes: readonly Write[]): void => {
   }
 };
 
-const syncPass = (
+const syncPass = async (
   plans: readonly Plan[],
   options: SyncPlansOptions,
   discovery: WorkspaceDiscovery,
   pass: number,
-): readonly string[] => {
+): Promise<readonly string[]> => {
   const findings = planFindings(plans, {
     discovery,
     force: options.force,
@@ -93,14 +93,14 @@ const syncPass = (
   for (const write of writes) {
     applyWrite(options.logger, write);
   }
-  return syncPass(plans, options, options.discover(), pass + 1);
+  return syncPass(plans, options, await options.discover(), pass + 1);
 };
 
 /**
  * Applies every plan's writes, re-planning against fresh discovery until
  * a pass plans none, and returns the problems that pass still finds.
  */
-export const syncPlans = (
+export const syncPlans = async (
   plans: readonly Plan[],
   options: SyncPlansOptions,
-): readonly string[] => syncPass(plans, options, options.discovery, 1);
+): Promise<readonly string[]> => syncPass(plans, options, options.discovery, 1);

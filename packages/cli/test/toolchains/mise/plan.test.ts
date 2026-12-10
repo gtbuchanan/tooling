@@ -41,8 +41,8 @@ const createRepo = (
   return { fragmentPath: path.join(root, '.config', 'mise', 'conf.d', 'gtb.toml'), root };
 };
 
-const plan = (root: string): readonly Finding[] => planMiseFragment({
-  discovery: discoverWorkspace({ capabilities, cwd: root }),
+const plan = async (root: string): Promise<readonly Finding[]> => planMiseFragment({
+  discovery: await discoverWorkspace({ capabilities, cwd: root }),
   force: false,
   ignored: new Set(),
 });
@@ -63,38 +63,41 @@ const parsedWrites = (findings: readonly Finding[]) =>
     : finding));
 
 describe.concurrent(planMiseFragment, () => {
-  it('writes the hk tasks into conf.d when the file is missing', ({ expect }) => {
+  it('writes the hk tasks into conf.d when the file is missing', async ({ expect }) => {
     const { fragmentPath, root } = createRepo();
 
-    expect(parsedWrites(plan(root))).toStrictEqual([{
+    expect(parsedWrites(await plan(root))).toStrictEqual([{
       changes: ['missing'],
       path: fragmentPath,
       runs: { 'hk:all': 'pnpm exec gtb hk all', 'hk:base': 'pnpm exec gtb hk base' },
     }]);
   });
 
-  it('writes the hk tasks beside a mise config under .config', ({ expect }) => {
+  it('writes the hk tasks beside a mise config under .config', async ({ expect }) => {
     const { fragmentPath, root } = createRepo({ miseConfig: '.config/mise.toml' });
 
-    expect(plan(root).map(finding => finding.kind === 'write' && finding.path))
+    const findings = await plan(root);
+
+    expect(findings.map(finding => finding.kind === 'write' && finding.path))
       .toStrictEqual([fragmentPath]);
   });
 
-  it('rewrites a hand-edited tasks file', ({ expect }) => {
+  it('rewrites a hand-edited tasks file', async ({ expect }) => {
     const { fragmentPath, root } = createRepo();
     mkdirSync(path.dirname(fragmentPath), { recursive: true });
     writeFileSync(fragmentPath, '[tasks."hk:all"]\nrun = "hk check --all"\n');
 
-    expect(parsedWrites(plan(root))).toStrictEqual([{
+    expect(parsedWrites(await plan(root))).toStrictEqual([{
       changes: ['out of date'],
       path: fragmentPath,
       runs: { 'hk:all': 'pnpm exec gtb hk all', 'hk:base': 'pnpm exec gtb hk base' },
     }]);
   });
 
-  it('plans nothing once its write is applied', ({ expect }) => {
+  it('plans nothing once its write is applied', async ({ expect }) => {
     const { fragmentPath, root } = createRepo();
-    for (const finding of plan(root)) {
+    const findings = await plan(root);
+    for (const finding of findings) {
       if (finding.kind !== 'write') {
         continue;
       }
@@ -103,13 +106,13 @@ describe.concurrent(planMiseFragment, () => {
     }
 
     expect(existsSync(fragmentPath)).toBe(true);
-    expect(plan(root)).toStrictEqual([]);
+    await expect(plan(root)).resolves.toStrictEqual([]);
   });
 
-  it('runs a bare gtb in a repo that does not depend on the CLI', ({ expect }) => {
+  it('runs a bare gtb in a repo that does not depend on the CLI', async ({ expect }) => {
     const { fragmentPath, root } = createRepo({ dependsOnCli: false });
 
-    expect(parsedWrites(plan(root))).toStrictEqual([{
+    expect(parsedWrites(await plan(root))).toStrictEqual([{
       changes: ['missing'],
       path: fragmentPath,
       runs: { 'hk:all': 'gtb hk all', 'hk:base': 'gtb hk base' },
@@ -120,38 +123,40 @@ describe.concurrent(planMiseFragment, () => {
    * While a config still includes it, the old file's tasks take precedence
    * over conf.d's, so the repository would keep running the stale commands.
    */
-  it('reports a leftover mise.tasks.toml', ({ expect }) => {
+  it('reports a leftover mise.tasks.toml', async ({ expect }) => {
     const { root } = createRepo();
     const legacyPath = path.join(root, 'mise.tasks.toml');
     writeFileSync(legacyPath, '["hk:all"]\nrun = "gtb hk all"\n');
 
-    expect(plan(root).filter(({ kind }) => kind === 'problem')).toStrictEqual([{
+    const findings = await plan(root);
+
+    expect(findings.filter(({ kind }) => kind === 'problem')).toStrictEqual([{
       kind: 'problem',
       message: `${legacyPath}: gtb now writes the hk tasks to .config/mise/conf.d/gtb.toml ` +
         '— delete this file and its [task_config] includes entry',
     }]);
   });
 
-  it('reports a directory where the tasks file belongs', ({ expect }) => {
+  it('reports a directory where the tasks file belongs', async ({ expect }) => {
     const { fragmentPath, root } = createRepo();
     mkdirSync(fragmentPath, { recursive: true });
 
-    expect(plan(root)).toStrictEqual([{
+    await expect(plan(root)).resolves.toStrictEqual([{
       kind: 'problem',
       message: `${fragmentPath}: not a file — remove it so gtb sync can write the hk tasks`,
     }]);
   });
 
-  it('plans nothing in a repo without a mise config', ({ expect }) => {
+  it('plans nothing in a repo without a mise config', async ({ expect }) => {
     const { root } = createRepo({ miseConfig: '' });
 
-    expect(plan(root)).toStrictEqual([]);
+    await expect(plan(root)).resolves.toStrictEqual([]);
   });
 
-  it('plans nothing in a repo with a mise lockfile but no config', ({ expect }) => {
+  it('plans nothing in a repo with a mise lockfile but no config', async ({ expect }) => {
     const { root } = createRepo({ miseConfig: '' });
     writeFileSync(path.join(root, 'mise.lock'), '');
 
-    expect(plan(root)).toStrictEqual([]);
+    await expect(plan(root)).resolves.toStrictEqual([]);
   });
 });

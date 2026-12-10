@@ -323,7 +323,7 @@ const releaseTarget = async (context: ReleaseContext): Promise<string> => {
  * under the version.
  */
 export const executePublishWorkflows = async (deps: GithubReleaseDeps): Promise<void> => {
-  const discovery = discoverWorkspace({ capabilities, cwd: deps.cwd });
+  const discovery = await discoverWorkspace({ capabilities, cwd: deps.cwd });
   const packageDir = path.join(discovery.rootDir, workflowsPackageDir);
   const pkg = discovery.packages.find(({ dir }) => dir === packageDir);
   if (pkg === undefined) {

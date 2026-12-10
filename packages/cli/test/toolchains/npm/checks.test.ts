@@ -12,8 +12,8 @@ import { createWorkspaceDepProject } from '#test/toolchains/npm/fixtures.js';
  * Every rule here is drift only a hand edit fixes, so the plan finds problems
  * and never a write.
  */
-const check = (root: string): readonly string[] => planPublishableDependencies({
-  discovery: discoverWorkspace({ capabilities, cwd: root }),
+const check = async (root: string): Promise<readonly string[]> => planPublishableDependencies({
+  discovery: await discoverWorkspace({ capabilities, cwd: root }),
   force: false,
   ignored: new Set(),
 }).map((finding) => {
@@ -24,32 +24,32 @@ const check = (root: string): readonly string[] => planPublishableDependencies({
 });
 
 describe.concurrent(planPublishableDependencies, () => {
-  it('reports a published package that depends on a private one', ({ expect }) => {
+  it('reports a published package that depends on a private one', async ({ expect }) => {
     const { consumer, dependency, root } = createWorkspaceDepProject();
 
-    const messages = check(root);
+    const messages = await check(root);
 
     expect(messages).toStrictEqual([expect.stringContaining(dependency.name)]);
     expect(messages[0]).toContain(consumer.dir);
   });
 
-  it('reports a private workspace peerDependency', ({ expect }) => {
+  it('reports a private workspace peerDependency', async ({ expect }) => {
     const { dependency, root } = createWorkspaceDepProject({
       field: 'peerDependencies',
     });
 
-    expect(check(root)).toStrictEqual([expect.stringContaining(dependency.name)]);
+    await expect(check(root)).resolves.toStrictEqual([expect.stringContaining(dependency.name)]);
   });
 
-  it('reports a private workspace optionalDependency', ({ expect }) => {
+  it('reports a private workspace optionalDependency', async ({ expect }) => {
     const { dependency, root } = createWorkspaceDepProject({
       field: 'optionalDependencies',
     });
 
-    expect(check(root)).toStrictEqual([expect.stringContaining(dependency.name)]);
+    await expect(check(root)).resolves.toStrictEqual([expect.stringContaining(dependency.name)]);
   });
 
-  it('reports a dependency on the private workspace root', ({ expect }) => {
+  it('reports a dependency on the private workspace root', async ({ expect }) => {
     const root = createTempDir();
     const rootName = build.scopedPackageName();
     writeFileSync(
@@ -65,36 +65,36 @@ describe.concurrent(planPublishableDependencies, () => {
       publishConfig: { directory: build.publishDirectory() },
     });
 
-    expect(check(root)).toStrictEqual([expect.stringContaining(rootName)]);
+    await expect(check(root)).resolves.toStrictEqual([expect.stringContaining(rootName)]);
   });
 
-  it('passes when the workspace dependency is published', ({ expect }) => {
+  it('passes when the workspace dependency is published', async ({ expect }) => {
     const { root } = createWorkspaceDepProject({ dependencyPublished: true });
 
-    expect(check(root)).toStrictEqual([]);
+    await expect(check(root)).resolves.toStrictEqual([]);
   });
 
-  it('passes when the private package is only a devDependency', ({ expect }) => {
+  it('passes when the private package is only a devDependency', async ({ expect }) => {
     const { root } = createWorkspaceDepProject({ field: 'devDependencies' });
 
-    expect(check(root)).toStrictEqual([]);
+    await expect(check(root)).resolves.toStrictEqual([]);
   });
 
-  it('passes when the private workspace package is bundled', ({ expect }) => {
+  it('passes when the private workspace package is bundled', async ({ expect }) => {
     const { root } = createWorkspaceDepProject({ bundled: true });
 
-    expect(check(root)).toStrictEqual([]);
+    await expect(check(root)).resolves.toStrictEqual([]);
   });
 
-  it('passes when the depending package is itself private', ({ expect }) => {
+  it('passes when the depending package is itself private', async ({ expect }) => {
     const { root } = createWorkspaceDepProject({ consumerPublished: false });
 
-    expect(check(root)).toStrictEqual([]);
+    await expect(check(root)).resolves.toStrictEqual([]);
   });
 
-  it('passes when the private package is pinned to a registry range', ({ expect }) => {
+  it('passes when the private package is pinned to a registry range', async ({ expect }) => {
     const { root } = createWorkspaceDepProject({ specifier: build.semverRange() });
 
-    expect(check(root)).toStrictEqual([]);
+    await expect(check(root)).resolves.toStrictEqual([]);
   });
 });

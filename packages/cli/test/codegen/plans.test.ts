@@ -27,7 +27,7 @@ const createRoot = (): string => {
   return root;
 };
 
-const discoverAt = (root: string) => () => discoverWorkspace({ capabilities, cwd: root });
+const discoverAt = (root: string) => async () => discoverWorkspace({ capabilities, cwd: root });
 
 describe.concurrent(reportFindings, () => {
   it('prefixes each change with its path and names the sync once', ({ expect }) => {
@@ -51,14 +51,14 @@ describe.concurrent(reportFindings, () => {
 });
 
 describe.concurrent(syncPlans, () => {
-  it('writes each planned file and logs its changes', ({ expect }) => {
+  it('writes each planned file and logs its changes', async ({ expect }) => {
     const root = createRoot();
     const filePath = path.join(root, 'out.txt');
     const { logger, out } = captureLogger();
 
-    syncPlans([writing(filePath, 'content')], {
+    await syncPlans([writing(filePath, 'content')], {
       discover: discoverAt(root),
-      discovery: discoverAt(root)(),
+      discovery: await discoverAt(root)(),
       force: false,
       logger,
     });
@@ -72,7 +72,7 @@ describe.concurrent(syncPlans, () => {
    * package the typescript capability, and a plan reading the stale
    * discovery would miss what follows from it until the next sync.
    */
-  it('re-plans against fresh discovery until a pass writes nothing', ({ expect }) => {
+  it('re-plans against fresh discovery until a pass writes nothing', async ({ expect }) => {
     const root = createRoot();
     const first = path.join(root, 'first.txt');
     const second = path.join(root, 'second.txt');
@@ -86,9 +86,9 @@ describe.concurrent(syncPlans, () => {
       : []);
     const { logger } = captureLogger();
 
-    syncPlans([followsFirst, writing(first, 'first')], {
+    await syncPlans([followsFirst, writing(first, 'first')], {
       discover,
-      discovery: discover(),
+      discovery: await discover(),
       force: false,
       logger,
     });
@@ -96,7 +96,7 @@ describe.concurrent(syncPlans, () => {
     expect(readOrUndefined(second)).toBe('second');
   });
 
-  it('throws when the plans never settle', ({ expect }) => {
+  it('throws when the plans never settle', async ({ expect }) => {
     const root = createRoot();
     const filePath = path.join(root, 'out.txt');
     const restless: Plan = () => [
@@ -104,17 +104,15 @@ describe.concurrent(syncPlans, () => {
     ];
     const { logger } = captureLogger();
 
-    expect(() => {
-      syncPlans([restless], {
-        discover: discoverAt(root),
-        discovery: discoverAt(root)(),
-        force: false,
-        logger,
-      });
-    }).toThrow(filePath);
+    await expect(syncPlans([restless], {
+      discover: discoverAt(root),
+      discovery: await discoverAt(root)(),
+      force: false,
+      logger,
+    })).rejects.toThrow(filePath);
   });
 
-  it('hands each plan the force flag and no ignored names', ({ expect }) => {
+  it('hands each plan the force flag and no ignored names', async ({ expect }) => {
     const root = createRoot();
     const seen: { force: boolean; ignored: ReadonlySet<string> }[] = [];
     const { logger } = captureLogger();
@@ -124,9 +122,9 @@ describe.concurrent(syncPlans, () => {
       return [];
     };
 
-    syncPlans([recording], {
+    await syncPlans([recording], {
       discover: discoverAt(root),
-      discovery: discoverAt(root)(),
+      discovery: await discoverAt(root)(),
       force: true,
       logger,
     });
@@ -134,14 +132,14 @@ describe.concurrent(syncPlans, () => {
     expect(seen).toStrictEqual([{ force: true, ignored: new Set() }]);
   });
 
-  it('creates the directories a planned file needs', ({ expect }) => {
+  it('creates the directories a planned file needs', async ({ expect }) => {
     const root = createRoot();
     const filePath = path.join(root, 'nested', 'deeper', 'out.txt');
     const { logger } = captureLogger();
 
-    syncPlans([writing(filePath, 'content')], {
+    await syncPlans([writing(filePath, 'content')], {
       discover: discoverAt(root),
-      discovery: discoverAt(root)(),
+      discovery: await discoverAt(root)(),
       force: false,
       logger,
     });
@@ -153,22 +151,20 @@ describe.concurrent(syncPlans, () => {
    * Two plans writing one file would overwrite each other on every pass, so
    * the loop would report a plan that never settles rather than the clash.
    */
-  it('throws when two plans write the same file in one pass', ({ expect }) => {
+  it('throws when two plans write the same file in one pass', async ({ expect }) => {
     const root = createRoot();
     const filePath = path.join(root, 'out.txt');
     const { logger } = captureLogger();
 
-    expect(() => {
-      syncPlans([writing(filePath, 'first'), writing(filePath, 'second')], {
-        discover: discoverAt(root),
-        discovery: discoverAt(root)(),
-        force: false,
-        logger,
-      });
-    }).toThrow(/more than one plan writes .*out\.txt/v);
+    await expect(syncPlans([writing(filePath, 'first'), writing(filePath, 'second')], {
+      discover: discoverAt(root),
+      discovery: await discoverAt(root)(),
+      force: false,
+      logger,
+    })).rejects.toThrow(/more than one plan writes .*out\.txt/v);
   });
 
-  it('plans the first pass from the discovery it was given', ({ expect }) => {
+  it('plans the first pass from the discovery it was given', async ({ expect }) => {
     const root = createRoot();
     let discoveries = 0;
     const discover = () => {
@@ -177,9 +173,9 @@ describe.concurrent(syncPlans, () => {
     };
     const { logger } = captureLogger();
 
-    syncPlans([() => []], {
+    await syncPlans([() => []], {
       discover,
-      discovery: discoverAt(root)(),
+      discovery: await discoverAt(root)(),
       force: false,
       logger,
     });
@@ -187,16 +183,16 @@ describe.concurrent(syncPlans, () => {
     expect(discoveries).toBe(0);
   });
 
-  it('returns the problems the settled pass finds', ({ expect }) => {
+  it('returns the problems the settled pass finds', async ({ expect }) => {
     const root = createRoot();
     const filePath = path.join(root, 'out.txt');
     const { logger } = captureLogger();
 
-    expect(syncPlans([writing(filePath, 'content'), handEdit], {
+    await expect(syncPlans([writing(filePath, 'content'), handEdit], {
       discover: discoverAt(root),
-      discovery: discoverAt(root)(),
+      discovery: await discoverAt(root)(),
       force: false,
       logger,
-    })).toStrictEqual(['out.txt: hand-edit this']);
+    })).resolves.toStrictEqual(['out.txt: hand-edit this']);
   });
 });

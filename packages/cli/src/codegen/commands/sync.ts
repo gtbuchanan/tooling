@@ -26,13 +26,14 @@ export interface RunSyncOptions {
  * overwritten. Returns the problems no sync can fix, empty when there are
  * none.
  */
-export const runSync = (options: RunSyncOptions = {}): readonly string[] => {
+export const runSync = async (options: RunSyncOptions = {}): Promise<readonly string[]> => {
   const cwd = options.cwd ?? process.cwd();
-  const discover = (): WorkspaceDiscovery => discoverWorkspace({ capabilities, cwd, probes });
+  const discover = async (): Promise<WorkspaceDiscovery> =>
+    discoverWorkspace({ capabilities, cwd, probes });
 
   return syncPlans(workspacePlans, {
     discover,
-    discovery: discover(),
+    discovery: await discover(),
     force: options.force ?? false,
     logger: options.logger ?? createLogger(),
   });
@@ -57,14 +58,14 @@ export interface SyncCommandArgs {
  * citty's `runCommand`. Returns the exit code: 1 on a positional argument, or
  * when the sync leaves a problem only a hand edit fixes.
  */
-export const syncCommand = (args: SyncCommandArgs, logger: Logger): number => {
+export const syncCommand = async (args: SyncCommandArgs, logger: Logger): Promise<number> => {
   const rejection = rejectPositionals(rootNames.sync, args.positionals ?? []);
   if (rejection !== undefined) {
     logger.error(rejection);
     return 1;
   }
 
-  const problems = runSync({
+  const problems = await runSync({
     ...(args.cwd !== undefined && { cwd: args.cwd }),
     force: args.force ?? false,
     logger,
@@ -95,8 +96,8 @@ export const sync = defineCommand({
     description: 'Reconcile generated config with the current workspace',
     name: rootNames.sync,
   },
-  run: ({ args }) => {
-    const exitCode = syncCommand(
+  run: async ({ args }) => {
+    const exitCode = await syncCommand(
       { cwd: args.cwd, force: args.force, positionals: args._ },
       createLogger(),
     );

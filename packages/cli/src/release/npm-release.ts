@@ -15,7 +15,7 @@ import { published } from '#src/toolchains/npm/capabilities.js';
  * npm registry hosts the artifact; the release is the tag + notes.
  */
 export const executePublishNpmReleases = async (deps: GithubReleaseDeps): Promise<void> => {
-  const discovery = discoverWorkspace({ capabilities, cwd: deps.cwd });
+  const discovery = await discoverWorkspace({ capabilities, cwd: deps.cwd });
   const packages = discovery.packages.filter(pkg => pkg.capabilities.has(published));
   if (packages.length === 0) {
     deps.logger.info('no published npm packages to release');

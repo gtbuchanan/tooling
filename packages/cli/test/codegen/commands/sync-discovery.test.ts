@@ -11,7 +11,7 @@ describe.concurrent(runSync, () => {
    * typescript capability, so a later step planning from discovery taken
    * before that write would leave its output to a second sync.
    */
-  it('settles in one run when a write changes what discovery finds', ({ expect }) => {
+  it('settles in one run when a write changes what discovery finds', async ({ expect }) => {
     const root = createTempDir();
     mkdirSync(path.join(root, 'src'));
     writeFileSync(path.join(root, 'src', 'index.ts'), '');
@@ -24,9 +24,9 @@ describe.concurrent(runSync, () => {
     const read = () => ['package.json', 'turbo.json']
       .map(name => readFileSync(path.join(root, name), 'utf8'));
 
-    runSync({ cwd: root, logger });
+    await runSync({ cwd: root, logger });
     const afterOne = read();
-    runSync({ cwd: root, logger });
+    await runSync({ cwd: root, logger });
 
     expect(read()).toStrictEqual(afterOne);
   });

@@ -268,7 +268,7 @@ export const runChangesetCheck = async (
   options: RunChangesetCheckOptions,
   deps: CatalogGateDeps = defaultDeps,
 ): Promise<readonly string[]> => {
-  const discovery = discoverWorkspace({ capabilities, cwd: options.cwd ?? process.cwd() });
+  const discovery = await discoverWorkspace({ capabilities, cwd: options.cwd ?? process.cwd() });
   const base = options.base ?? defaultBaseRef;
   await runChangesetStatus(base, discovery.rootDir, deps);
   const ignored = new Set([

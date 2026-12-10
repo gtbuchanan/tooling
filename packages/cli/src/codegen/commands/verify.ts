@@ -38,8 +38,8 @@ export interface RunVerifyOptions {
  * Validates every generated artifact against the baseline from discovery
  * (empty result = no drift).
  */
-export const runVerify = (options: RunVerifyOptions = {}): readonly string[] => {
-  const discovery = discoverWorkspace({
+export const runVerify = async (options: RunVerifyOptions = {}): Promise<readonly string[]> => {
+  const discovery = await discoverWorkspace({
     capabilities,
     cwd: options.cwd ?? process.cwd(),
     probes,
@@ -70,18 +70,18 @@ export interface VerifyCommandArgs {
  * `process.exitCode` and tests can assert on the result without
  * mutating process state.
  */
-export const verifyCommand = (
+export const verifyCommand = async (
   rawArgs: readonly string[],
   args: VerifyCommandArgs,
   logger: Logger,
-): number => {
+): Promise<number> => {
   const rejection = rejectPositionals(rootNames.verify, args.positionals ?? []);
   if (rejection !== undefined) {
     logger.error(rejection);
     return 1;
   }
 
-  const drift = runVerify({
+  const drift = await runVerify({
     ...(args.cwd !== undefined && { cwd: args.cwd }),
     ignored: parseIgnoreArgs(rawArgs),
   });
@@ -117,8 +117,8 @@ export const verify = defineCommand({
     description: 'Verify generated config matches the expected baseline',
     name: rootNames.verify,
   },
-  run: ({ rawArgs, args }) => {
-    const exitCode = verifyCommand(
+  run: async ({ rawArgs, args }) => {
+    const exitCode = await verifyCommand(
       rawArgs,
       { cwd: args.cwd, positionals: args._ },
       createLogger(),

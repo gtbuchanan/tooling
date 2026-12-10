@@ -49,8 +49,8 @@ const installTsdown = (dir: string): void => {
   });
 };
 
-const plan = (root: string): readonly Finding[] => planTsdownInstalled({
-  discovery: discoverWorkspace({ capabilities, cwd: root }),
+const plan = async (root: string): Promise<readonly Finding[]> => planTsdownInstalled({
+  discovery: await discoverWorkspace({ capabilities, cwd: root }),
   force: false,
   ignored: new Set(),
 });
@@ -60,38 +60,38 @@ describe.concurrent(planTsdownInstalled, () => {
    * The peer dependency is optional, so nothing in the install warns. The
    * bundle would otherwise fail only when compile:tsdown first spawns tsdown.
    */
-  it('reports a package compile:tsdown applies to without tsdown', ({ expect }) => {
+  it('reports a package compile:tsdown applies to without tsdown', async ({ expect }) => {
     const { pkgDir, root } = createWorkspace();
 
-    expect(plan(root)).toStrictEqual([{
+    await expect(plan(root)).resolves.toStrictEqual([{
       kind: 'problem',
       message: `${pkgDir}: tsdown.config.* needs tsdown — add it to devDependencies`,
     }]);
   });
 
-  it('reports nothing where the package installs tsdown', ({ expect }) => {
+  it('reports nothing where the package installs tsdown', async ({ expect }) => {
     const { pkgDir, root } = createWorkspace();
     installTsdown(pkgDir);
 
-    expect(plan(root)).toStrictEqual([]);
+    await expect(plan(root)).resolves.toStrictEqual([]);
   });
 
   /*
   pnpm puts the root's binaries on every package script's PATH too.
   */
-  it('reports nothing where the workspace root installs tsdown', ({ expect }) => {
+  it('reports nothing where the workspace root installs tsdown', async ({ expect }) => {
     const { root } = createWorkspace();
     installTsdown(root);
 
-    expect(plan(root)).toStrictEqual([]);
+    await expect(plan(root)).resolves.toStrictEqual([]);
   });
 
   /*
   compile:tsdown doesn't apply, so nothing spawns tsdown.
   */
-  it('reports nothing for an unpublished package', ({ expect }) => {
+  it('reports nothing for an unpublished package', async ({ expect }) => {
     const { root } = createWorkspace(false);
 
-    expect(plan(root)).toStrictEqual([]);
+    await expect(plan(root)).resolves.toStrictEqual([]);
   });
 });

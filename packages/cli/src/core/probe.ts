@@ -17,7 +17,11 @@ export interface ProbeSource {
  * so `schema` is what reads it back.
  */
 export interface Probe<T> {
-  readonly collect: (source: ProbeSource) => T;
+  /**
+   * Collects the result, or a promise of it, as a probe that reads files
+   * through an asynchronous API returns.
+   */
+  readonly collect: (source: ProbeSource) => Promise<T> | T;
   readonly name: string;
   readonly schema: v.GenericSchema<unknown, T>;
 }
@@ -28,12 +32,15 @@ export interface Probe<T> {
 export type ProbeResults = ReadonlyMap<Probe<unknown>, unknown>;
 
 /**
- * Collects every probe's result from `source`.
+ * Collects every probe's result from `source`, all at once.
  */
-export const collectProbes = (
+export const collectProbes = async (
   probes: readonly Probe<unknown>[],
   source: ProbeSource,
-): ProbeResults => new Map(probes.map(probe => [probe, probe.collect(source)]));
+): Promise<ProbeResults> => new Map(await Promise.all(probes.map(
+  async (probe): Promise<readonly [Probe<unknown>, unknown]> =>
+    [probe, await probe.collect(source)],
+)));
 
 /**
  * The result `probe` collected, parsed by its schema. Throws where discovery

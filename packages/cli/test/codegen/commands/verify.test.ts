@@ -87,11 +87,11 @@ const createConsumerProject = (): ConsumerProject => {
 };
 
 describe.concurrent('verify drift detection', () => {
-  it('all expected tasks present after init', ({ expect }) => {
+  it('all expected tasks present after init', async ({ expect }) => {
     const { root } = createConsumerProject();
-    initProject(root);
+    await initProject(root);
 
-    const discovery = discoverWorkspace({ capabilities, cwd: root });
+    const discovery = await discoverWorkspace({ capabilities, cwd: root });
     const expected = generateTurboJson(discovery);
     const actual = readTurboTasks(root);
 
@@ -100,13 +100,13 @@ describe.concurrent('verify drift detection', () => {
     }
   });
 
-  it('detects missing turbo.json task', ({ expect }) => {
+  it('detects missing turbo.json task', async ({ expect }) => {
     const { root } = createConsumerProject();
-    initProject(root);
+    await initProject(root);
 
     removeTypecheckTask(root);
 
-    const discovery = discoverWorkspace({ capabilities, cwd: root });
+    const discovery = await discoverWorkspace({ capabilities, cwd: root });
     const expected = generateTurboJson(discovery);
     const actual = readTurboTasks(root);
     const missing = Object.keys(expected.tasks).filter(name => !Object.hasOwn(actual, name));
@@ -114,15 +114,15 @@ describe.concurrent('verify drift detection', () => {
     expect(missing).toContain('typecheck:ts');
   });
 
-  it('detects missing package script', ({ expect }) => {
+  it('detects missing package script', async ({ expect }) => {
     const { app, root } = createConsumerProject();
-    initProject(root);
+    await initProject(root);
 
     const scripts = readScripts(app.dir);
     delete scripts['typecheck:ts'];
     writeJson(app.dir, 'package.json', { name: app.name, scripts });
 
-    const discovery = discoverWorkspace({ capabilities, cwd: root });
+    const discovery = await discoverWorkspace({ capabilities, cwd: root });
     const pkg = discovery.packages[0]!;
     const expected = generatePackageScripts(pkg, discovery.cli);
     const actual = readScripts(app.dir);
@@ -131,15 +131,15 @@ describe.concurrent('verify drift detection', () => {
     expect(missing).toContain('typecheck:ts');
   });
 
-  it('does not flag modified script values', ({ expect }) => {
+  it('does not flag modified script values', async ({ expect }) => {
     const { app, root } = createConsumerProject();
-    initProject(root);
+    await initProject(root);
 
     const scripts = readScripts(app.dir);
     scripts['typecheck:ts'] = faker.lorem.words({ min: 1, max: 3 });
     writeJson(app.dir, 'package.json', { name: app.name, scripts });
 
-    const discovery = discoverWorkspace({ capabilities, cwd: root });
+    const discovery = await discoverWorkspace({ capabilities, cwd: root });
     const pkg = discovery.packages[0]!;
     const expected = generatePackageScripts(pkg, discovery.cli);
     const actual = readScripts(app.dir);
@@ -150,60 +150,61 @@ describe.concurrent('verify drift detection', () => {
 });
 
 describe.concurrent(runVerify, () => {
-  it('returns no drift when project is fully synced', ({ expect }) => {
+  it('returns no drift when project is fully synced', async ({ expect }) => {
     const { root } = createConsumerProject();
-    initProject(root);
+    await initProject(root);
 
-    const drift = runVerify({ cwd: root });
+    const drift = await runVerify({ cwd: root });
 
     expect(drift).toHaveLength(0);
   });
 
-  it('reports drift on missing turbo task', ({ expect }) => {
+  it('reports drift on missing turbo task', async ({ expect }) => {
     const { root } = createConsumerProject();
-    initProject(root);
+    await initProject(root);
 
     removeTypecheckTask(root);
 
-    const drift = runVerify({ cwd: root });
+    const drift = await runVerify({ cwd: root });
 
     expect(drift.some(msg => msg.includes('typecheck:ts'))).toBe(true);
   });
 
-  it('ignored set suppresses specific drift', ({ expect }) => {
+  it('ignored set suppresses specific drift', async ({ expect }) => {
     const { root } = createConsumerProject();
-    initProject(root);
+    await initProject(root);
 
     removeTypecheckTask(root);
 
-    const drift = runVerify({ cwd: root, ignored: new Set(['typecheck:ts']) });
+    const drift = await runVerify({ cwd: root, ignored: new Set(['typecheck:ts']) });
 
     expect(drift).toHaveLength(0);
   });
 
-  it('passes a synced hk-only adopter that has none of the build config', ({ expect }) => {
+  it('passes a synced hk-only adopter that has none of the build config', async ({ expect }) => {
     const root = createHkOnlyProject();
-    runSync({ cwd: root, logger: captureLogger().logger });
+    await runSync({ cwd: root, logger: captureLogger().logger });
 
-    expect(runVerify({ cwd: root })).toStrictEqual([]);
+    await expect(runVerify({ cwd: root })).resolves.toStrictEqual([]);
   });
 
-  it('reports a hand-edited mise fragment', ({ expect }) => {
+  it('reports a hand-edited mise fragment', async ({ expect }) => {
     const root = createHkOnlyProject();
-    runSync({ cwd: root, logger: captureLogger().logger });
+    await runSync({ cwd: root, logger: captureLogger().logger });
     const fragmentPath = path.join(root, '.config', 'mise', 'conf.d', 'gtb.toml');
     writeFileSync(fragmentPath, '[tasks."hk:all"]\nrun = "hk check --all"\n');
 
-    expect(runVerify({ cwd: root })).toStrictEqual([
+    await expect(runVerify({ cwd: root })).resolves.toStrictEqual([
       `${fragmentPath}: out of date`,
       'run gtb sync to apply these changes',
     ]);
   });
 
-  it('reports what the toolchains check', ({ expect }) => {
+  it('reports what the toolchains check', async ({ expect }) => {
     const { dependency, root } = createWorkspaceDepProject();
 
-    expect(runVerify({ cwd: root })).toContainEqual(expect.stringContaining(dependency.name));
+    await expect(runVerify({ cwd: root }))
+      .resolves.toContainEqual(expect.stringContaining(dependency.name));
   });
 });
 
@@ -241,49 +242,49 @@ describe.concurrent(parseIgnoreArgs, () => {
 
 describe.concurrent(verifyCommand, () => {
   // A synced project, so only the argument can fail it
-  it('returns 1 when given a positional argument', ({ expect }) => {
+  it('returns 1 when given a positional argument', async ({ expect }) => {
     const { root } = createConsumerProject();
-    initProject(root);
+    await initProject(root);
     const { logger, err } = captureLogger();
 
-    const code = verifyCommand(['mise'], { cwd: root, positionals: ['mise'] }, logger);
+    const code = await verifyCommand(['mise'], { cwd: root, positionals: ['mise'] }, logger);
 
     expect(code).toBe(1);
     expect(err()).toBe("gtb verify takes no arguments, but got 'mise'\n");
   });
 
-  it('returns 0 and logs success when there is no drift', ({ expect }) => {
+  it('returns 0 and logs success when there is no drift', async ({ expect }) => {
     const { root } = createConsumerProject();
-    initProject(root);
+    await initProject(root);
     const { logger, out, err } = captureLogger();
 
-    const code = verifyCommand([], { cwd: root }, logger);
+    const code = await verifyCommand([], { cwd: root }, logger);
 
     expect(code).toBe(0);
     expect(out()).toContain('verify passed');
     expect(err()).toBe('');
   });
 
-  it('returns 1 and writes each drift message to stderr on drift', ({ expect }) => {
+  it('returns 1 and writes each drift message to stderr on drift', async ({ expect }) => {
     const { root } = createConsumerProject();
-    initProject(root);
+    await initProject(root);
     removeTypecheckTask(root);
     const { logger, out, err } = captureLogger();
 
-    const code = verifyCommand([], { cwd: root }, logger);
+    const code = await verifyCommand([], { cwd: root }, logger);
 
     expect(code).toBe(1);
     expect(err()).toContain('typecheck:ts');
     expect(out()).toBe('');
   });
 
-  it('forwards --ignore flags from rawArgs to runVerify', ({ expect }) => {
+  it('forwards --ignore flags from rawArgs to runVerify', async ({ expect }) => {
     const { root } = createConsumerProject();
-    initProject(root);
+    await initProject(root);
     removeTypecheckTask(root);
     const { logger } = captureLogger();
 
-    const code = verifyCommand(['--ignore', 'typecheck:ts'], { cwd: root }, logger);
+    const code = await verifyCommand(['--ignore', 'typecheck:ts'], { cwd: root }, logger);
 
     expect(code).toBe(0);
   });

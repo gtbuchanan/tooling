@@ -8,7 +8,7 @@ import { type RunOptions, run } from '#src/core/process.js';
  */
 export interface VersionDeps {
   readonly run: (command: string, options?: RunOptions) => Promise<void>;
-  readonly sync: (options: RunSyncOptions) => void;
+  readonly sync: (options: RunSyncOptions) => Promise<unknown>;
 }
 
 /**
@@ -35,7 +35,7 @@ export const executeVersion = async ({
   sync,
 }: VersionDeps): Promise<void> => {
   await runCommand('pnpm', { args: ['exec', 'changeset', 'version'] });
-  sync({});
+  await sync({});
   await runCommand('hk', { args: ['fix', '--unstaged'] });
 };
 

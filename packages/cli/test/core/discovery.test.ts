@@ -180,7 +180,7 @@ describe.concurrent(discoverPackage, () => {
 });
 
 describe.concurrent(discoverWorkspace, () => {
-  it('discovers monorepo packages', ({ expect }) => {
+  it('discovers monorepo packages', async ({ expect }) => {
     const root = createTempDir();
     writeFileSync(
       path.join(root, 'pnpm-workspace.yaml'),
@@ -194,28 +194,28 @@ describe.concurrent(discoverWorkspace, () => {
     });
     mkdirSync(path.join(pkgDir, 'src'));
 
-    const result = discoverWorkspace({ capabilities, cwd: root });
+    const result = await discoverWorkspace({ capabilities, cwd: root });
 
     expect(result.isMonorepo).toBe(true);
     expect(result.packages).toHaveLength(1);
     expect(result.packages[0]!.capabilities.has(eslint)).toBe(true);
   });
 
-  it('discovers single-package repo', ({ expect }) => {
+  it('discovers single-package repo', async ({ expect }) => {
     const root = createTempDir();
     writeJson(root, 'package.json', {
       devDependencies: { '@gtbuchanan/tsconfig': build.semverRange() },
     });
     mkdirSync(path.join(root, 'src'));
 
-    const result = discoverWorkspace({ capabilities, cwd: root });
+    const result = await discoverWorkspace({ capabilities, cwd: root });
 
     expect(result.isMonorepo).toBe(false);
     expect(result.packages).toHaveLength(1);
     expect(result.packages[0]!.capabilities.has(typescript)).toBe(true);
   });
 
-  it('detects capabilities at each package and at the root', ({ expect }) => {
+  it('detects capabilities at each package and at the root', async ({ expect }) => {
     const root = createTempDir();
     writeFileSync(path.join(root, 'pnpm-workspace.yaml'), "packages:\n  - 'packages/*'\n");
     const rootName = build.scopedPackageName();
@@ -228,13 +228,13 @@ describe.concurrent(discoverWorkspace, () => {
     writeMarker(pkgDir);
     const [atRoot, atPackage] = [markedAs(rootName), markedAs(pkgName)];
 
-    const result = discoverWorkspace({ capabilities: [atRoot, atPackage], cwd: root });
+    const result = await discoverWorkspace({ capabilities: [atRoot, atPackage], cwd: root });
 
     expect(result.root.capabilities).toStrictEqual(new Set([atRoot]));
     expect(result.packages.map(pkg => pkg.capabilities)).toStrictEqual([new Set([atPackage])]);
   });
 
-  it('collects each probe from the root and the capabilities holding there', ({ expect }) => {
+  it('collects each probe from the root and the capabilities holding there', async ({ expect }) => {
     const root = createTempDir();
     const rootName = build.scopedPackageName();
     writeJson(root, 'package.json', { name: rootName });
@@ -246,14 +246,18 @@ describe.concurrent(discoverWorkspace, () => {
       schema: v.custom<ProbeSource>(() => true),
     };
 
-    const result = discoverWorkspace({ capabilities: [atRoot, never], cwd: root, probes: [probe] });
+    const result = await discoverWorkspace({
+      capabilities: [atRoot, never],
+      cwd: root,
+      probes: [probe],
+    });
 
     expect(result.root.probes).toStrictEqual(new Map([
       [probe, { capabilities: new Set([atRoot]), dir: result.rootDir }],
     ]));
   });
 
-  it('runs the CLI from the workspace package that vendors it', ({ expect }) => {
+  it('runs the CLI from the workspace package that vendors it', async ({ expect }) => {
     const root = createTempDir();
     writeFileSync(
       path.join(root, 'pnpm-workspace.yaml'),
@@ -266,27 +270,27 @@ describe.concurrent(discoverWorkspace, () => {
     mkdirSync(cliDir, { recursive: true });
     writeJson(cliDir, 'package.json', { name: '@gtbuchanan/cli' });
 
-    const result = discoverWorkspace({ capabilities, cwd: root });
+    const result = await discoverWorkspace({ capabilities, cwd: root });
 
     expect(result.cli).toStrictEqual({ dir: cliDir, kind: 'workspace' });
   });
 
-  it('runs the CLI the root depends on', ({ expect }) => {
+  it('runs the CLI the root depends on', async ({ expect }) => {
     const root = createTempDir();
     writeJson(root, 'package.json', {
       devDependencies: { '@gtbuchanan/cli': build.semverRange() },
     });
 
-    const result = discoverWorkspace({ capabilities, cwd: root });
+    const result = await discoverWorkspace({ capabilities, cwd: root });
 
     expect(result.cli).toStrictEqual({ kind: 'dependency' });
   });
 
-  it('runs whatever CLI is on PATH when the root does not depend on it', ({ expect }) => {
+  it('runs whatever CLI is on PATH when the root does not depend on it', async ({ expect }) => {
     const root = createTempDir();
     writeJson(root, 'package.json', {});
 
-    const result = discoverWorkspace({ capabilities, cwd: root });
+    const result = await discoverWorkspace({ capabilities, cwd: root });
 
     expect(result.cli).toStrictEqual({ kind: 'path' });
   });
@@ -298,18 +302,18 @@ describe.concurrent(discoverWorkspace, () => {
     '.mise.toml',
     'mise.lock',
     'mise.toml',
-  ])('lists the mise file %s', (file, { expect }) => {
+  ])('lists the mise file %s', async (file, { expect }) => {
     const root = createTempDir();
     writeJson(root, 'package.json', {});
     mkdirSync(path.join(root, path.dirname(file)), { recursive: true });
     writeFileSync(path.join(root, file), '');
 
-    const result = discoverWorkspace({ capabilities, cwd: root });
+    const result = await discoverWorkspace({ capabilities, cwd: root });
 
     expect(result.root.miseFiles).toStrictEqual([file]);
   });
 
-  it('lists every mise file present, sorted', ({ expect }) => {
+  it('lists every mise file present, sorted', async ({ expect }) => {
     const root = createTempDir();
     writeJson(root, 'package.json', {});
     mkdirSync(path.join(root, '.config'));
@@ -318,35 +322,35 @@ describe.concurrent(discoverWorkspace, () => {
       writeFileSync(path.join(root, file), '');
     }
 
-    const result = discoverWorkspace({ capabilities, cwd: root });
+    const result = await discoverWorkspace({ capabilities, cwd: root });
 
     expect(result.root.miseFiles)
       .toStrictEqual(['.config/mise.lock', '.config/mise.toml', 'mise.toml']);
   });
 
-  it('leaves out local overrides and directories named like mise files', ({ expect }) => {
+  it('leaves out local overrides and directories named like mise files', async ({ expect }) => {
     const root = createTempDir();
     writeJson(root, 'package.json', {});
     writeFileSync(path.join(root, 'mise.local.toml'), '');
     mkdirSync(path.join(root, 'mise.toml'));
 
-    const result = discoverWorkspace({ capabilities, cwd: root });
+    const result = await discoverWorkspace({ capabilities, cwd: root });
 
     expect(result.root.miseFiles).toStrictEqual([]);
   });
 
-  it.for(['.config/hk.pkl', 'hk.pkl'])('lists the hk config %s', (file, { expect }) => {
+  it.for(['.config/hk.pkl', 'hk.pkl'])('lists the hk config %s', async (file, { expect }) => {
     const root = createTempDir();
     writeJson(root, 'package.json', {});
     mkdirSync(path.join(root, path.dirname(file)), { recursive: true });
     writeFileSync(path.join(root, file), '');
 
-    const result = discoverWorkspace({ capabilities, cwd: root });
+    const result = await discoverWorkspace({ capabilities, cwd: root });
 
     expect(result.root.hkFiles).toStrictEqual([file]);
   });
 
-  it('leaves out local overrides and directories named like hk configs', ({ expect }) => {
+  it('leaves out local overrides and directories named like hk configs', async ({ expect }) => {
     const root = createTempDir();
     writeJson(root, 'package.json', {});
     mkdirSync(path.join(root, '.config'));
@@ -354,7 +358,7 @@ describe.concurrent(discoverWorkspace, () => {
     writeFileSync(path.join(root, '.config', 'hk.local.pkl'), '');
     mkdirSync(path.join(root, 'hk.pkl'));
 
-    const result = discoverWorkspace({ capabilities, cwd: root });
+    const result = await discoverWorkspace({ capabilities, cwd: root });
 
     expect(result.root.hkFiles).toStrictEqual([]);
   });

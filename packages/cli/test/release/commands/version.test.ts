@@ -18,11 +18,12 @@ describe.concurrent(executeVersion, () => {
         hasRunFinished = true;
         order.push('run:end');
       },
-      // `sync` is synchronous (`=> void`); it must not run until `run` settled.
-      sync: () => {
+      // `sync` must not start until `run` settled
+      sync: async () => {
         expect(hasRunFinished).toBe(true);
 
         order.push('sync');
+        await Promise.resolve();
       },
     });
 
@@ -37,8 +38,9 @@ describe.concurrent(executeVersion, () => {
         await Promise.resolve();
         calls.push({ args: options?.args ?? [], command });
       },
-      sync: () => {
+      sync: async () => {
         calls.push('sync');
+        await Promise.resolve();
       },
     });
 
@@ -47,5 +49,25 @@ describe.concurrent(executeVersion, () => {
       'sync',
       { args: ['fix', '--unstaged'], command: 'hk' },
     ]);
+  });
+
+  // The fix runs over what the sync wrote, so it can't start until the sync settles
+  it('waits for the sync to finish before hk fix', async ({ expect }) => {
+    const order: string[] = [];
+
+    await executeVersion({
+      run: async (command) => {
+        await Promise.resolve();
+        order.push(command);
+      },
+      sync: async () => {
+        await new Promise((resolve) => {
+          setTimeout(resolve, 10);
+        });
+        order.push('sync:end');
+      },
+    });
+
+    expect(order).toStrictEqual(['pnpm', 'sync:end', 'hk']);
   });
 });

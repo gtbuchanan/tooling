@@ -34,8 +34,8 @@ const createSinglePackageProject = (): string => {
   return root;
 };
 
-const syncScripts = (root: string): void => {
-  runSync({
+const syncScripts = async (root: string): Promise<void> => {
+  await runSync({
     cwd: root,
     force: true,
     logger: captureLogger().logger,
@@ -56,10 +56,10 @@ const addShadowingCheckScript = (root: string): void => {
 };
 
 describe.concurrent('single-package root scripts', () => {
-  it('generates no script that would re-enter turbo', ({ expect }) => {
+  it('generates no script that would re-enter turbo', async ({ expect }) => {
     const root = createSinglePackageProject();
 
-    syncScripts(root);
+    await syncScripts(root);
 
     const turboCallers = Object.entries(readScripts(root))
       .filter(([, value]) => value.includes('turbo'))
@@ -68,10 +68,10 @@ describe.concurrent('single-package root scripts', () => {
     expect(turboCallers).toStrictEqual([]);
   });
 
-  it('keeps the leaf scripts that dispatch through gtb task', ({ expect }) => {
+  it('keeps the leaf scripts that dispatch through gtb task', async ({ expect }) => {
     const root = createSinglePackageProject();
 
-    syncScripts(root);
+    await syncScripts(root);
 
     expect(readScripts(root)).toMatchObject({
       'deploy:skills': 'gtb task deploy:skills',
@@ -81,20 +81,20 @@ describe.concurrent('single-package root scripts', () => {
     });
   });
 
-  it('leaves no drift for verify to report', ({ expect }) => {
+  it('leaves no drift for verify to report', async ({ expect }) => {
     const root = createSinglePackageProject();
 
-    syncScripts(root);
+    await syncScripts(root);
 
-    expect(runVerify({ cwd: root })).toStrictEqual([]);
+    await expect(runVerify({ cwd: root })).resolves.toStrictEqual([]);
   });
 
-  it('reports a leftover aggregate script as drift', ({ expect }) => {
+  it('reports a leftover aggregate script as drift', async ({ expect }) => {
     const root = createSinglePackageProject();
-    syncScripts(root);
+    await syncScripts(root);
     addShadowingCheckScript(root);
 
-    const drift = runVerify({ cwd: root });
+    const drift = await runVerify({ cwd: root });
 
     expect(drift).toStrictEqual([
       `${root}: script 'check' shadows the turbo task of the same name — ` +
@@ -102,12 +102,12 @@ describe.concurrent('single-package root scripts', () => {
     ]);
   });
 
-  it('suppresses the shadowing report through the ignored set', ({ expect }) => {
+  it('suppresses the shadowing report through the ignored set', async ({ expect }) => {
     const root = createSinglePackageProject();
-    syncScripts(root);
+    await syncScripts(root);
     addShadowingCheckScript(root);
 
-    const drift = runVerify({ cwd: root, ignored: new Set(['check']) });
+    const drift = await runVerify({ cwd: root, ignored: new Set(['check']) });
 
     expect(drift).toStrictEqual([]);
   });

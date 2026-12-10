@@ -9,8 +9,8 @@ import { capabilities } from '#src/toolchains/index.js';
 import { planTsconfigFiles } from '#src/toolchains/typescript/plan.js';
 import { createTempDir, writeJson } from '#test/helpers.js';
 
-const plan = (root: string): readonly Finding[] => planTsconfigFiles({
-  discovery: discoverWorkspace({ capabilities, cwd: root }),
+const plan = async (root: string): Promise<readonly Finding[]> => planTsconfigFiles({
+  discovery: await discoverWorkspace({ capabilities, cwd: root }),
   force: false,
   ignored: new Set(),
 });
@@ -18,8 +18,9 @@ const plan = (root: string): readonly Finding[] => planTsconfigFiles({
 /*
 Writes what the plan finds, as one sync pass would.
 */
-const applyPlan = (root: string): void => {
-  for (const finding of plan(root)) {
+const applyPlan = async (root: string): Promise<void> => {
+  const findings = await plan(root);
+  for (const finding of findings) {
     if (finding.kind === 'write') {
       writeFileSync(finding.path, finding.content);
     }
@@ -63,18 +64,18 @@ const createProject = (): Project => {
 };
 
 describe.concurrent(planTsconfigFiles, () => {
-  it('plans nothing for a root that does not depend on the CLI', ({ expect }) => {
+  it('plans nothing for a root that does not depend on the CLI', async ({ expect }) => {
     const { root } = createProject();
     writeJson(root, 'package.json', { name: build.packageName(), private: true });
 
-    expect(plan(root)).toStrictEqual([]);
+    await expect(plan(root)).resolves.toStrictEqual([]);
   });
 
-  it('plans nothing for a workspace holding no TypeScript', ({ expect }) => {
+  it('plans nothing for a workspace holding no TypeScript', async ({ expect }) => {
     const { pkgDir, root } = createProject();
     writeJson(pkgDir, 'package.json', { name: build.scopedPackageName(), private: true });
 
-    expect(plan(root)).toStrictEqual([]);
+    await expect(plan(root)).resolves.toStrictEqual([]);
   });
 
   /*
@@ -82,54 +83,54 @@ describe.concurrent(planTsconfigFiles, () => {
    * root holding TypeScript files without one has to be planned on its
    * sources.
    */
-  it('plans the root configs for TypeScript sources at the root alone', ({ expect }) => {
+  it('plans the root configs for TypeScript sources at the root alone', async ({ expect }) => {
     const { pkgDir, root } = createProject();
     writeJson(pkgDir, 'package.json', { name: build.scopedPackageName(), private: true });
     writeFileSync(path.join(root, 'eslint.config.ts'), '');
 
-    expect(writeOf(plan(root), path.join(root, 'tsconfig.json')))
+    expect(writeOf(await plan(root), path.join(root, 'tsconfig.json')))
       .toMatchObject({ changes: ['missing'] });
   });
 
-  it('scaffolds a missing base extending the node variant', ({ expect }) => {
+  it('scaffolds a missing base extending the node variant', async ({ expect }) => {
     const { root } = createProject();
     const basePath = path.join(root, 'tsconfig.base.json');
 
-    const findings = plan(root);
+    const findings = await plan(root);
 
     expect(writeOf(findings, basePath)).toMatchObject({ changes: ['missing'] });
     expect(parsedContent(findings, basePath))
       .toStrictEqual({ extends: ['@gtbuchanan/tsconfig/node.json'] });
   });
 
-  it('reports a base path that is not a file as a problem', ({ expect }) => {
+  it('reports a base path that is not a file as a problem', async ({ expect }) => {
     const { root } = createProject();
     mkdirSync(path.join(root, 'tsconfig.base.json'));
 
-    expect(plan(root)).toContainEqual({
+    await expect(plan(root)).resolves.toContainEqual({
       kind: 'problem',
       message: `${path.join(root, 'tsconfig.base.json')}: not a file — remove it so ` +
         'gtb sync can scaffold the base',
     });
   });
 
-  it('writes a missing package tsconfig', ({ expect }) => {
+  it('writes a missing package tsconfig', async ({ expect }) => {
     const { pkgDir, root } = createProject();
     const filePath = path.join(pkgDir, 'tsconfig.json');
 
-    expect(writeOf(plan(root), filePath)).toMatchObject({ changes: ['missing'] });
+    expect(writeOf(await plan(root), filePath)).toMatchObject({ changes: ['missing'] });
   });
 
-  it('plans nothing once every config is written', ({ expect }) => {
+  it('plans nothing once every config is written', async ({ expect }) => {
     const { root } = createProject();
-    applyPlan(root);
+    await applyPlan(root);
 
-    expect(plan(root)).toStrictEqual([]);
+    await expect(plan(root)).resolves.toStrictEqual([]);
   });
 
-  it('names each owned field that drifted', ({ expect }) => {
+  it('names each owned field that drifted', async ({ expect }) => {
     const { pkgDir, root } = createProject();
-    applyPlan(root);
+    await applyPlan(root);
     const filePath = path.join(pkgDir, 'tsconfig.json');
     writeJson(pkgDir, 'tsconfig.json', {
       compilerOptions: { noEmit: false },
@@ -137,7 +138,7 @@ describe.concurrent(planTsconfigFiles, () => {
       include: ['src'],
     });
 
-    expect(writeOf(plan(root), filePath)).toMatchObject({
+    expect(writeOf(await plan(root), filePath)).toMatchObject({
       changes: [
         "extends should be '../../tsconfig.base.json'",
         expect.stringMatching(/^include should be \[/v),
@@ -150,9 +151,9 @@ describe.concurrent(planTsconfigFiles, () => {
    * gtb owns only what it writes. Every other key is the package's, so a
    * write keeps it, and a file whose owned fields all match plans nothing.
    */
-  it('carries the keys it does not write through a rewrite', ({ expect }) => {
+  it('carries the keys it does not write through a rewrite', async ({ expect }) => {
     const { pkgDir, root } = createProject();
-    applyPlan(root);
+    await applyPlan(root);
     const filePath = path.join(pkgDir, 'tsconfig.json');
     const written = readJsonFile(filePath);
     const carried = {
@@ -166,32 +167,32 @@ describe.concurrent(planTsconfigFiles, () => {
       compilerOptions: { noEmit: false, strict: false },
     });
 
-    expect(parsedContent(plan(root), filePath)).toMatchObject({
+    expect(parsedContent(await plan(root), filePath)).toMatchObject({
       ...carried,
       compilerOptions: { noEmit: true, strict: false },
     });
   });
 
-  it('plans nothing for a file whose owned fields all match', ({ expect }) => {
+  it('plans nothing for a file whose owned fields all match', async ({ expect }) => {
     const { pkgDir, root } = createProject();
-    applyPlan(root);
+    await applyPlan(root);
     const filePath = path.join(pkgDir, 'tsconfig.json');
     const written = readJsonFile(filePath);
     writeFileSync(filePath, JSON.stringify({ ...written, exclude: ['dist'] }));
 
-    expect(writeOf(plan(root), filePath)).toBeUndefined();
+    expect(writeOf(await plan(root), filePath)).toBeUndefined();
   });
 
   /*
    * Treating a file it cannot read as empty would answer it by writing away
    * what it holds, so the plan leaves it to a hand edit.
    */
-  it('reports a tsconfig it cannot parse as a problem', ({ expect }) => {
+  it('reports a tsconfig it cannot parse as a problem', async ({ expect }) => {
     const { pkgDir, root } = createProject();
     const filePath = path.join(pkgDir, 'tsconfig.json');
     writeFileSync(filePath, '{ "compilerOptions": { // why\n } }');
 
-    const findings = plan(root);
+    const findings = await plan(root);
 
     expect(findings).toContainEqual({
       kind: 'problem',
@@ -200,12 +201,12 @@ describe.concurrent(planTsconfigFiles, () => {
     expect(writeOf(findings, filePath)).toBeUndefined();
   });
 
-  it('reports a tsconfig holding a JSON array as a problem', ({ expect }) => {
+  it('reports a tsconfig holding a JSON array as a problem', async ({ expect }) => {
     const { pkgDir, root } = createProject();
     const filePath = path.join(pkgDir, 'tsconfig.json');
     writeFileSync(filePath, JSON.stringify([build.packageName()]));
 
-    const findings = plan(root);
+    const findings = await plan(root);
 
     expect(findings).toContainEqual({
       kind: 'problem',

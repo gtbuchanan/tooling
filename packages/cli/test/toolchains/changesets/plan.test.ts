@@ -33,8 +33,8 @@ const createRepo = (config?: string): Repo => {
   return { configPath, root };
 };
 
-const plan = (root: string): readonly Finding[] => planChangesetsConfig({
-  discovery: discoverWorkspace({ capabilities, cwd: root }),
+const plan = async (root: string): Promise<readonly Finding[]> => planChangesetsConfig({
+  discovery: await discoverWorkspace({ capabilities, cwd: root }),
   force: false,
   ignored: new Set(),
 });
@@ -47,72 +47,72 @@ const parsedWrites = (findings: readonly Finding[]) =>
     : finding));
 
 describe.concurrent(planChangesetsConfig, () => {
-  it('disables formatting in a config that leaves it at its default', ({ expect }) => {
+  it('disables formatting in a config that leaves it at its default', async ({ expect }) => {
     const baseBranch = build.packageName();
     const { configPath, root } = createRepo(JSON.stringify({ baseBranch }));
 
-    expect(parsedWrites(plan(root))).toStrictEqual([{
+    expect(parsedWrites(await plan(root))).toStrictEqual([{
       changes: ['format should be false'],
       data: { baseBranch, format: false },
       path: configPath,
     }]);
   });
 
-  it('disables formatting in a config that names a formatter', ({ expect }) => {
+  it('disables formatting in a config that names a formatter', async ({ expect }) => {
     const baseBranch = build.packageName();
     const { configPath, root } = createRepo(JSON.stringify({ baseBranch, format: 'prettier' }));
 
-    expect(parsedWrites(plan(root))).toStrictEqual([{
+    expect(parsedWrites(await plan(root))).toStrictEqual([{
       changes: ['format should be false'],
       data: { baseBranch, format: false },
       path: configPath,
     }]);
   });
 
-  it('reports a config that is not valid JSON', ({ expect }) => {
+  it('reports a config that is not valid JSON', async ({ expect }) => {
     const { configPath, root } = createRepo('{');
 
-    expect(plan(root)).toStrictEqual([{
+    await expect(plan(root)).resolves.toStrictEqual([{
       kind: 'problem',
       message: `${configPath}: could not be parsed as a JSON object — fix it by hand`,
     }]);
   });
 
-  it('reports a config that is not a JSON object', ({ expect }) => {
+  it('reports a config that is not a JSON object', async ({ expect }) => {
     const { configPath, root } = createRepo('[]');
 
-    expect(plan(root)).toStrictEqual([{
+    await expect(plan(root)).resolves.toStrictEqual([{
       kind: 'problem',
       message: `${configPath}: could not be parsed as a JSON object — fix it by hand`,
     }]);
   });
 
-  it('reports a config path that is not a file', ({ expect }) => {
+  it('reports a config path that is not a file', async ({ expect }) => {
     const { configPath, root } = createRepo();
     mkdirSync(configPath, { recursive: true });
 
-    expect(plan(root)).toStrictEqual([{
+    await expect(plan(root)).resolves.toStrictEqual([{
       kind: 'problem',
       message: `${configPath}: not a file — replace it with the changesets config`,
     }]);
   });
 
-  it('plans nothing for a config that disables formatting', ({ expect }) => {
+  it('plans nothing for a config that disables formatting', async ({ expect }) => {
     const { root } = createRepo(JSON.stringify({ format: false }));
 
-    expect(plan(root)).toStrictEqual([]);
+    await expect(plan(root)).resolves.toStrictEqual([]);
   });
 
-  it('plans nothing for a repo without changesets', ({ expect }) => {
+  it('plans nothing for a repo without changesets', async ({ expect }) => {
     const { root } = createRepo();
 
-    expect(plan(root)).toStrictEqual([]);
+    await expect(plan(root)).resolves.toStrictEqual([]);
   });
 
-  it('plans nothing for a root that does not depend on the CLI', ({ expect }) => {
+  it('plans nothing for a root that does not depend on the CLI', async ({ expect }) => {
     const { root } = createRepo(JSON.stringify({ format: 'prettier' }));
     writeJson(root, 'package.json', { name: build.packageName(), private: true });
 
-    expect(plan(root)).toStrictEqual([]);
+    await expect(plan(root)).resolves.toStrictEqual([]);
   });
 });

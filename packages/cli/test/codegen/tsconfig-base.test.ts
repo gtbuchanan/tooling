@@ -29,47 +29,47 @@ const createProjectWithoutBase = (): string => {
   return root;
 };
 
-const syncTsconfigs = (root: string): void => {
-  runSync({ cwd: root, logger: captureLogger().logger });
+const syncTsconfigs = async (root: string): Promise<void> => {
+  await runSync({ cwd: root, logger: captureLogger().logger });
 };
 
 describe.concurrent('tsconfig.base.json scaffolding', () => {
-  it('scaffolds the base extending the node variant when absent', ({ expect }) => {
+  it('scaffolds the base extending the node variant when absent', async ({ expect }) => {
     const root = createProjectWithoutBase();
 
-    syncTsconfigs(root);
+    await syncTsconfigs(root);
 
     expect(readJsonFile(path.join(root, 'tsconfig.base.json')))
       .toStrictEqual({ extends: ['@gtbuchanan/tsconfig/node.json'] });
   });
 
-  it('preserves an existing base rather than overwriting it', ({ expect }) => {
+  it('preserves an existing base rather than overwriting it', async ({ expect }) => {
     const root = createProjectWithoutBase();
     const basePath = path.join(root, 'tsconfig.base.json');
     const custom = { compilerOptions: { [build.packageName()]: true } };
     writeFileSync(basePath, JSON.stringify(custom));
 
-    syncTsconfigs(root);
+    await syncTsconfigs(root);
 
     expect(readJsonFile(basePath)).toStrictEqual(custom);
   });
 
-  it('reports verify drift when the base is missing', ({ expect }) => {
+  it('reports verify drift when the base is missing', async ({ expect }) => {
     const root = createProjectWithoutBase();
-    syncTsconfigs(root);
+    await syncTsconfigs(root);
     rmSync(path.join(root, 'tsconfig.base.json'));
 
-    expect(runVerify({ cwd: root }))
+    await expect(runVerify({ cwd: root })).resolves
       .toContainEqual(expect.stringContaining('tsconfig.base.json'));
   });
 
-  it('fails sync and reports verify drift when the base path is not a file', ({ expect }) => {
+  it('fails sync and reports verify drift when the base path is not a file', async ({ expect }) => {
     const root = createProjectWithoutBase();
     mkdirSync(path.join(root, 'tsconfig.base.json'));
 
-    expect(runSync({ cwd: root, logger: captureLogger().logger }))
+    await expect(runSync({ cwd: root, logger: captureLogger().logger })).resolves
       .toContainEqual(expect.stringContaining('not a file'));
-    expect(runVerify({ cwd: root }))
+    await expect(runVerify({ cwd: root })).resolves
       .toContainEqual(expect.stringContaining('tsconfig.base.json'));
   });
 });

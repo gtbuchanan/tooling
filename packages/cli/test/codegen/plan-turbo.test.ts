@@ -40,17 +40,20 @@ const createRoot = (hasCliDependency = true): Root => {
  * Discovers `root` with cargo reporting no crates, since what it reports
  * doesn't reach these findings and running it would spawn cargo per test.
  */
-const discoverWithoutCargo = (root: string): WorkspaceDiscovery => {
-  const discovery = discoverWorkspace({ capabilities, cwd: root });
+const discoverWithoutCargo = async (root: string): Promise<WorkspaceDiscovery> => {
+  const discovery = await discoverWorkspace({ capabilities, cwd: root });
   const noCrates: CargoMetadata = { crates: [], kind: 'resolved', targetDirectory: root };
   const probes = new Map([[cargoMetadata, noCrates]]);
 
   return { ...discovery, root: { ...discovery.root, probes } };
 };
 
-const plan = (root: string, options: Partial<PlanContext> = {}): readonly Finding[] =>
+const plan = async (
+  root: string,
+  options: Partial<PlanContext> = {},
+): Promise<readonly Finding[]> =>
   planTurbo({
-    discovery: discoverWithoutCargo(root),
+    discovery: await discoverWithoutCargo(root),
     force: false,
     ignored: new Set(),
     ...options,
@@ -74,11 +77,11 @@ const changesTo = (findings: readonly Finding[], filePath: string) =>
 /**
  * The synced `turbo.json` with `edit` applied to its tasks.
  */
-const editTasks = (
+const editTasks = async (
   root: Root,
   edit: (tasks: Record<string, unknown>) => Record<string, unknown>,
-): void => {
-  applyWrites(plan(root.root));
+): Promise<void> => {
+  applyWrites(await plan(root.root));
   const text = readFileSync(root.turboPath, 'utf8');
   const turbo = v.parse(TurboSchema, JSON.parse(text));
   const edited = sortKeysDeep({ ...turbo, tasks: edit(turbo.tasks) });
@@ -86,47 +89,49 @@ const editTasks = (
 };
 
 describe.concurrent(planTurbo, () => {
-  it('writes turbo.json when it is missing', ({ expect }) => {
+  it('writes turbo.json when it is missing', async ({ expect }) => {
     const { root, turboPath } = createRoot();
 
-    expect(changesTo(plan(root), turboPath)).toStrictEqual(['missing']);
+    expect(changesTo(await plan(root), turboPath)).toStrictEqual(['missing']);
   });
 
-  it('plans nothing once its write is applied', ({ expect }) => {
+  it('plans nothing once its write is applied', async ({ expect }) => {
     const { root, turboPath } = createRoot();
-    const findings = plan(root);
+    const findings = await plan(root);
     applyWrites(findings);
 
     expect(changesTo(findings, turboPath)).toStrictEqual(['missing']);
-    expect(changesTo(plan(root), turboPath)).toStrictEqual([]);
+    expect(changesTo(await plan(root), turboPath)).toStrictEqual([]);
   });
 
-  it('names a task the file lacks', ({ expect }) => {
+  it('names a task the file lacks', async ({ expect }) => {
     const repo = createRoot();
-    editTasks(repo, ({ 'lint:eslint': _removed, ...rest }) => rest);
+    await editTasks(repo, ({ 'lint:eslint': _removed, ...rest }) => rest);
 
-    expect(changesTo(plan(repo.root), repo.turboPath)).toStrictEqual([
+    expect(changesTo(await plan(repo.root), repo.turboPath)).toStrictEqual([
       "missing task 'lint:eslint'",
     ]);
   });
 
-  it('rewrites a hand edit to a generated task', ({ expect }) => {
+  it('rewrites a hand edit to a generated task', async ({ expect }) => {
     const repo = createRoot();
-    editTasks(repo, tasks => ({ ...tasks, 'lint:eslint': { cache: false } }));
+    await editTasks(repo, tasks => ({ ...tasks, 'lint:eslint': { cache: false } }));
 
-    expect(changesTo(plan(repo.root), repo.turboPath)).toStrictEqual(['out of date']);
+    expect(changesTo(await plan(repo.root), repo.turboPath)).toStrictEqual(['out of date']);
   });
 
-  it('leaves an ignored task as the file has it', ({ expect }) => {
+  it('leaves an ignored task as the file has it', async ({ expect }) => {
     const repo = createRoot();
-    editTasks(repo, ({ 'lint:eslint': _removed, ...rest }) => rest);
+    await editTasks(repo, ({ 'lint:eslint': _removed, ...rest }) => rest);
 
-    const findings = plan(repo.root, { ignored: new Set(['lint:eslint']) });
+    const findings = await plan(repo.root, { ignored: new Set(['lint:eslint']) });
 
     expect(changesTo(findings, repo.turboPath)).toStrictEqual([]);
   });
 
-  it('reports a package whose generate scripts have no package configuration', ({ expect }) => {
+  it('reports a package whose generate scripts have no package configuration', async ({
+    expect,
+  }) => {
     const root = createTempDir();
     writeFileSync(path.join(root, 'pnpm-workspace.yaml'), "packages:\n  - 'packages/*'\n");
     writeJson(root, 'package.json', {
@@ -141,17 +146,19 @@ describe.concurrent(planTurbo, () => {
       scripts: { 'generate:prisma': 'prisma generate' },
     });
 
-    expect(plan(root).filter(({ kind }) => kind === 'problem')).toStrictEqual([{
+    const findings = await plan(root);
+
+    expect(findings.filter(({ kind }) => kind === 'problem')).toStrictEqual([{
       kind: 'problem',
       message: `${path.join(pkgDir, 'turbo.json')}: missing — add a package configuration ` +
         'defining generate:* tasks',
     }]);
   });
 
-  it('plans nothing in a repo that does not build with gtb', ({ expect }) => {
+  it('plans nothing in a repo that does not build with gtb', async ({ expect }) => {
     const { root } = createRoot(false);
 
-    expect(plan(root)).toStrictEqual([]);
+    await expect(plan(root)).resolves.toStrictEqual([]);
   });
 });
 
@@ -172,24 +179,26 @@ const problemsOf = (findings: readonly Finding[]): readonly string[] =>
  * keyed as package tasks, would resolve to those packages instead.
  */
 describe.concurrent('planTurbo (monorepo future flags)', () => {
-  it('reports a single-package root with tasks of its own', ({ expect }) => {
+  it('reports a single-package root with tasks of its own', async ({ expect }) => {
     const { root } = createRoot();
     writeCargoWorkspace(root);
 
-    expect(problemsOf(plan(root))).toStrictEqual([expect.stringContaining('pnpm-workspace.yaml')]);
+    const findings = await plan(root);
+
+    expect(problemsOf(findings)).toStrictEqual([expect.stringContaining('pnpm-workspace.yaml')]);
   });
 
   // An ignored task the file lacks stays absent, so the root keeps no leaf to lose
-  it('reports nothing where every root leaf is ignored and absent', ({ expect }) => {
+  it('reports nothing where every root leaf is ignored and absent', async ({ expect }) => {
     const { root } = createRoot();
     writeCargoWorkspace(root);
 
-    const findings = plan(root, { ignored: new Set(['lint:eslint']) });
+    const findings = await plan(root, { ignored: new Set(['lint:eslint']) });
 
     expect(problemsOf(findings)).toStrictEqual([]);
   });
 
-  it('reports nothing for a single-package root with no tasks of its own', ({ expect }) => {
+  it('reports nothing for a single-package root with no tasks of its own', async ({ expect }) => {
     const root = createTempDir();
     writeJson(root, 'package.json', {
       devDependencies: { '@gtbuchanan/cli': build.semverRange() },
@@ -197,6 +206,6 @@ describe.concurrent('planTurbo (monorepo future flags)', () => {
     });
     writeCargoWorkspace(root);
 
-    expect(problemsOf(plan(root))).toStrictEqual([]);
+    expect(problemsOf(await plan(root))).toStrictEqual([]);
   });
 });

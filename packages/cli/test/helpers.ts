@@ -361,8 +361,8 @@ export const readScripts = (pkgDir: string): Record<string, string> => {
 /**
  * Initializes a fully valid project state (turbo.json, tsconfigs, scripts).
  */
-export const initProject = (root: string): void => {
-  const discovery = discoverWorkspace({ capabilities, cwd: root });
+export const initProject = async (root: string): Promise<void> => {
+  const discovery = await discoverWorkspace({ capabilities, cwd: root });
   writeJsonFile(path.join(root, 'turbo.json'), sortKeysDeep(generateTurboJson(discovery)));
   writeTsconfigs(root, discovery.packages);
   mergePackageScripts(path.join(root, 'package.json'), generateRootScripts(discovery), true);
