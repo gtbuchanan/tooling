@@ -41,7 +41,7 @@ describe.concurrent('generateTurboJson (command overrides)', () => {
     const settings: TurboSettings = {
       ...settingsWith(override),
       runsUnder: ['lint'],
-      tasks: [{ aggregate: 'lint', name: toolTask }],
+      tasks: [{ aggregates: ['lint'], name: toolTask }],
     };
 
     const result = generateTurboJson(leaflessDiscovery(), settings);

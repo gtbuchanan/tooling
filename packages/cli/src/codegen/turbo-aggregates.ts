@@ -119,7 +119,7 @@ export const aggregateTasks = (
   const leafAggregate = aggregateOf(runsUnder);
   const membersOf = (name: AggregateName): readonly string[] => [
     ...graph.membersOf(name),
-    ...tasks.filter(task => task.aggregate === name).map(task => task.name),
+    ...tasks.filter(task => task.aggregates.includes(name)).map(task => task.name),
   ];
   const leafAggregates = (names: readonly AggregateName[]): readonly TaskEntry[] =>
     names.flatMap(name => leafAggregate(name, membersOf(name)));

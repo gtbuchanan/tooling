@@ -34,8 +34,8 @@ describe.concurrent(toolchainTurboSettings, () => {
   });
 
   it('collects every toolchain\'s tasks in registry order', ({ expect }) => {
-    const first: ToolTask = { aggregate: 'check', name: build.packageName() };
-    const second: ToolTask = { aggregate: 'test:slow', name: build.packageName() };
+    const first: ToolTask = { aggregates: ['check'], name: build.packageName() };
+    const second: ToolTask = { aggregates: ['test:slow'], name: build.packageName() };
     const toolchains: readonly Toolchain[] = [
       { registrations: [], turbo: () => ({ tasks: [second] }) },
       { registrations: [], turbo: () => ({ tasks: [first] }) },
@@ -47,7 +47,7 @@ describe.concurrent(toolchainTurboSettings, () => {
   });
 
   it('collects a task two toolchains name alike once', ({ expect }) => {
-    const task: ToolTask = { aggregate: 'check', name: build.packageName() };
+    const task: ToolTask = { aggregates: ['check'], name: build.packageName() };
     const toolchains: readonly Toolchain[] = [
       { registrations: [], turbo: () => ({ tasks: [task] }) },
       { registrations: [], turbo: () => ({ tasks: [{ ...task }] }) },
@@ -61,8 +61,8 @@ describe.concurrent(toolchainTurboSettings, () => {
   it('rejects one task name under two aggregates', ({ expect }) => {
     const name = build.packageName();
     const toolchains: readonly Toolchain[] = [
-      { registrations: [], turbo: () => ({ tasks: [{ aggregate: 'check', name }] }) },
-      { registrations: [], turbo: () => ({ tasks: [{ aggregate: 'build', name }] }) },
+      { registrations: [], turbo: () => ({ tasks: [{ aggregates: ['check'], name }] }) },
+      { registrations: [], turbo: () => ({ tasks: [{ aggregates: ['build'], name }] }) },
     ];
 
     expect(() => toolchainTurboSettings(toolchains, makeDiscovery([makePackage()])))

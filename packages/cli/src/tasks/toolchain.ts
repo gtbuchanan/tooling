@@ -122,11 +122,11 @@ export interface CommandOverride {
 
 /**
  * A task turbo supplies the command for on a toolchain's behalf, as it runs
- * `cargo test` for a task named `test` in a Cargo crate, belonging to one of
- * gtb's aggregates.
+ * `cargo test` for a task named `test` in a Cargo crate, belonging to one or
+ * more of gtb's aggregates.
  */
 export interface ToolTask {
-  readonly aggregate: AggregateName;
+  readonly aggregates: readonly [AggregateName, ...AggregateName[]];
   readonly name: string;
 }
 
@@ -182,15 +182,20 @@ const distinct = <T extends string>(values: readonly T[]): readonly T[] =>
   [...new Set(values)].toSorted(localeComparer);
 
 /*
- * Two toolchains can run the same task under the same aggregate, which is
- * one task. Under two aggregates it would be declared once and belong to
- * both, which neither toolchain asked for.
+ * Two toolchains can run the same task under the same aggregates, which is
+ * one task. Under different ones it would be declared once and belong to
+ * all of them, which neither toolchain asked for.
  */
+// Whether two declarations of a task name the same aggregates, in any order
+const haveSameAggregates = (left: ToolTask, right: ToolTask): boolean =>
+  left.aggregates.length === right.aggregates.length &&
+  left.aggregates.every(aggregate => right.aggregates.includes(aggregate));
+
 const distinctTasks = (tasks: readonly ToolTask[]): readonly ToolTask[] => {
   const first = tasks.filter((task, index) =>
     tasks.findIndex(other => other.name === task.name) === index);
   const isConflicting = (task: ToolTask): boolean =>
-    tasks.some(other => other.name === task.name && other.aggregate !== task.aggregate);
+    tasks.some(other => other.name === task.name && !haveSameAggregates(other, task));
   const conflicting = first.filter(isConflicting).map(task => task.name);
   if (conflicting.length > 0) {
     throw new Error(`Tool tasks run under two aggregates: '${conflicting.join('\', \'')}'`);

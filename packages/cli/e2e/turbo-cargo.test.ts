@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { createProjectFixture } from '@gtbuchanan/test-utils';
 import * as build from '@gtbuchanan/test-utils/builders';
@@ -61,10 +61,10 @@ const writeCargoWorkspace = (dir: string, hasEslintPackage: boolean): CargoWorks
   writeText(dir, 'pnpm-workspace.yaml', "packages:\n  - 'packages/*'\n");
   /*
    * turbo hashes every file it doesn't ignore, and the workspace package's
-   * directory is the root, so an unignored target/ or .turbo/ would move
-   * the hash with each run's own output.
+   * directory is the root, so an unignored target/, .turbo/ or dist/ (where
+   * the coverage report lands) would move the hash with each run's own output.
    */
-  writeText(dir, '.gitignore', '/.turbo\n/target\n');
+  writeText(dir, '.gitignore', '/.turbo\n/dist\n/target\n');
   writeJson(dir, 'package.json', {
     devDependencies: { '@gtbuchanan/cli': build.semverRange() },
     name: build.packageName(),
@@ -113,6 +113,12 @@ const writeCargoWorkspace = (dir: string, hasEslintPackage: boolean): CargoWorks
   return { crateName, dir, workspaceName };
 };
 
+const isAndroid = process.platform === 'android';
+
+// Where the workspace package's `test` writes its lcov report
+const lcovOf = ({ dir }: CargoWorkspace): string =>
+  path.join(dir, 'dist', 'coverage', 'cargo', 'lcov.info');
+
 // `gtb turbo run check` on the workspace package alone
 const checkArgs = ({ dir, workspaceName }: CargoWorkspace): readonly string[] => [
   'turbo',
@@ -129,7 +135,14 @@ const checkArgs = ({ dir, workspaceName }: CargoWorkspace): readonly string[] =>
   '--log-order=stream',
 ];
 
-describe.concurrent('Cargo workspaces through turbo', () => {
+/*
+ * One at a time: the fixtures sit outside this repository, so its rust pin
+ * doesn't reach them and cargo-llvm-cov adds llvm-tools-preview to the
+ * machine's own rustup toolchain on first use. Concurrent tests then race
+ * that one shared install, and every one but the first fails on rustup's
+ * file conflict.
+ */
+describe('Cargo workspaces through turbo', () => {
   it('fails check on a clippy warning in test code', async ({ expect }) => {
     using fixture = createProjectFixture({ packageName: '@gtbuchanan/cli' });
     const workspace = writeCargoWorkspace(path.join(fixture.projectDir, 'workspace'), false);
@@ -195,5 +208,46 @@ describe.concurrent('Cargo workspaces through turbo', () => {
     expect(second.stdout).toContain(`${workspace.workspaceName}:lint: cache hit`);
     expect(second.stdout).toContain(`${workspace.workspaceName}:check: cache hit`);
     expect(second.stdout).toContain(`${workspace.workspaceName}:test: cache hit`);
+  });
+
+  // Termux's rust can't run instrumented tests (termux/termux-packages#34019)
+  it.skipIf(isAndroid)('writes the workspace\'s lcov coverage', async ({ expect }) => {
+    using fixture = createProjectFixture({ packageName: '@gtbuchanan/cli' });
+    const workspace = writeCargoWorkspace(path.join(fixture.projectDir, 'workspace'), false);
+    await fixture.run('gtb', ['sync', '-C', workspace.dir]);
+
+    const result = await fixture.run('gtb', checkArgs(workspace));
+
+    expect(result).toMatchObject({ exitCode: 0 });
+    expect(readFileSync(lcovOf(workspace), 'utf8'))
+      .toContain(`crates/${workspace.crateName}/src/lib.rs`);
+  });
+
+  // The upload reads the report, which a cache hit has to put back
+  it.skipIf(isAndroid)('restores the lcov coverage from cache', async ({ expect }) => {
+    using fixture = createProjectFixture({ packageName: '@gtbuchanan/cli' });
+    const workspace = writeCargoWorkspace(path.join(fixture.projectDir, 'workspace'), false);
+    await fixture.run('gtb', ['sync', '-C', workspace.dir]);
+    await fixture.run('gtb', checkArgs(workspace));
+    rmSync(path.join(workspace.dir, 'dist'), { force: true, recursive: true });
+
+    const result = await fixture.run('gtb', checkArgs(workspace));
+
+    expect(result.stdout).toContain(`${workspace.workspaceName}:test: cache hit`);
+    expect(existsSync(lcovOf(workspace))).toBe(true);
+  });
+
+  it.runIf(isAndroid)('runs the workspace\'s tests without coverage on Android', async ({
+    expect,
+  }) => {
+    using fixture = createProjectFixture({ packageName: '@gtbuchanan/cli' });
+    const workspace = writeCargoWorkspace(path.join(fixture.projectDir, 'workspace'), false);
+    await fixture.run('gtb', ['sync', '-C', workspace.dir]);
+
+    const result = await fixture.run('gtb', checkArgs(workspace));
+
+    expect(result).toMatchObject({ exitCode: 0 });
+    expect(result.stdout).toContain('test answers ... ok');
+    expect(existsSync(lcovOf(workspace))).toBe(false);
   });
 });

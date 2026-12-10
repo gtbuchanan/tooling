@@ -6,6 +6,8 @@ description = "Set up the workspace (install deps)"
 run = "pnpm install --frozen-lockfile"
 
 [tools]
+# The e2e tests run a Cargo workspace's coverage through `gtb task test:cargo`.
+"github:taiki-e/cargo-llvm-cov" = "0.9.4"
 hk = "2.15.0"
 jactionlint = "v2.7.0"
 node = "26.14.0"
@@ -21,5 +23,8 @@ pkl = "0.33.1"
 # `idiomatic_version_file_enable_tools` avoided the duplication but left
 # mise.lock unbumped, failing every `MISE_LOCKED=1` install.
 pnpm = "12.26.0"
+# cargo-llvm-cov reads coverage with rustup's llvm-tools-preview, which only a
+# rustup-managed toolchain can add.
+rust = { components = "llvm-tools-preview", version = "1.100.1" }
 shellcheck = "0.11.0"
 shfmt = "3.15.0"

@@ -1,8 +1,16 @@
-import type { WorkspaceDiscovery } from '#src/core/discovery.js';
+import path from 'node:path';
+import type { CliSource, WorkspaceDiscovery } from '#src/core/discovery.js';
+import { gtbCommand } from '#src/core/gtb-command.js';
 import { readProbe } from '#src/core/probe.js';
 import { Aggregate } from '#src/tasks/aggregates.js';
+import { taskCommandName } from '#src/tasks/leaf.js';
 import type { CommandOverride, Toolchain } from '#src/tasks/toolchain.js';
 import * as capabilities from '#src/toolchains/rust/capabilities.js';
+import {
+  cargoCoverageReport,
+  testCargo,
+  testCargoName,
+} from '#src/toolchains/rust/commands/test-cargo.js';
 import { cargoWorkspaceName, readCargoManifest } from '#src/toolchains/rust/manifest.js';
 import { type CargoMetadata, cargoMetadata } from '#src/toolchains/rust/metadata.js';
 import { planTestScripts } from '#src/toolchains/rust/plan.js';
@@ -24,23 +32,46 @@ const crateNamesOf = (metadata: CargoMetadata): readonly string[] =>
  * flags, so a run filtered to one crate rejects what CI rejects. Without
  * the metadata name turbo runs nothing, so there is nothing to override.
  */
-const lintOverrides = ({ rootDir, root }: WorkspaceDiscovery): readonly CommandOverride[] => {
+const lintOverrides = (name: string, metadata: CargoMetadata): readonly CommandOverride[] => [
+  {
+    command: ['cargo', 'clippy', '--workspace', ...clippyFlags],
+    package: name,
+    task: 'lint',
+  },
+  ...crateNamesOf(metadata).map((crate): CommandOverride => ({
+    command: ['cargo', 'clippy', `--package=${crate}`, ...clippyFlags],
+    package: crate,
+    task: 'lint',
+  })),
+];
+
+/*
+ * The workspace's tests run through gtb, which writes lcov coverage where
+ * the platform allows it, so the report is declared for the Codecov upload
+ * and cached as an output, which a cache hit restores for that upload. The
+ * built-in `test` name keeps turbo hashing the toolchain and Cargo's
+ * environment, which a task named by gtb would lose.
+ */
+const testOverride = (name: string, cli: CliSource): CommandOverride => ({
+  command: [...gtbCommand(cli), taskCommandName, testCargoName],
+  outputs: [`${path.posix.dirname(cargoCoverageReport.path)}/**`],
+  package: name,
+  reports: [cargoCoverageReport],
+  task: 'test',
+});
+
+/*
+ * Without the metadata name turbo runs nothing, so there is nothing to
+ * override.
+ */
+const workspaceOverrides = (
+  { cli, root, rootDir }: WorkspaceDiscovery,
+): readonly CommandOverride[] => {
   const name = cargoWorkspaceName(readCargoManifest(rootDir));
 
   return name === undefined
     ? []
-    : [
-        {
-          command: ['cargo', 'clippy', '--workspace', ...clippyFlags],
-          package: name,
-          task: 'lint',
-        },
-        ...crateNamesOf(readProbe(root.probes, cargoMetadata)).map((crate): CommandOverride => ({
-          command: ['cargo', 'clippy', `--package=${crate}`, ...clippyFlags],
-          package: crate,
-          task: 'lint',
-        })),
-      ];
+    : [...lintOverrides(name, readProbe(root.probes, cargoMetadata)), testOverride(name, cli)];
 };
 
 /**
@@ -51,7 +82,8 @@ const lintOverrides = ({ rootDir, root }: WorkspaceDiscovery): readonly CommandO
  * holding one asks for nothing. turbo backs `lint` and `check` with clippy
  * and `cargo check` in each crate, so both are declared even where no
  * JavaScript leaf feeds them, which keeps clippy under `check` and CI.
- * turbo also backs `test` with `cargo test`, which `check` runs: turbo's own
+ * turbo also backs `test` with `cargo test`, which `check` runs, and which
+ * `coverage:merge` replays from cache to restore its lcov: turbo's own
  * mapping hashes the toolchain and Cargo's environment, which a task with a
  * command of gtb's would not, and narrows to a crate under `--filter`.
  * turbo leaves every Cargo task uncached wherever Cargo config exists
@@ -63,13 +95,13 @@ export const rustToolchain: Toolchain = {
   detects: Object.values(capabilities),
   plan: context => [...planCargoWorkspace(context), ...planTestScripts(context)],
   probes: [cargoMetadata],
-  registrations: [],
+  registrations: [{ command: testCargo, name: testCargoName }],
   turbo: discovery => (discovery.root.capabilities.has(capabilities.cargoWorkspace)
     ? {
         futureFlags: ['experimentalCargoWorkspaces'],
-        overrides: [...lintOverrides(discovery), ...releaseBuildOverrides(discovery)],
+        overrides: [...workspaceOverrides(discovery), ...releaseBuildOverrides(discovery)],
         runsUnder: [Aggregate.check, Aggregate.lint],
-        tasks: [{ aggregate: Aggregate.check, name: 'test' }],
+        tasks: [{ aggregates: [Aggregate.check, Aggregate.coverageMerge], name: 'test' }],
       }
     : {}),
 };

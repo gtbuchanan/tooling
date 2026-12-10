@@ -17,7 +17,7 @@ describe.concurrent('generateTurboJson (tool tasks)', () => {
 
     const result = generateTurboJson(
       leaflessDiscovery(),
-      settingsWith({ aggregate: 'check', name }),
+      settingsWith({ aggregates: ['check'], name }),
     );
 
     expect(result.tasks[name]).toStrictEqual({ cache: true });
@@ -28,17 +28,28 @@ describe.concurrent('generateTurboJson (tool tasks)', () => {
 
     const result = generateTurboJson(
       leaflessDiscovery(),
-      settingsWith({ aggregate: 'check', name }),
+      settingsWith({ aggregates: ['check'], name }),
     );
 
     expect(result.tasks['check']).toStrictEqual({ dependsOn: [name] });
+  });
+
+  it('makes a tool task a member of each aggregate it names', ({ expect }) => {
+    const name = build.packageName();
+
+    const result = generateTurboJson(
+      leaflessDiscovery(),
+      settingsWith({ aggregates: ['check', 'coverage:merge'], name }),
+    );
+
+    expect(result.tasks['coverage:merge']).toHaveProperty('dependsOn', [name]);
   });
 
   // Both literals are names the generator already declares, which is what it rejects
   it.for(['lint:eslint', 'lint'])('rejects a tool task named %s', (name, { expect }) => {
     expect(() => generateTurboJson(
       leaflessDiscovery(),
-      settingsWith({ aggregate: 'check', name }),
+      settingsWith({ aggregates: ['check'], name }),
     )).toThrow(`'${name}'`);
   });
 
@@ -47,7 +58,7 @@ describe.concurrent('generateTurboJson (tool tasks)', () => {
 
     const result = generateTurboJson(
       leaflessDiscovery(),
-      settingsWith({ aggregate: 'build', name }),
+      settingsWith({ aggregates: ['build'], name }),
     );
 
     expect(result.tasks['build']).toStrictEqual({ dependsOn: [name] });

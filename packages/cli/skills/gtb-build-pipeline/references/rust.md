@@ -30,9 +30,15 @@ Never make a Cargo task depend on its own `^` task (`test` on `^test`): the work
 
 ## Rust tests under `check`
 
-`check` also waits on turbo's own `test` task, which runs `cargo test --workspace` unfiltered and `cargo test --package=…` for each crate under `--filter` or `--affected`. That covers unit, integration and doc tests alike. gtb does not split Rust tests into fast and slow buckets: every test runs under `check`, and an expensive one can opt out the way libtest provides, with `#[ignore]`, which `cargo test -- --ignored` runs.
+`check` also waits on turbo's own `test` task. Unfiltered, it runs `gtb task test:cargo` on the workspace package, which runs `cargo llvm-cov --workspace --locked --lcov`; under `--filter` or `--affected` it runs `cargo test --package=…` for each crate, with no coverage. That covers unit, integration and doc tests alike. gtb does not split Rust tests into fast and slow buckets: every test runs under `check`, and an expensive one can opt out the way libtest provides, with `#[ignore]`, which `cargo test -- --ignored` runs.
 
 `test` is a global task name, so a JavaScript package's own `test` script would join `check` too, without the `transit` and `^compile` edges gtb's own test leaves carry, and a bare `vitest` would sit in watch mode. `gtb verify` fails on any package holding one beside a root Cargo workspace: rename the script, or run its tests through a gtb leaf.
+
+## Rust coverage
+
+The workspace package's `test` writes lcov coverage to `dist/coverage/cargo/lcov.info`, which an editor's lcov viewer reads and `cargo llvm-cov report --html` turns into an HTML report from the same run's profile data. The report is declared for the Codecov upload, so CI uploads it under the workspace's metadata `name` as its flag, and it's a cached output, so a cache hit restores it for that upload. `test` also runs under `coverage:merge`, so CI's Coverage Merge job, which replays each test from cache, restores the report beside the merged Vitest coverage. The task keeps turbo's built-in `test` name, since turbo hashes the Rust toolchain and Cargo's environment only for the names it maps to Cargo.
+
+Coverage needs cargo-llvm-cov and rustup's `llvm-tools-preview` component wherever `check` runs. With mise, pin `cargo-llvm-cov` and `rust = { version = "…", components = "llvm-tools-preview" }`. Without them `test:cargo` fails with an install hint rather than running the tests uncovered, which would leave Codecov's numbers stale. On Android it runs plain `cargo test` instead: Termux's `rust` package can't run instrumented binaries ([termux/termux-packages#34019](https://github.com/termux/termux-packages/issues/34019)), so opt the two tools out there with mise's `disable_tools`.
 
 ## Release builds of binary crates
 

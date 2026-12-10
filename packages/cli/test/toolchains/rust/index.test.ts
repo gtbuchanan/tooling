@@ -3,6 +3,8 @@ import path from 'node:path';
 import * as build from '@gtbuchanan/test-utils/builders';
 import { describe, it } from 'vitest';
 import type { WorkspaceDiscovery } from '#src/core/discovery.js';
+import { toolchainTurboSettings } from '#src/tasks/toolchain.js';
+import { toolchains } from '#src/toolchains/index.js';
 import { cargoWorkspace } from '#src/toolchains/rust/capabilities.js';
 import { rustToolchain } from '#src/toolchains/rust/index.js';
 import { type CargoMetadata, cargoMetadata } from '#src/toolchains/rust/metadata.js';
@@ -45,11 +47,31 @@ describe.concurrent('rustToolchain turbo settings', () => {
 
     const command = ['cargo', 'clippy', '--workspace', '--locked', '--all-targets'];
 
-    expect(turboSettings(namedWorkspace(name))).toHaveProperty('overrides', [{
+    expect(turboSettings(namedWorkspace(name))?.overrides).toContainEqual({
       command: [...command, '--', '-D', 'warnings'],
       package: name,
       task: 'lint',
-    }]);
+    });
+  });
+
+  it('runs the workspace\'s tests through gtb\'s coverage command', ({ expect }) => {
+    const name = build.packageName();
+
+    expect(turboSettings(namedWorkspace(name))?.overrides).toContainEqual({
+      command: ['gtb', 'task', 'test:cargo'],
+      outputs: ['dist/coverage/cargo/**'],
+      package: name,
+      reports: [{ format: 'lcov', kind: 'coverage', path: 'dist/coverage/cargo/lcov.info' }],
+      task: 'test',
+    });
+  });
+
+  // The report the test override declares is what pulls in the upload
+  it('uploads the workspace\'s coverage to Codecov', ({ expect }) => {
+    const name = build.packageName();
+
+    expect(toolchainTurboSettings(toolchains, namedWorkspace(name)).overrides)
+      .toContainEqual(expect.objectContaining({ package: name, task: 'coverage:codecov:upload' }));
   });
 
   // A run filtered to one crate must reject what the workspace run rejects
@@ -75,7 +97,10 @@ describe.concurrent('rustToolchain turbo settings', () => {
     const name = build.packageName();
     const discovery = namedWorkspace(name, { kind: 'failed', message: build.packageName() });
 
-    expect(turboSettings(discovery)).toHaveProperty('overrides', [workspaceLint(name)]);
+    const overrides = turboSettings(discovery)?.overrides ?? [];
+    const lintOverrides = overrides.filter(({ task }) => task === 'lint');
+
+    expect(lintOverrides).toStrictEqual([workspaceLint(name)]);
   });
 
   it('builds a binary crate for release from its build', ({ expect }) => {
@@ -122,12 +147,16 @@ describe.concurrent('rustToolchain turbo settings', () => {
     expect(turboSettings(discovery)).toHaveProperty('runsUnder', ['check', 'lint']);
   });
 
-  it('runs turbo\'s built-in Cargo test from check', ({ expect }) => {
+  /*
+   * coverage:merge assembles the coverage CI uploads, replaying each test
+   * from cache to restore its report, so the workspace's lcov joins it too.
+   */
+  it('runs turbo\'s built-in Cargo test from check and coverage:merge', ({ expect }) => {
     const discovery = cargoWorkspaceWith('');
 
     expect(turboSettings(discovery)).toHaveProperty(
       'tasks',
-      [{ aggregate: 'check', name: 'test' }],
+      [{ aggregates: ['check', 'coverage:merge'], name: 'test' }],
     );
   });
 
