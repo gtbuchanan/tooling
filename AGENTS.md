@@ -441,7 +441,9 @@ through `package.json` scripts backed by `gtb` leaf commands.
   instead of adding one. It stays arm64 because native npm packages publish
   Android builds for arm64 alone. Its `caching-for-turbo` prefix names
   Android, since turbo's hash would otherwise share entries with a Linux
-  arm64 leg.
+  arm64 leg. Tooling turns it on in `pr.yml` and `release.yml`, since the
+  CLI's own Termux paths (`gtb turbo`'s shim, `gtb termux run`) run nowhere
+  else.
   Every artifact path globs **both** repo shapes — the root `dist/…` of a
   single-package repo and the `packages/*/dist/…` of a monorepo — because
   `@actions/glob` has brace expansion disabled, so one combined pattern
