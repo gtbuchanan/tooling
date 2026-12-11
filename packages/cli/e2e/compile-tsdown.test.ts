@@ -138,7 +138,7 @@ describe('gtb task compile:tsdown', () => {
 
     const sync = await disposable.run('gtb', ['sync']);
 
-    expect(sync).toMatchObject({ exitCode: 0 });
+    expect(sync).toSucceed();
 
     const manifest: unknown = JSON.parse(readFileSync(path.join(dir, 'package.json'), 'utf8'));
 
@@ -148,7 +148,7 @@ describe('gtb task compile:tsdown', () => {
     // Through npm, as turbo runs it, so tsdown resolves from node_modules/.bin
     const compile = await runCommand('npm', ['run', 'compile:tsdown'], { cwd: dir });
 
-    expect(compile).toMatchObject({ exitCode: 0 });
+    expect(compile).toSucceed();
 
     /*
      * With the helper gone, the bundle still runs only if it carries the
@@ -162,7 +162,8 @@ describe('gtb task compile:tsdown', () => {
       { cwd: dir },
     );
 
-    expect(imported).toMatchObject({ exitCode: 0, stdout: `${greeting}\n` });
+    expect(imported).toSucceed();
+    expect(imported.stdout).toBe(`${greeting}\n`);
 
     const outDir = path.join(dir, 'dist', 'source');
 

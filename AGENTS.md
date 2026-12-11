@@ -889,11 +889,14 @@ JSDoc on exports, two-plugin Markdown lint split) live in the
 
 - When adding or removing a package, update the packages table in
   `README.md` and the structure tree above.
-- When asserting on `CommandResult` (exit code, stdout, stderr), use
-  `expect(result).toMatchObject({ exitCode: 0 })` instead of
-  `expect(result.exitCode).toBe(0)`. On failure, `toMatchObject` shows
-  the full result object (including stderr) in the diff, making failures
-  self-diagnosing.
+- Assert a command's exit with `expect(result).toSucceed()`, or
+  `.not.toSucceed()` for one expected to fail. Its failure message carries
+  the exit code, stdout and stderr, where `toMatchObject({ exitCode: 0 })`
+  diffs only the exit code and omits the streams that explain it. A test
+  that needs a specific non-zero code still matches it with
+  `toMatchObject`. A package registers the matcher by merging
+  `setupFiles` from `@gtbuchanan/test-utils/vitest` into each of its
+  vitest configs.
 - Generate incidental test data via
   `@gtbuchanan/test-utils/builders` (or `@faker-js/faker` directly for
   one-off primitives) and capture the result in a local so the

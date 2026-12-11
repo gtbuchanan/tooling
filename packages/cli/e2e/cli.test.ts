@@ -34,7 +34,7 @@ describe.concurrent('gtb CLI', () => {
   it('prints help with --help', async ({ fixture, expect }) => {
     const result = await fixture.run('gtb', ['--help']);
 
-    expect(result).toMatchObject({ exitCode: 0 });
+    expect(result).toSucceed();
     expect(result.stdout).toContain('USAGE');
     expect(result.stdout).toContain('verify');
     expect(result.stdout).toContain('sync');
@@ -45,7 +45,7 @@ describe.concurrent('gtb CLI', () => {
   it('lists leaf tasks with `task --help`', async ({ fixture, expect }) => {
     const result = await fixture.run('gtb', ['task', '--help']);
 
-    expect(result).toMatchObject({ exitCode: 0 });
+    expect(result).toSucceed();
     expect(result.stdout).toContain('compile:ts');
     expect(result.stdout).toContain('typecheck:ts');
     expect(result.stdout).toContain('lint:eslint');
@@ -55,14 +55,14 @@ describe.concurrent('gtb CLI', () => {
   it('prints help with no arguments', async ({ fixture, expect }) => {
     const result = await fixture.run('gtb', []);
 
-    expect(result.exitCode).not.toBe(0);
+    expect(result).not.toSucceed();
     expect(result.stderr).toContain('No command specified');
   });
 
   it('exits non-zero for unknown command', async ({ fixture, expect }) => {
     const result = await fixture.run('gtb', ['nonexistent']);
 
-    expect(result.exitCode).not.toBe(0);
+    expect(result).not.toSucceed();
   });
 });
 /* eslint-enable vitest/require-hook */
@@ -82,7 +82,7 @@ describe.concurrent('gtb task pack:npm', () => {
 
     const result = await fixture.run('gtb', ['task', 'pack:npm']);
 
-    expect(result).toMatchObject({ exitCode: 0 });
+    expect(result).toSucceed();
 
     const tarballs = readdirSync(
       path.join(fixture.projectDir, 'dist', 'packages', 'npm'),
@@ -103,7 +103,7 @@ describe.concurrent('gtb task pack:npm', () => {
 
     const result = await fixture.run('gtb', ['task', 'pack:npm']);
 
-    expect(result).toMatchObject({ exitCode: 0 });
+    expect(result).toSucceed();
     expect(existsSync(path.join(fixture.projectDir, 'dist', 'packages', 'npm'))).toBe(
       false,
     );
@@ -118,7 +118,7 @@ describe.concurrent('gtb task pack:npm', () => {
 
     const result = await fixture.run('gtb', ['task', 'pack:npm']);
 
-    expect(result).toMatchObject({ exitCode: 0 });
+    expect(result).toSucceed();
     expect(existsSync(path.join(fixture.projectDir, 'dist', 'packages', 'npm'))).toBe(
       false,
     );
@@ -152,7 +152,7 @@ describe.concurrent('gtb task pack:npm', () => {
 
     const result = await fixture.run('gtb', ['task', 'pack:npm']);
 
-    expect(result).toMatchObject({ exitCode: 0 });
+    expect(result).toSucceed();
 
     const output = readJson(
       path.join(fixture.projectDir, publishDir, 'package.json'),
@@ -184,7 +184,7 @@ describe.concurrent('gtb task pack:npm', () => {
 
     const result = await fixture.run('gtb', ['task', 'pack:npm']);
 
-    expect(result).toMatchObject({ exitCode: 0 });
+    expect(result).toSucceed();
 
     const tarballs = readdirSync(distDir);
 

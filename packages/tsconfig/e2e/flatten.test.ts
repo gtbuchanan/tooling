@@ -64,7 +64,7 @@ describe('tsconfig flattening', () => {
 
     const result = await fixture.run('tsc', ['--noEmit']);
 
-    expect(result).toMatchObject({ exitCode: 0 });
+    expect(result).toSucceed();
   });
 
   it('works without @tsconfig/strictest installed', async ({ fixture, expect }) => {
@@ -82,7 +82,7 @@ describe('tsconfig flattening', () => {
 
     const result = await fixture.run('tsc', ['--noEmit']);
 
-    expect(result).toMatchObject({ exitCode: 0 });
+    expect(result).toSucceed();
   });
 });
 /* eslint-enable vitest/require-hook */

@@ -213,7 +213,8 @@ describe.concurrent(createGitEnv, () => {
       env: createGitEnv(),
     });
 
-    expect(result).toMatchObject({ exitCode: 0, stdout: '' });
+    expect(result).toSucceed();
+    expect(result.stdout).toBe('');
   });
 
   it('does not include identity by default', ({ expect }) => {
@@ -239,14 +240,14 @@ describe.concurrent(runCommand, () => {
   it('captures stdout', async ({ expect }) => {
     const result = await runCommand('node', ['-e', 'console.log("hello")'], {});
 
-    expect(result.exitCode).toBe(0);
+    expect(result).toSucceed();
     expect(result.stdout.trim()).toBe('hello');
   });
 
   it('captures stderr separately', async ({ expect }) => {
     const result = await runCommand('node', ['-e', 'console.error("oops")'], {});
 
-    expect(result.exitCode).toBe(0);
+    expect(result).toSucceed();
     expect(result.stderr.trim()).toBe('oops');
     expect(result.stdout.trim()).toBe('');
   });

@@ -34,14 +34,14 @@ describe.concurrent('eslint CLI integration', () => {
     writeFileSync(path.join(runDir, 'clean.mjs'), "export const greeting = 'hello';\n");
 
     const { NODE_PATH: _nodePath, ...envWithoutNodePath } = process.env;
-    const { exitCode, stderr } = await runCommand(
+    const result = await runCommand(
       fixture.eslint,
       ['clean.mjs'],
       { cwd: runDir, env: envWithoutNodePath },
     );
 
-    expect(exitCode).not.toBe(0);
-    expect(stderr).toContain('@gtbuchanan/eslint-config');
+    expect(result).not.toSucceed();
+    expect(result.stderr).toContain('@gtbuchanan/eslint-config');
   });
 
   it('passes for a clean file', async ({ fixture, expect }) => {
@@ -49,16 +49,16 @@ describe.concurrent('eslint CLI integration', () => {
       files: { 'clean.ts': "export const greeting = 'hello';\n" },
     });
 
-    expect(result).toMatchObject({ exitCode: 0 });
+    expect(result).toSucceed();
   });
 
   it('detects process.exit via eslint-plugin-unicorn', async ({ fixture, expect }) => {
-    const { exitCode, stdout } = await fixture.run({
+    const result = await fixture.run({
       files: { 'bad.ts': 'process.exit(0);\n' },
     });
 
-    expect(exitCode).not.toBe(0);
-    expect(stdout).toContain('unicorn/no-process-exit');
+    expect(result).not.toSucceed();
+    expect(result.stdout).toContain('unicorn/no-process-exit');
   });
 
   /*
@@ -82,7 +82,8 @@ describe.concurrent('eslint CLI integration', () => {
       flags: ['--max-warnings=0'],
     });
 
-    expect(result).toMatchObject({ exitCode: 0, stdout: '' });
+    expect(result).toSucceed();
+    expect(result.stdout).toBe('');
   });
 
   it('accepts mock-prefixed doubles whatever they return', async ({ fixture, expect }) => {
@@ -97,7 +98,8 @@ describe.concurrent('eslint CLI integration', () => {
       flags: ['--max-warnings=0'],
     });
 
-    expect(result).toMatchObject({ exitCode: 0, stdout: '' });
+    expect(result).toSucceed();
+    expect(result.stdout).toBe('');
   });
 
   it('allows require() in .cjs but not .js', async ({ fixture, expect }) => {
@@ -118,7 +120,8 @@ describe.concurrent('eslint CLI integration', () => {
      * silently suppressing every rule, which would make a bare "does not
      * report" assertion pass vacuously.
      */
-    expect(cjs).toMatchObject({ exitCode: 0, stdout: '' });
+    expect(cjs).toSucceed();
+    expect(cjs.stdout).toBe('');
     expect(js).toMatchObject({ exitCode: 1 });
     expect(js.stdout).toContain('@typescript-eslint/no-require-imports');
   });
@@ -143,7 +146,8 @@ describe.concurrent('eslint CLI integration', () => {
       flags: ['--max-warnings=0'],
     });
 
-    expect(gitignored).toMatchObject({ exitCode: 0, stdout: '' });
+    expect(gitignored).toSucceed();
+    expect(gitignored.stdout).toBe('');
     expect(tracked).toMatchObject({ exitCode: 1 });
     expect(tracked.stdout).toContain('@stylistic/max-len');
   });
@@ -178,20 +182,20 @@ describe.concurrent('eslint CLI integration', () => {
   });
 
   it('detects duplicate keys in JSON files', async ({ fixture, expect }) => {
-    const { exitCode, stdout } = await fixture.run({
+    const result = await fixture.run({
       files: { 'bad.json': '{\n  "key": 1,\n  "key": 2\n}\n' },
     });
 
-    expect(exitCode).not.toBe(0);
-    expect(stdout).toContain('json/no-duplicate-keys');
+    expect(result).not.toSucceed();
+    expect(result.stdout).toContain('json/no-duplicate-keys');
   });
 
   it('passes for a valid JSON file', async ({ fixture, expect }) => {
-    const { exitCode } = await fixture.run({
+    const result = await fixture.run({
       files: { 'valid.json': '{\n  "key": "value"\n}\n' },
     });
 
-    expect(exitCode).toBe(0);
+    expect(result).toSucceed();
   });
 
   /*
@@ -200,13 +204,13 @@ describe.concurrent('eslint CLI integration', () => {
    * it stays a warning even with onlyWarn disabled.
    */
   it('reports JSON formatting violations as warnings', async ({ fixture, expect }) => {
-    const { exitCode, stdout } = await fixture.run({
+    const result = await fixture.run({
       files: { 'unsorted.json': '{\n  "beta": 1,\n  "alpha": 2\n}\n' },
     });
 
     // Warnings don't cause a non-zero exit code
-    expect(exitCode).toBe(0);
-    expect(stdout).toContain('format/prettier');
+    expect(result).toSucceed();
+    expect(result.stdout).toContain('format/prettier');
   });
 
   it('fixes unsorted JSON without losing data', async ({ fixture, expect }) => {
@@ -232,31 +236,31 @@ describe.concurrent('eslint CLI integration', () => {
       flags: ['--fix'],
     });
 
-    expect(result).toMatchObject({ exitCode: 0 });
+    expect(result).toSucceed();
     expect(result.readFile('data.json')).toBe(
       `${JSON.stringify(sorted, undefined, 2)}\n`,
     );
   });
 
   it('allows comments in tsconfig.json via JSONC', async ({ fixture, expect }) => {
-    const { exitCode } = await fixture.run({
+    const result = await fixture.run({
       files: {
         'tsconfig.json': '{\n  // A comment\n  "compilerOptions": {}\n}\n',
       },
     });
 
-    expect(exitCode).toBe(0);
+    expect(result).toSucceed();
   });
 
   it('downgrades errors to warnings with onlyWarn', async ({ fixture, expect }) => {
-    const { exitCode, stdout } = await fixture.run({
+    const result = await fixture.run({
       config: requireOnlyWarnConfig,
       files: { 'bad.ts': 'process.exit(0);\n' },
     });
 
     // Warnings don't cause a non-zero exit code
-    expect(exitCode).toBe(0);
-    expect(stdout).toContain('unicorn/no-process-exit');
+    expect(result).toSucceed();
+    expect(result.stdout).toContain('unicorn/no-process-exit');
   });
 
   it('formats JSON, Markdown, YAML, and CSS via Prettier plugins', async ({ fixture, expect }) => {
@@ -275,7 +279,7 @@ describe.concurrent('eslint CLI integration', () => {
       flags: ['--fix'],
     });
 
-    expect(result).toMatchObject({ exitCode: 0 });
+    expect(result).toSucceed();
 
     // JSON: sort-json sorts keys, multiline-arrays expands arrays
     expect(result.readFile('data.json')).toBe(
@@ -305,7 +309,7 @@ describe.concurrent('eslint CLI integration', () => {
       flags: ['--fix'],
     });
 
-    expect(result).toMatchObject({ exitCode: 0 });
+    expect(result).toSucceed();
     expect(result.readFile('config.toml')).toBe('[tools]\nzeta = "1"\nalpha = "2"\n');
   });
 
@@ -371,7 +375,7 @@ describe.concurrent('eslint CLI integration', () => {
       flags: ['--fix'],
     });
 
-    expect(result).toMatchObject({ exitCode: 0 });
+    expect(result).toSucceed();
     expect(result.readFile('app.csproj')).toContain('<PropertyGroup>\n');
   });
 });

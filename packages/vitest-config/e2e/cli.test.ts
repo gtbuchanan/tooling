@@ -80,7 +80,7 @@ const it = base.extend<{ fixture: Fixture }>({
 
 describe('vitest CLI integration', () => {
   it('enforces hasAssertions via setup file', async ({ fixture, expect }) => {
-    const { exitCode, stdout } = await fixture.run({
+    const result = await fixture.run({
       files: {
         'no-assert.test.ts': [
           'import { it } from "vitest";',
@@ -89,12 +89,12 @@ describe('vitest CLI integration', () => {
       },
     });
 
-    expect(exitCode).not.toBe(0);
-    expect(stdout).toMatch(/expected .*? assertion/v);
+    expect(result).not.toSucceed();
+    expect(result.stdout).toMatch(/expected .*? assertion/v);
   });
 
   it('enforces console-fail-test via setup file', async ({ fixture, expect }) => {
-    const { exitCode, stderr, stdout } = await fixture.run({
+    const result = await fixture.run({
       files: {
         'console.test.ts': [
           'import { it } from "vitest";',
@@ -106,12 +106,12 @@ describe('vitest CLI integration', () => {
       },
     });
 
-    expect(exitCode).not.toBe(0);
-    expect(stdout + stderr).toMatch(/console method/v);
+    expect(result).not.toSucceed();
+    expect(result.stdout + result.stderr).toMatch(/console method/v);
   });
 
   it('resolves #src/ subpath imports', async ({ fixture, expect }) => {
-    const { exitCode } = await fixture.run({
+    const result = await fixture.run({
       files: {
         'alias.test.ts': [
           'import { it } from "vitest";',
@@ -125,7 +125,7 @@ describe('vitest CLI integration', () => {
       },
     });
 
-    expect(exitCode).toBe(0);
+    expect(result).toSucceed();
   });
 
   it('uses v8 coverage provider', async ({ fixture, expect }) => {
@@ -144,13 +144,13 @@ describe('vitest CLI integration', () => {
       ].join('\n'),
     );
 
-    const { exitCode } = await runCommand(
+    const result = await runCommand(
       fixture.vitest,
       ['run', '--reporter=verbose', '--coverage', 'cov.test.ts'],
       { cwd: fixture.projectDir, env: fixture.env },
     );
 
-    expect(exitCode).toBe(0);
+    expect(result).toSucceed();
     expect(existsSync(path.join(fixture.projectDir, 'dist/coverage'))).toBe(true);
   });
 
@@ -187,9 +187,9 @@ describe('vitest CLI integration', () => {
 
     const initResult = await runCommand('git', ['init'], { cwd: fixture.projectDir });
 
-    expect(initResult).toMatchObject({ exitCode: 0 });
+    expect(initResult).toSucceed();
 
-    const { exitCode } = await runCommand(
+    const result = await runCommand(
       fixture.vitest,
       ['run', '--reporter=verbose', '--coverage', 'test/cov.test.ts'],
       {
@@ -202,7 +202,7 @@ describe('vitest CLI integration', () => {
       },
     );
 
-    expect(exitCode).toBe(0);
+    expect(result).toSucceed();
 
     const lcovPath = path.join(appDir, 'dist/coverage/vitest/all/lcov.info');
 
@@ -215,7 +215,7 @@ describe('vitest CLI integration', () => {
   });
 
   it('auto-resets mocks between tests (mockReset: true)', async ({ fixture, expect }) => {
-    const { exitCode, stdout } = await fixture.run({
+    const result = await fixture.run({
       files: {
         'mock-reset.test.ts': [
           'import { vi, it, describe } from "vitest";',
@@ -236,12 +236,12 @@ describe('vitest CLI integration', () => {
       },
     });
 
-    expect(exitCode).toBe(0);
-    expect(stdout).toContain('2 passed');
+    expect(result).toSucceed();
+    expect(result.stdout).toContain('2 passed');
   });
 
   it('auto-unstubs env vars between tests (unstubEnvs: true)', async ({ fixture, expect }) => {
-    const { exitCode, stdout } = await fixture.run({
+    const result = await fixture.run({
       files: {
         'unstub-envs.test.ts': [
           'import { vi, it, describe } from "vitest";',
@@ -258,7 +258,7 @@ describe('vitest CLI integration', () => {
       },
     });
 
-    expect(exitCode).toBe(0);
-    expect(stdout).toContain('2 passed');
+    expect(result).toSucceed();
+    expect(result.stdout).toContain('2 passed');
   });
 });

@@ -54,12 +54,12 @@ describe.concurrent('generate tasks through turbo', () => {
 
     const sync = await fixture.run('gtb', ['sync']);
 
-    expect(sync).toMatchObject({ exitCode: 0 });
+    expect(sync).toSucceed();
 
     const generated = path.join(fixture.projectDir, 'generated', stamp);
     const first = await fixture.run('gtb', ['turbo', 'run', 'generate', localCacheOnly]);
 
-    expect(first).toMatchObject({ exitCode: 0 });
+    expect(first).toSucceed();
     expect(existsSync(generated)).toBe(true);
 
     /*
@@ -73,7 +73,7 @@ describe.concurrent('generate tasks through turbo', () => {
 
     const second = await fixture.run('gtb', ['turbo', 'run', 'generate', localCacheOnly]);
 
-    expect(second).toMatchObject({ exitCode: 0 });
+    expect(second).toSucceed();
     expect(second.stdout).toContain('cache bypass');
     expect(existsSync(generated)).toBe(true);
   });
@@ -159,7 +159,7 @@ describe.concurrent('generate tasks through turbo', () => {
 
     const verified = await fixture.run('gtb', ['verify', '-C', workspace]);
 
-    expect(verified).toMatchObject({ exitCode: 0 });
+    expect(verified).toSucceed();
 
     const generated = path.join(pkgDir, 'generated', stamp);
     const first = await fixture.run(
@@ -167,7 +167,7 @@ describe.concurrent('generate tasks through turbo', () => {
       ['turbo', '--cwd', workspace, 'run', 'generate', localCacheOnly],
     );
 
-    expect(first).toMatchObject({ exitCode: 0 });
+    expect(first).toSucceed();
     expect(existsSync(generated)).toBe(true);
 
     /*
@@ -181,7 +181,7 @@ describe.concurrent('generate tasks through turbo', () => {
       ['turbo', '--cwd', workspace, 'run', 'generate', localCacheOnly],
     );
 
-    expect(second).toMatchObject({ exitCode: 0 });
+    expect(second).toSucceed();
     expect(second.stdout).toContain('cache hit');
     expect(existsSync(generated)).toBe(true);
   });

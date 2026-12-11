@@ -63,7 +63,7 @@ describe.concurrent('eslint CLI markdown integration', () => {
       flags: ['--fix'],
     });
 
-    expect(result).toMatchObject({ exitCode: 0 });
+    expect(result).toSucceed();
     expect(result.readFile('doc.md')).toBe(
       '# Title\n\nVisit <https://example.com> today.\n',
     );

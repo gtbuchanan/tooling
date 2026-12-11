@@ -159,11 +159,11 @@ describe('Cargo workspaces through turbo', () => {
     ].join('\n'));
     const sync = await fixture.run('gtb', ['sync', '-C', workspace.dir]);
 
-    expect(sync).toMatchObject({ exitCode: 0 });
+    expect(sync).toSucceed();
 
     const result = await fixture.run('gtb', checkArgs(workspace));
 
-    expect(result).not.toMatchObject({ exitCode: 0 });
+    expect(result).not.toSucceed();
     expect(result.stdout).toContain('useless use of `vec!`');
   });
 
@@ -189,12 +189,12 @@ describe('Cargo workspaces through turbo', () => {
 
     const sync = await fixture.run('gtb', ['sync', '-C', workspace.dir]);
 
-    expect(sync).toMatchObject({ exitCode: 0 });
+    expect(sync).toSucceed();
 
     const args = checkArgs(workspace);
     const first = await fixture.run('gtb', args);
 
-    expect(first).toMatchObject({ exitCode: 0 });
+    expect(first).toSucceed();
     expect(first.stdout).toContain(`${workspace.workspaceName}:lint: cache miss`);
     expect(first.stdout).toContain(`${workspace.workspaceName}:check: cache miss`);
     expect(first.stdout).toContain(`${workspace.workspaceName}:test: cache miss`);
@@ -204,7 +204,7 @@ describe('Cargo workspaces through turbo', () => {
 
     const second = await fixture.run('gtb', args);
 
-    expect(second).toMatchObject({ exitCode: 0 });
+    expect(second).toSucceed();
     expect(second.stdout).toContain(`${workspace.workspaceName}:lint: cache hit`);
     expect(second.stdout).toContain(`${workspace.workspaceName}:check: cache hit`);
     expect(second.stdout).toContain(`${workspace.workspaceName}:test: cache hit`);
@@ -218,7 +218,7 @@ describe('Cargo workspaces through turbo', () => {
 
     const result = await fixture.run('gtb', checkArgs(workspace));
 
-    expect(result).toMatchObject({ exitCode: 0 });
+    expect(result).toSucceed();
     expect(readFileSync(lcovOf(workspace), 'utf8'))
       .toContain(`crates/${workspace.crateName}/src/lib.rs`);
   });
@@ -246,7 +246,7 @@ describe('Cargo workspaces through turbo', () => {
 
     const result = await fixture.run('gtb', checkArgs(workspace));
 
-    expect(result).toMatchObject({ exitCode: 0 });
+    expect(result).toSucceed();
     expect(result.stdout).toContain('test answers ... ok');
     expect(existsSync(lcovOf(workspace))).toBe(false);
   });

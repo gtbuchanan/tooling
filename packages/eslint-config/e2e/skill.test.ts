@@ -43,7 +43,7 @@ describe.concurrent('SKILL.md validation', () => {
       },
     });
 
-    expect(result).toMatchObject({ exitCode: 0 });
+    expect(result).toSucceed();
     expect(result.stdout).not.toMatch(/md-frontmatter|agent-skills/v);
   });
 
@@ -127,7 +127,7 @@ describe.concurrent('SKILL.md validation', () => {
       },
     });
 
-    expect(result).toMatchObject({ exitCode: 0 });
+    expect(result).toSucceed();
     expect(result.stdout).not.toMatch(/agent-skills\/file-references/v);
   });
 
@@ -196,7 +196,7 @@ describe.concurrent('SKILL.md validation', () => {
       },
     });
 
-    expect(result).toMatchObject({ exitCode: 0 });
+    expect(result).toSucceed();
     expect(result.stdout).not.toMatch(/max-lines/v);
   });
 });
