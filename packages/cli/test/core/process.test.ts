@@ -216,6 +216,11 @@ describe.concurrent(pipe, () => {
     await expect(pipe(echo, exit(3), { input: 'x' })).rejects.toThrow('exited with code 3');
   });
 
+  it('reports the failing command\'s exit code', async ({ expect }) => {
+    await expect(pipe(echo, exit(3), { input: 'x' }))
+      .rejects.toMatchObject({ command: process.execPath, exitCode: 3 });
+  });
+
   it('rejects when the producer exits non-zero', async ({ expect }) => {
     await expect(pipe(exit(4), echo, { input: 'x' })).rejects.toThrow('exited with code 4');
   });

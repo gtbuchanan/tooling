@@ -1,9 +1,10 @@
 import path from 'node:path';
 import { faker } from '@faker-js/faker';
 import { describe, it } from 'vitest';
-import type { PipeEnd, PipeOptions } from '#src/core/process.js';
+import { CommandFailedError, type PipeEnd, type PipeOptions } from '#src/core/process.js';
 import {
   type TermuxRunDeps,
+  containerExitCode,
   executeTermuxRun,
   resolveCommand,
 } from '#src/toolchains/termux/commands/termux.js';
@@ -55,6 +56,20 @@ const stubDeps = (options: StubOptions = {}): StubDeps => {
     pipeCalls,
   };
 };
+
+describe.concurrent(containerExitCode, () => {
+  it('passes on the code of a failed container command', ({ expect }) => {
+    expect(containerExitCode(new CommandFailedError('docker', 7))).toBe(7);
+  });
+
+  it('has no code for a failed tar', ({ expect }) => {
+    expect(containerExitCode(new CommandFailedError('tar', 2))).toBeUndefined();
+  });
+
+  it('has no code for an error that is not a command failure', ({ expect }) => {
+    expect(containerExitCode(new Error('docker'))).toBeUndefined();
+  });
+});
 
 describe.concurrent(resolveCommand, () => {
   it('drops a leading --', ({ expect }) => {

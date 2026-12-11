@@ -3,7 +3,13 @@ import path from 'node:path';
 import { defineCommand } from 'citty';
 import { detect } from 'package-manager-detector';
 import { rootNames } from '#src/core/command-names.js';
-import { type PipeEnd, type PipeOptions, capture, pipe } from '#src/core/process.js';
+import {
+  CommandFailedError,
+  type PipeEnd,
+  type PipeOptions,
+  capture,
+  pipe,
+} from '#src/core/process.js';
 import {
   type DeclaredPackageManager,
   basePackages,
@@ -80,12 +86,30 @@ export const executeTermuxRun = async (
   );
 };
 
+/**
+ * The exit code gtb takes from `error`: the container's, when the command run
+ * inside it failed, so a caller sees the code it would have seen running the
+ * command directly. Any other failure has no code to pass on.
+ */
+export const containerExitCode = (error: unknown): number | undefined =>
+  error instanceof CommandFailedError && error.command === 'docker' ? error.exitCode : undefined;
+
 const run = defineCommand({
   meta: {
     description: 'Run a command in a Termux userland',
     name: 'run',
   },
-  run: ({ rawArgs }) => executeTermuxRun(rawArgs),
+  run: async ({ rawArgs }) => {
+    try {
+      await executeTermuxRun(rawArgs);
+    } catch (error) {
+      const exitCode = containerExitCode(error);
+      if (exitCode === undefined) {
+        throw error;
+      }
+      process.exitCode = exitCode;
+    }
+  },
 });
 
 /**
