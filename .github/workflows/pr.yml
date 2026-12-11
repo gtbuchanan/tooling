@@ -24,6 +24,7 @@ jobs:
     with:
       gtb-from-source: true # gtb is a workspace package here, unbuilt in CI
       termux: true # gtb's Termux paths need a Termux userland to run
+      termux-setup: .config/termux-setup.sh # pkl, which Termux doesn't package
 
   dependencies:
     name: Dependencies
