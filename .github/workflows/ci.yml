@@ -51,14 +51,82 @@ jobs:
         os: ${{ fromJSON(inputs.os) }}
     timeout-minutes: 30
 
+  # GitHub has no Android runner, so this runs build:ci in a Termux userland:
+  # gtb termux run streams the checkout into termux/termux-docker and copies
+  # the coverage back. A job of its own rather than a Build leg, so its runner
+  # label stays a literal runs-on that Renovate's github-actions manager bumps,
+  # and its check name and artifacts can't collide with a host leg's.
+  #
+  # On an arm64 runner because native npm packages publish Android builds for
+  # arm64 alone: on x86_64, unrs-resolver has no binding and ESLint can't
+  # load. The image then runs natively, without QEMU.
+  build-android:
+    if: ${{ inputs.termux == true }}
+    name: Build (android)
+    runs-on: ubuntu-26.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: gtbuchanan/tooling/.github/actions/mise-setup@main
+        with:
+          disable-tools: npm:renovate
+
+      # The host runs gtb itself, which takes node_modules; the container
+      # installs its own.
+      - uses: gtbuchanan/tooling/.github/actions/pnpm-tasks@main
+
+      # The container reaches this cache over the host's network. Its prefix
+      # keeps Android's results apart from a Linux arm64 Build leg's, which
+      # turbo's hash would otherwise share.
+      - uses: rharkor/caching-for-turbo@74fd4fd6e8e7771af315fea79708a924fa9107f5 # v2.5.4
+        with:
+          cache-prefix: turbogha_Android-${{ runner.arch }}_
+
+      - env:
+          PNPM_GTB_COMMAND: ${{ inputs.gtb-from-source && 'run' || 'exec' }}
+          TERMUX_PACKAGES: ${{ inputs.termux-packages }}
+          TERMUX_SETUP: ${{ inputs.termux-setup }}
+          TURBO_GLOBAL_WARNING_DISABLED: '1'
+        name: Build in Termux
+        run: |
+          flags=()
+          for name in $TERMUX_PACKAGES; do
+            flags+=(--package "$name")
+          done
+          if [ -n "$TERMUX_SETUP" ]; then
+            flags+=(--setup "$TERMUX_SETUP")
+          fi
+          # shellcheck disable=SC2016 # $1 expands in the container's shell
+          pnpm "$PNPM_GTB_COMMAND" gtb termux run "${flags[@]}" \
+            --output dist/coverage/cargo \
+            --output dist/coverage/vitest/fast \
+            --output 'packages/*/dist/coverage/vitest/fast' \
+            -- sh -c 'pnpm install --frozen-lockfile && pnpm "$1" gtb turbo run build:ci' \
+            sh "$PNPM_GTB_COMMAND"
+        shell: bash
+
+      # Slow tests and their merge run on the host legs alone, so this is
+      # Android's final coverage whatever run-slow-tests is.
+      - uses: gtbuchanan/tooling/.github/actions/upload-artifact@main
+        with:
+          if-no-files-found: error
+          name: coverage-android
+          path: |
+            dist/coverage/cargo/
+            dist/coverage/vitest/fast/
+            packages/*/dist/coverage/vitest/fast/
+    timeout-minutes: 45
+
   codecov:
     if: >-
       ${{ !cancelled()
       && needs.build.result == 'success'
+      && (needs.build-android.result == 'success'
+      || needs.build-android.result == 'skipped')
       && (needs.coverage.result == 'success'
       || needs.coverage.result == 'skipped') }}
     name: Codecov Upload
-    needs: [build, coverage]
+    needs: [build, build-android, coverage]
     # The caller has to grant id-token: write as well, since a called job can't
     # hold a scope its caller withheld. Forgejo ignores `permissions`.
     permissions:
@@ -178,7 +246,8 @@ jobs:
   conclusion:
     if: ${{ always() }}
     name: Conclusion
-    needs: [build, codecov, config-check, coverage, e2e, slow-tests]
+    needs:
+      [build, build-android, codecov, config-check, coverage, e2e, slow-tests]
     runs-on: ubuntu-26.04
     steps:
       # Skipped is a pass: Slow Tests, Coverage Merge and E2E Test skip when
@@ -315,6 +384,14 @@ name: CI
 on:
   workflow_call:
     inputs:
+      gtb-from-source:
+        default: false
+        description: >-
+          Run gtb from the workspace source (`pnpm run gtb`) instead of the
+          installed bin (`pnpm exec gtb`), in Build (android). Set true only
+          by the repo that vendors `@gtbuchanan/cli` as a workspace package
+          (tooling itself), whose bin isn't built in these jobs
+        type: boolean
       os:
         default: '["ubuntu-26.04"]'
         description: >-
@@ -332,6 +409,25 @@ on:
         default: false
         description: Run slow source tests
         type: boolean
+      termux:
+        default: false
+        description: >-
+          Add Build (android), which runs build:ci in a Termux userland on an
+          arm64 runner and uploads its coverage. The caller must depend on
+          `@gtbuchanan/cli`
+        type: boolean
+      termux-packages:
+        default: ''
+        description: >-
+          Space-separated Termux packages Build (android) installs beyond the
+          ones gtb decides on
+        type: string
+      termux-setup:
+        default: ''
+        description: >-
+          A repository script, POSIX sh, that Build (android) sources before
+          build:ci, for setup the repository needs in Termux
+        type: string
     secrets:
       CODECOV_TOKEN:
         description: >-
