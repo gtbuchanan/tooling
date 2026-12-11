@@ -12,27 +12,56 @@ export interface RunOptions {
 }
 
 /**
- * Spawns a command with inherited stdio and resolves on success.
+ * A command that ran and exited non-zero, as distinct from one that could not
+ * be spawned. Carries the code so a caller wrapping the command can exit with
+ * it.
+ */
+export class CommandFailedError extends Error {
+  readonly command: string;
+  readonly exitCode: number;
+
+  constructor(command: string, exitCode: number) {
+    super(`${command} exited with code ${String(exitCode)}`);
+    this.name = 'CommandFailedError';
+    this.command = command;
+    this.exitCode = exitCode;
+  }
+}
+
+/*
+ * Settles when `child` ends: resolves on exit 0, rejects with a
+ * CommandFailedError on any other code, a signal kill included, or with the
+ * spawn error.
+ */
+const exited = async (child: ChildProcess, command: string): Promise<void> =>
+  new Promise((resolve, reject) => {
+    child.on('error', reject);
+    child.on('close', (code, signal) => {
+      const exitCode = resolveExitCode(code ?? undefined, signal ?? undefined);
+      if (exitCode === 0) {
+        resolve();
+      } else {
+        reject(new CommandFailedError(command, exitCode));
+      }
+    });
+  });
+
+/**
+ * Spawns a command with inherited stdio and resolves on success. A non-zero
+ * exit rejects with a {@link CommandFailedError}.
  */
 export const run = async (
   command: string,
   options?: RunOptions,
 ): Promise<void> => {
-  await new Promise<void>((resolve, reject) => {
-    const child = spawn(command, options?.args?.slice() ?? [], {
+  await exited(
+    spawn(command, options?.args?.slice() ?? [], {
       cwd: options?.cwd,
       ...(options?.env !== undefined && { env: options.env }),
       stdio: 'inherit',
-    });
-    child.on('close', (code) => {
-      if (code === 0) {
-        resolve();
-      } else {
-        reject(new Error(`${command} exited with code ${String(code)}`));
-      }
-    });
-    child.on('error', reject);
-  });
+    }),
+    command,
+  );
 };
 
 /**
@@ -220,36 +249,6 @@ export interface PipeOptions {
    */
   readonly input: string;
 }
-
-/**
- * A command that ran and exited non-zero, as distinct from one that could not
- * be spawned. Carries the code so a caller wrapping the command can exit with
- * it.
- */
-export class CommandFailedError extends Error {
-  readonly command: string;
-  readonly exitCode: number;
-
-  constructor(command: string, exitCode: number) {
-    super(`${command} exited with code ${String(exitCode)}`);
-    this.name = 'CommandFailedError';
-    this.command = command;
-    this.exitCode = exitCode;
-  }
-}
-
-const exited = async (child: ChildProcess, command: string): Promise<void> =>
-  new Promise((resolve, reject) => {
-    child.on('error', reject);
-    child.on('close', (code, signal) => {
-      const exitCode = resolveExitCode(code ?? undefined, signal ?? undefined);
-      if (exitCode === 0) {
-        resolve();
-      } else {
-        reject(new CommandFailedError(command, exitCode));
-      }
-    });
-  });
 
 const ignoreWriteError = (): void => {
   /*
