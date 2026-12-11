@@ -7,6 +7,7 @@ import {
   executeTermuxRun,
   resolveCommand,
 } from '#src/toolchains/termux/commands/termux.js';
+import type { DeclaredPackageManager } from '#src/toolchains/termux/container.js';
 
 interface PipeCall {
   readonly consumer: PipeEnd;
@@ -16,6 +17,7 @@ interface PipeCall {
 
 interface StubOptions {
   readonly architecture?: string;
+  readonly declared?: DeclaredPackageManager;
   readonly files?: readonly string[];
   readonly missing?: readonly string[];
   readonly root?: string;
@@ -43,6 +45,7 @@ const stubDeps = (options: StubOptions = {}): StubDeps => {
   return {
     deps: {
       capture: (command, args) => Promise.resolve(answer(command, args)),
+      detect: dir => Promise.resolve(dir === root ? options.declared : undefined),
       exists: file => !missing.has(file),
       pipe: (producer, consumer, pipeOptions) => {
         pipeCalls.push({ consumer, options: pipeOptions, producer });
@@ -108,6 +111,24 @@ describe.concurrent(executeTermuxRun, () => {
     await executeTermuxRun(['--', 'true'], stub.deps);
 
     expect(stub.pipeCalls[0]?.consumer.args).toContain('termux/termux-docker:x86_64');
+  });
+
+  it('installs the base packages', async ({ expect }) => {
+    const stub = stubDeps();
+
+    await executeTermuxRun(['--', 'true'], stub.deps);
+
+    expect(stub.pipeCalls[0]?.consumer.args)
+      .toContain('GTB_TERMUX_PACKAGES=git jq mise nodejs npm');
+  });
+
+  it('installs the pnpm the repository pins', async ({ expect }) => {
+    const version = faker.system.semver();
+    const stub = stubDeps({ declared: { name: 'pnpm', version } });
+
+    await executeTermuxRun(['--', 'true'], stub.deps);
+
+    expect(stub.pipeCalls[0]?.consumer.args).toContain(`GTB_PNPM_VERSION=${version}`);
   });
 
   it('passes the command to the container', async ({ expect }) => {

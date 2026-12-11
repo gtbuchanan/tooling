@@ -1,9 +1,17 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { defineCommand } from 'citty';
+import { detect } from 'package-manager-detector';
 import { rootNames } from '#src/core/command-names.js';
 import { type PipeEnd, type PipeOptions, capture, pipe } from '#src/core/process.js';
-import { imageTag, planContainerRun, treeFiles } from '#src/toolchains/termux/container.js';
+import {
+  type DeclaredPackageManager,
+  basePackages,
+  imageTag,
+  planContainerRun,
+  planPnpm,
+  treeFiles,
+} from '#src/toolchains/termux/container.js';
 
 /**
  * The command to run, from the arguments after `run`. A leading `--` is
@@ -24,11 +32,19 @@ export const resolveCommand = (rawArgs: readonly string[]): readonly string[] =>
  */
 export interface TermuxRunDeps {
   readonly capture: (command: string, args: readonly string[]) => Promise<string>;
+  readonly detect: (dir: string) => Promise<DeclaredPackageManager | undefined>;
   readonly exists: (file: string) => boolean;
   readonly pipe: (producer: PipeEnd, consumer: PipeEnd, options: PipeOptions) => Promise<void>;
 }
 
-const defaultDeps: TermuxRunDeps = { capture, exists: existsSync, pipe };
+/*
+ * The package manager the repository declares, looking no further up than
+ * its root, as discovery does.
+ */
+const detectDeclared = async (dir: string): Promise<DeclaredPackageManager | undefined> =>
+  (await detect({ cwd: dir, stopDir: dir })) ?? undefined;
+
+const defaultDeps: TermuxRunDeps = { capture, detect: detectDeclared, exists: existsSync, pipe };
 
 /**
  * Runs a command in termux-docker over a snapshot of the repository.
@@ -52,10 +68,14 @@ export const executeTermuxRun = async (
     ['-C', root, 'ls-files', '-z', '--cached', '--others', '--exclude-standard'],
   );
   const files = treeFiles(listing, file => deps.exists(path.join(root, file)));
+  const pnpm = planPnpm(await deps.detect(root));
 
   await deps.pipe(
     { args: ['-c', '-f', '-', '-C', root, '--null', '-T', '-'], command: 'tar' },
-    { args: planContainerRun({ command, tag }), command: 'docker' },
+    {
+      args: planContainerRun({ command, packages: basePackages, pnpm, tag }),
+      command: 'docker',
+    },
     { input: files.join('\0') },
   );
 };
