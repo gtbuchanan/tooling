@@ -1,6 +1,10 @@
 # Termux userland (`gtb termux run`)
 
-`gtb termux run -- <command>` runs a command in `termux/termux-docker`, for checking Android behavior from a host that isn't a Termux device. Each choice below replaces an obvious alternative that breaks.
+`gtb termux run -- <command>` runs a command in a Termux userland: natively on a Termux device, and in `termux/termux-docker` anywhere else or when given `--docker`. Each choice below replaces an obvious alternative that breaks.
+
+**A native run checks rather than installs.** On a device the command runs in the checkout itself, after `--setup` is sourced, and a test command shouldn't install software on a phone, so a missing tool fails the run with the `pkg install` line that adds it. The base tools are checked by command (`command -v`), not package, because several Termux packages provide some of them: `node` comes from `nodejs` or `nodejs-lts`. A `--package` extra is checked by its exact name with `dpkg-query`. `--output` and variable forwarding do nothing natively, since the command already writes into the checkout and inherits the environment. `--docker` on a device goes through whatever daemon `docker` reaches, such as the Android Terminal VM's.
+
+Everything below describes the container.
 
 **The image tag follows the Docker daemon's architecture**, read from `docker info`, not the host's. The daemon may be remote: the VM a Termux device reaches over ssh, or any `DOCKER_HOST`.
 
