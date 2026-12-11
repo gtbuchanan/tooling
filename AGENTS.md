@@ -334,7 +334,15 @@ jobs:
 name** (e.g. `Build`, `E2E Test`, `Pre-Commit Run`, `Dependency Review`),
 not the workflow or the calling job — so leaf names must stay
 descriptive and unique, and the pipeline job names (`CI`, `CD`,
-`Dependencies`, ...) are just Checks-tab grouping. This is why
+`Dependencies`, ...) are just Checks-tab grouping. `ci.yml`'s matrix jobs
+carry their runner label (`Build (ubuntu-26.04)`), which moves with each
+image bump, so callers require `ci.yml`'s `Conclusion` job alone. It
+`needs` every other job and runs under `always()`, failing unless each
+passed or was skipped: a skipped required check counts as passing, while
+one that doesn't exist yet holds the merge until it reports. Keep matrix
+variables out of every `name:`, since a job skipped before its matrix
+expands shows the expression unevaluated, and add each new job to
+`Conclusion`'s `needs`. This is why
 `dependency-review.yml` keeps `Dependency Review` / `Version Check`
 rather than shortening them.
 
@@ -382,7 +390,10 @@ Build, E2E Test and Slow Tests, which grow with the consumer's code, and
 current value raises it without breaking a caller.
 
 **Runner label.** Every reusable job runs on a fixed `ubuntu-<version>` label,
-which Renovate's github-actions manager tracks without a rule of its own. The
+which Renovate's github-actions manager tracks without a rule of its own.
+`ci.yml`'s `os` input holds labels in a JSON string that manager doesn't
+read, so the shared preset's `github-runners` custom manager tracks them,
+both the input's default and each caller's value. The
 label also has to exist on the Forgejo runners these workflows target, so
 register it there before taking a bump.
 
@@ -395,10 +406,25 @@ through `package.json` scripts backed by `gtb` leaf commands.
 
 - **`ci.yml`** — Build, slow tests, e2e tests, and coverage merging.
   All jobs use `turbo-run` to skip `pnpm install` on full cache hits.
-  Inputs: `run-e2e` (default `true`), `run-slow-tests` (default `false`).
-  Uploads artifacts: `packages` (e2e tarballs) and `coverage` (final
-  report). When `run-slow-tests` is enabled, fast and slow coverage are
-  merged in a separate `coverage` job.
+  Inputs: `os` (a JSON list of runner labels, default
+  `["ubuntu-26.04"]`), `run-e2e` (default `true`), `run-slow-tests`
+  (default `false`). Build, Slow Tests and Coverage Merge run as a
+  matrix over `os`; Config Check and E2E Test stay on Ubuntu,
+  since the tarballs e2e tests are the same on every OS. Each leg uploads
+  `coverage-<os>` (its final report), because each holds only the code
+  that compiled on its OS and every leg writes the same paths; Codecov
+  merges the uploads, counting a line covered if any leg covered it. The
+  first label uploads `packages` (e2e tarballs). When `run-slow-tests` is
+  enabled, fast and slow coverage are merged per OS in a separate
+  `coverage` job. Codecov Upload is one Ubuntu job that downloads every
+  `coverage-*` artifact and uploads each in turn, one job and one CLI
+  install however many runners a caller lists: Codecov fixes paths
+  server-side from the report and the repository's files, so the CLI's OS
+  doesn't change what it receives. A composite action can't run once per
+  leg, so the job installs through `pnpm-tasks` and loops over turbo
+  itself rather than calling `turbo-run`. `turbo-run` keys
+  `caching-for-turbo`'s entries on the OS and architecture, because turbo's
+  hash leaves the OS out of any task without a platform-specific input.
   `Codecov Upload` authenticates with the optional `CODECOV_TOKEN` secret
   when the caller passes one, and otherwise, on github.com only, with a
   GitHub OIDC token (audience `https://codecov.io`). Codecov trusts no
@@ -410,9 +436,9 @@ through `package.json` scripts backed by `gtb` leaf commands.
   `@actions/glob` has brace expansion disabled, so one combined pattern
   isn't available. Listing two search paths makes upload-artifact root the
   artifact at their least common ancestor (the workspace), which is why
-  the Codecov job restores it to `.` rather than `packages`. Keep both
-  lines when editing a path, and keep the download rooted at the
-  workspace. The `packages` upload uses `if-no-files-found: ignore` — a
+  the Codecov job copies each leg's artifact over `.` rather than
+  `packages`. Keep both lines when editing a path, and keep each leg's
+  copy rooted at the workspace. The `packages` upload uses `if-no-files-found: ignore` — a
   repo whose packages are all private packs nothing, and nothing consumes
   the tarballs downstream.
   Each artifact step goes through the `upload-artifact` /
