@@ -9,10 +9,8 @@ import {
   executeTermuxRun,
   parseRunArgs,
 } from '#src/toolchains/termux/commands/termux.js';
-import {
-  type DeclaredPackageManager,
-  containerOutputsDir,
-} from '#src/toolchains/termux/container.js';
+import { containerOutputsDir } from '#src/toolchains/termux/container-script.js';
+import type { DeclaredPackageManager } from '#src/toolchains/termux/container.js';
 import { createTempDir } from '#test/helpers.js';
 
 interface PipeCall {
@@ -23,6 +21,11 @@ interface PipeCall {
 
 interface StubOptions {
   readonly architecture?: string;
+  /**
+   * Whether the repository root holds a Cargo.toml. Every other file exists
+   * unless listed in `missing`.
+   */
+  readonly cargo?: boolean;
   readonly containerName?: string;
   readonly declared?: DeclaredPackageManager;
   readonly env?: NodeJS.ProcessEnv;
@@ -65,7 +68,9 @@ const stubDeps = (options: StubOptions = {}): StubDeps => {
       containerName: () => options.containerName ?? 'gtb-termux-test',
       detect: dir => Promise.resolve(dir === root ? options.declared : undefined),
       env: options.env ?? {},
-      exists: file => !missing.has(file),
+      exists: file => (file === path.join(root, 'Cargo.toml')
+        ? options.cargo === true
+        : !missing.has(file)),
       pipe: (producer, consumer, pipeOptions) => {
         pipeCalls.push({ consumer, options: pipeOptions, producer });
         return options.pipeError === undefined
@@ -131,7 +136,7 @@ describe.concurrent(parseRunArgs, () => {
     const outputs = ['dist/coverage', 'packages/*/dist/coverage'];
 
     expect(parseRunArgs(['--output', outputs[0] ?? '', '--output', outputs[1] ?? '', '--', 'true']))
-      .toStrictEqual({ command: ['true'], outputs });
+      .toHaveProperty('outputs', outputs);
   });
 
   it('rejects --output without a path', ({ expect }) => {
@@ -145,6 +150,25 @@ describe.concurrent(parseRunArgs, () => {
   /*
    * Without `--`, nothing marks where gtb's flags end and the command begins.
    */
+  it('collects every --package', ({ expect }) => {
+    expect(parseRunArgs(['--package', 'chezmoi', '--package', 'jq', '--', 'true']))
+      .toHaveProperty('packages', ['chezmoi', 'jq']);
+  });
+
+  it('takes the --setup script', ({ expect }) => {
+    expect(parseRunArgs(['--setup', 'scripts/setup.sh', '--', 'true']))
+      .toHaveProperty('setup', { kind: 'script', path: 'scripts/setup.sh' });
+  });
+
+  it('has no setup script without --setup', ({ expect }) => {
+    expect(parseRunArgs(['--', 'true'])).toHaveProperty('setup', { kind: 'none' });
+  });
+
+  it('rejects a second --setup', ({ expect }) => {
+    expect(() => parseRunArgs(['--setup', 'a.sh', '--setup', 'b.sh', '--', 'true']))
+      .toThrow('--setup');
+  });
+
   it('rejects flags with no -- before the command', ({ expect }) => {
     expect(() => parseRunArgs(['--output', 'dist', 'pnpm', 'test'])).toThrow('--');
   });
@@ -208,6 +232,55 @@ describe.concurrent(executeTermuxRun, () => {
 
     expect(stub.pipeCalls[0]?.consumer.args)
       .toContain('GTB_TERMUX_PACKAGES=git jq mise nodejs npm');
+  });
+
+  it('installs rust for a Cargo workspace', async ({ expect }) => {
+    const stub = stubDeps({ cargo: true });
+
+    await executeTermuxRun(['--', 'true'], stub.deps);
+
+    expect(stub.pipeCalls[0]?.consumer.args.find(arg => arg.startsWith('GTB_TERMUX_PACKAGES=')))
+      .toMatch(/ rust /v);
+  });
+
+  it('installs the extra packages asked for', async ({ expect }) => {
+    const stub = stubDeps();
+
+    await executeTermuxRun(['--package', 'chezmoi', '--', 'true'], stub.deps);
+
+    expect(stub.pipeCalls[0]?.consumer.args.find(arg => arg.startsWith('GTB_TERMUX_PACKAGES=')))
+      .toMatch(/ chezmoi$/v);
+  });
+
+  it('passes the setup script to the container', async ({ expect }) => {
+    const stub = stubDeps({ files: ['scripts/setup.sh'] });
+
+    await executeTermuxRun(['--setup', 'scripts/setup.sh', '--', 'true'], stub.deps);
+
+    expect(stub.pipeCalls[0]?.consumer.args).toContain('GTB_TERMUX_SETUP=scripts/setup.sh');
+  });
+
+  it('rejects a setup script outside the repository', async ({ expect }) => {
+    await expect(executeTermuxRun(['--setup', '../setup.sh', '--', 'true'], stubDeps().deps))
+      .rejects.toThrow('../setup.sh');
+  });
+
+  it('rejects a setup script that does not exist', async ({ expect }) => {
+    const stub = stubDeps({ files: ['setup.sh'], missing: ['setup.sh'] });
+
+    await expect(executeTermuxRun(['--setup', 'setup.sh', '--', 'true'], stub.deps))
+      .rejects.toThrow('setup.sh');
+  });
+
+  /*
+   * Only the listed files reach the container, so an ignored script would be
+   * missing there.
+   */
+  it('rejects a setup script git ignores', async ({ expect }) => {
+    const stub = stubDeps({ files: ['other.sh'] });
+
+    await expect(executeTermuxRun(['--setup', 'setup.sh', '--', 'true'], stub.deps))
+      .rejects.toThrow('setup.sh');
   });
 
   it('installs the pnpm the repository pins', async ({ expect }) => {
