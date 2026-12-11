@@ -1,3 +1,5 @@
+import { localeComparer } from '#src/core/sort.js';
+
 /**
  * The Termux userland image. Its tags name the architecture it runs on.
  */
@@ -179,10 +181,33 @@ const scriptVariables = (options: ContainerRunOptions): readonly string[] => [
 ];
 
 /**
+ * The host's variables the container gets, by name: `CI`, which tools inside
+ * read to behave as they would on the runner, and every turbo setting, which
+ * carries a remote cache's address and credentials. Nothing else crosses, so a
+ * secret in the host's environment stays out of the container.
+ */
+export const forwardedVariables = (env: NodeJS.ProcessEnv): readonly string[] =>
+  Object.entries(env)
+    .filter(([name, value]) => value !== undefined && (name === 'CI' || name.startsWith('TURBO_')))
+    .map(([name]) => name)
+    .toSorted(localeComparer);
+
+/*
+ * A turbo cache on the host's localhost, as caching-for-turbo serves one on a
+ * runner, is reachable only from the host's network.
+ */
+const network = (forward: readonly string[]): readonly string[] =>
+  forward.includes('TURBO_API') ? ['--network', 'host'] : [];
+
+/**
  * Inputs to {@link planContainerRun}.
  */
 export interface ContainerRunOptions {
   readonly command: readonly string[];
+  /**
+   * Host variables passed through by name, from {@link forwardedVariables}.
+   */
+  readonly forward: readonly string[];
   readonly packages: readonly string[];
   readonly pnpm: PnpmSetup;
   readonly tag: string;
@@ -205,9 +230,11 @@ export const planContainerRun = (options: ContainerRunOptions): readonly string[
   '--init',
   '--user',
   'system',
+  ...network(options.forward),
   '-e',
   termuxExec,
   ...scriptVariables(options),
+  ...options.forward.flatMap(name => ['-e', name]),
   `${image}:${options.tag}`,
   'sh',
   '-c',

@@ -14,6 +14,7 @@ import {
   type ContainerRunOptions,
   containerScript,
   containerWorkDir,
+  forwardedVariables,
   imageTag,
   planContainerRun,
   planPnpm,
@@ -75,6 +76,27 @@ describe.concurrent(planPnpm, () => {
   });
 });
 
+describe.concurrent(forwardedVariables, () => {
+  it('forwards CI', ({ expect }) => {
+    expect(forwardedVariables({ CI: 'true' })).toStrictEqual(['CI']);
+  });
+
+  it('forwards every turbo setting', ({ expect }) => {
+    const env = { TURBO_API: faker.internet.url(), TURBO_TOKEN: faker.string.alphanumeric(20) };
+
+    expect(forwardedVariables(env)).toStrictEqual(['TURBO_API', 'TURBO_TOKEN']);
+  });
+
+  it('leaves out every other variable', ({ expect }) => {
+    expect(forwardedVariables({ GITHUB_TOKEN: faker.string.alphanumeric(20), HOME: '/root' }))
+      .toStrictEqual([]);
+  });
+
+  it('leaves out a variable with no value', ({ expect }) => {
+    expect(forwardedVariables({ CI: undefined })).toStrictEqual([]);
+  });
+});
+
 /**
  * The libraries an `LD_PRELOAD=` argument in `args` names.
  */
@@ -85,6 +107,7 @@ describe.concurrent(planContainerRun, () => {
   const command = ['pnpm', 'run', 'build:ci'];
   const base = {
     command,
+    forward: [],
     packages: ['nodejs'],
     pnpm: { kind: 'absent' },
     tag: 'aarch64',
@@ -105,6 +128,29 @@ describe.concurrent(planContainerRun, () => {
 
     expect(planContainerRun({ ...base, pnpm: { kind: 'pinned', version } }))
       .toContain(`GTB_PNPM_VERSION=${version}`);
+  });
+
+  /*
+   * docker reads a bare `-e NAME` from its own environment, so a token never
+   * appears on a command line, where /proc exposes it to the host.
+   */
+  it('passes forwarded variables by name alone', ({ expect }) => {
+    const args = planContainerRun({ ...base, forward: ['TURBO_TOKEN'] });
+
+    expect(args[args.indexOf('TURBO_TOKEN') - 1]).toBe('-e');
+  });
+
+  /*
+   * caching-for-turbo serves the cache on the runner's localhost.
+   */
+  it('joins the host network to reach a turbo cache', ({ expect }) => {
+    const args = planContainerRun({ ...base, forward: ['TURBO_API'] });
+
+    expect(args[args.indexOf('--network') + 1]).toBe('host');
+  });
+
+  it('keeps a network of its own without a turbo cache', ({ expect }) => {
+    expect(planContainerRun({ ...base, forward: ['CI'] })).not.toContain('--network');
   });
 
   it('passes no pnpm version when none is pinned', ({ expect }) => {

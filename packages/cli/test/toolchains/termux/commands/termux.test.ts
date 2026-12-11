@@ -21,6 +21,7 @@ interface PipeCall {
 interface StubOptions {
   readonly architecture?: string;
   readonly declared?: DeclaredPackageManager;
+  readonly env?: NodeJS.ProcessEnv;
   readonly files?: readonly string[];
   readonly missing?: readonly string[];
   /**
@@ -53,6 +54,7 @@ const stubDeps = (options: StubOptions = {}): StubDeps => {
     deps: {
       capture: (command, args) => Promise.resolve(answer(command, args)),
       detect: dir => Promise.resolve(dir === root ? options.declared : undefined),
+      env: options.env ?? {},
       exists: file => !missing.has(file),
       pipe: (producer, consumer, pipeOptions) => {
         pipeCalls.push({ consumer, options: pipeOptions, producer });
@@ -151,6 +153,14 @@ describe.concurrent(executeTermuxRun, () => {
     await executeTermuxRun(['--', 'true'], stub.deps);
 
     expect(stub.pipeCalls[0]?.consumer.args).toContain('termux/termux-docker:x86_64');
+  });
+
+  it('forwards the host\'s turbo cache settings', async ({ expect }) => {
+    const stub = stubDeps({ env: { TURBO_API: faker.internet.url() } });
+
+    await executeTermuxRun(['--', 'true'], stub.deps);
+
+    expect(stub.pipeCalls[0]?.consumer.args).toContain('TURBO_API');
   });
 
   it('installs the base packages', async ({ expect }) => {
