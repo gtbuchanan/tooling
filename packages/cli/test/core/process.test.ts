@@ -1,7 +1,8 @@
-import { realpathSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
+import path from 'node:path';
 import { faker } from '@faker-js/faker';
 import { describe, it } from 'vitest';
-import { capture, execute, resolveExitCode, run, trySpawn } from '#src/core/process.js';
+import { capture, execute, pipe, resolveExitCode, run, trySpawn } from '#src/core/process.js';
 import { createTempDir } from '#test/helpers.js';
 
 /*
@@ -188,6 +189,41 @@ describe.concurrent(run, () => {
       args: ['-e', script],
       env: { ...process.env, GTB_RUN_TEST: value },
     })).resolves.toBeUndefined();
+  });
+});
+
+describe.concurrent(pipe, () => {
+  const echo = { args: ['-e', 'process.stdin.pipe(process.stdout)'], command: process.execPath };
+  const exit = (code: number) => ({
+    args: ['-e', `process.stdin.resume().on("end", () => process.exit(${String(code)}))`],
+    command: process.execPath,
+  });
+
+  it('feeds the producer\'s output to the consumer', async ({ expect }) => {
+    const input = faker.lorem.sentence();
+    const file = path.join(createTempDir(), 'received');
+    const consumer = {
+      args: ['-e', `process.stdin.pipe(require("fs").createWriteStream(${JSON.stringify(file)}))`],
+      command: process.execPath,
+    };
+
+    await pipe(echo, consumer, { input });
+
+    expect(readFileSync(file, 'utf8')).toBe(input);
+  });
+
+  it('rejects when the consumer exits non-zero', async ({ expect }) => {
+    await expect(pipe(echo, exit(3), { input: 'x' })).rejects.toThrow('exited with code 3');
+  });
+
+  it('rejects when the producer exits non-zero', async ({ expect }) => {
+    await expect(pipe(exit(4), echo, { input: 'x' })).rejects.toThrow('exited with code 4');
+  });
+
+  it('rejects when the consumer cannot be spawned', async ({ expect }) => {
+    const missing = { args: [], command: 'gtb-no-such-binary-xyz' };
+
+    await expect(pipe(echo, missing, { input: 'x' })).rejects.toThrow(/./v);
   });
 });
 
