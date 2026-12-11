@@ -43,11 +43,13 @@ export interface TermuxRunDeps {
   readonly pipe: (producer: PipeEnd, consumer: PipeEnd, options: PipeOptions) => Promise<void>;
 }
 
-/*
- * The package manager the repository declares, looking no further up than
- * its root, as discovery does.
+/**
+ * The package manager the repository at `dir` declares, looking no further
+ * up than `dir`, as discovery does.
  */
-const detectDeclared = async (dir: string): Promise<DeclaredPackageManager | undefined> =>
+export const detectDeclared = async (
+  dir: string,
+): Promise<DeclaredPackageManager | undefined> =>
   (await detect({ cwd: dir, stopDir: dir })) ?? undefined;
 
 const defaultDeps: TermuxRunDeps = { capture, detect: detectDeclared, exists: existsSync, pipe };
@@ -61,11 +63,15 @@ const defaultDeps: TermuxRunDeps = { capture, detect: detectDeclared, exists: ex
  * container write back into the checkout. Listing the files through git also
  * leaves out everything ignored, the host platform's `node_modules` and build
  * output among it, at every depth.
+ *
+ * Resolves the command's exit code, so a caller sees the code it would have
+ * seen running the command directly. A failure outside the container, such
+ * as tar's or the daemon lookup's, rejects instead.
  */
 export const executeTermuxRun = async (
   rawArgs: readonly string[],
   deps: TermuxRunDeps = defaultDeps,
-): Promise<void> => {
+): Promise<number> => {
   const command = resolveCommand(rawArgs);
   const tag = imageTag(await deps.capture('docker', ['info', '--format', '{{.Architecture}}']));
   const root = await deps.capture('git', ['rev-parse', '--show-toplevel']);
@@ -76,23 +82,24 @@ export const executeTermuxRun = async (
   const files = treeFiles(listing, file => deps.exists(path.join(root, file)));
   const pnpm = planPnpm(await deps.detect(root));
 
-  await deps.pipe(
-    { args: ['-c', '-f', '-', '-C', root, '--null', '-T', '-'], command: 'tar' },
-    {
-      args: planContainerRun({ command, packages: basePackages, pnpm, tag }),
-      command: 'docker',
-    },
-    { input: files.join('\0') },
-  );
-};
+  try {
+    await deps.pipe(
+      { args: ['-c', '-f', '-', '-C', root, '--null', '-T', '-'], command: 'tar' },
+      {
+        args: planContainerRun({ command, packages: basePackages, pnpm, tag }),
+        command: 'docker',
+      },
+      { input: files.join('\0') },
+    );
+  } catch (error) {
+    if (error instanceof CommandFailedError && error.command === 'docker') {
+      return error.exitCode;
+    }
+    throw error;
+  }
 
-/**
- * The exit code gtb takes from `error`: the container's, when the command run
- * inside it failed, so a caller sees the code it would have seen running the
- * command directly. Any other failure has no code to pass on.
- */
-export const containerExitCode = (error: unknown): number | undefined =>
-  error instanceof CommandFailedError && error.command === 'docker' ? error.exitCode : undefined;
+  return 0;
+};
 
 const run = defineCommand({
   meta: {
@@ -100,15 +107,7 @@ const run = defineCommand({
     name: 'run',
   },
   run: async ({ rawArgs }) => {
-    try {
-      await executeTermuxRun(rawArgs);
-    } catch (error) {
-      const exitCode = containerExitCode(error);
-      if (exitCode === undefined) {
-        throw error;
-      }
-      process.exitCode = exitCode;
-    }
+    process.exitCode = await executeTermuxRun(rawArgs);
   },
 });
 
