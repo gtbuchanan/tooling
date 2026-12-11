@@ -55,8 +55,9 @@ export const treeFiles = (
  * the command from there.
  *
  * It reads its configuration from the environment: `GTB_TERMUX_PACKAGES`,
- * the space-separated packages to install, and `GTB_PNPM_VERSION`, the pnpm
- * to install from npm, if any.
+ * the space-separated packages to install, `GTB_PNPM_VERSION`, the pnpm to
+ * install from npm, if any, and `GTB_TERMUX_OUTPUTS`, the space-separated
+ * paths to copy out once the command ends.
  *
  * - The tree is unpacked first, before anything else can read stdin.
  * - With no mirror chosen, pkg picks one at random from every mirror Termux
@@ -77,11 +78,18 @@ export const treeFiles = (
  *   through git, and without one hashes every file, the `node_modules` each
  *   install rewrites among them, so nothing spanning the root would hit its
  *   cache.
+ * - The outputs directory exists from the start, so a run that fails before
+ *   the command, in the install say, still leaves something to copy out.
+ * - The outputs are copied to {@link containerOutputsDir} whether the command
+ *   passed or failed, since a failed run's test results are the ones worth
+ *   reading, and the script then exits with the command's code. Each output
+ *   is left unquoted, so the shell expands globs in it from the tree's root.
  */
 export const containerScript = `set -eu
 work=$1
 shift
-mkdir -p "$work"
+out="$work-outputs"
+mkdir -p "$work" "$out"
 tar -C "$work" -xf -
 cd "$work"
 
@@ -111,8 +119,23 @@ git add -A
 git -c user.name=gtb -c user.email=gtb@localhost -c commit.gpgsign=false \\
   commit -q --no-verify -m 'Snapshot of the tree under test'
 
-exec "$@"
+status=0
+"$@" || status=$?
+
+for match in \${GTB_TERMUX_OUTPUTS:-}; do
+  [ -e "$match" ] || continue
+  mkdir -p "$out/$(dirname "$match")"
+  cp -R "$match" "$out/$(dirname "$match")/"
+done
+
+exit "$status"
 `;
+
+/**
+ * Where the container script leaves the outputs it was asked for, at the same
+ * paths they had under {@link containerWorkDir}.
+ */
+export const containerOutputsDir = `${containerWorkDir}-outputs`;
 
 /*
  * termux-exec ships in the image, but its postinst can't arm it in a
@@ -169,6 +192,9 @@ const scriptVariables = (options: ContainerRunOptions): readonly string[] => [
   '-e',
   `GTB_TERMUX_PACKAGES=${options.packages.join(' ')}`,
   ...(options.pnpm.kind === 'pinned' ? ['-e', `GTB_PNPM_VERSION=${options.pnpm.version}`] : []),
+  ...(options.outputs.kind === 'copy'
+    ? ['-e', `GTB_TERMUX_OUTPUTS=${options.outputs.paths.join(' ')}`]
+    : []),
 ];
 
 /**
@@ -191,6 +217,21 @@ const network = (forward: readonly string[]): readonly string[] =>
   forward.includes('TURBO_API') ? ['--network', 'host'] : [];
 
 /**
+ * Whether the run leaves outputs to copy back, and so needs a container that
+ * outlives the command, under a name to copy them from.
+ */
+export type OutputsPlan =
+  | { readonly kind: 'copy'; readonly name: string; readonly paths: readonly string[] }
+  | { readonly kind: 'none' };
+
+/*
+ * How the container is kept: removed once it exits, or named and left for
+ * the host to copy outputs from and then remove.
+ */
+const lifetime = (outputs: OutputsPlan): readonly string[] =>
+  outputs.kind === 'copy' ? ['--name', outputs.name] : ['--rm'];
+
+/**
  * Inputs to {@link planContainerRun}.
  */
 export interface ContainerRunOptions {
@@ -199,6 +240,7 @@ export interface ContainerRunOptions {
    * Host variables passed through by name, from {@link forwardedVariables}.
    */
   readonly forward: readonly string[];
+  readonly outputs: OutputsPlan;
   readonly packages: readonly string[];
   readonly pnpm: PnpmSetup;
   readonly tag: string;
@@ -216,7 +258,7 @@ export interface ContainerRunOptions {
  */
 export const planContainerRun = (options: ContainerRunOptions): readonly string[] => [
   'run',
-  '--rm',
+  ...lifetime(options.outputs),
   '-i',
   '--init',
   '--user',

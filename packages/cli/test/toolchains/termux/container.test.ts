@@ -12,6 +12,7 @@ import { describe, it } from 'vitest';
 import { pipe } from '#src/core/process.js';
 import {
   type ContainerRunOptions,
+  type OutputsPlan,
   containerScript,
   containerWorkDir,
   forwardedVariables,
@@ -102,6 +103,7 @@ describe.concurrent(planContainerRun, () => {
   const base = {
     command,
     forward: [],
+    outputs: { kind: 'none' },
     packages: ['nodejs'],
     pnpm: { kind: 'absent' },
     tag: 'aarch64',
@@ -145,6 +147,31 @@ describe.concurrent(planContainerRun, () => {
 
   it('keeps a network of its own without a turbo cache', ({ expect }) => {
     expect(planContainerRun({ ...base, forward: ['CI'] })).not.toContain('--network');
+  });
+
+  it('removes the container when no outputs are wanted', ({ expect }) => {
+    const args = planContainerRun(base);
+
+    expect([args.includes('--rm'), args.includes('--name')]).toStrictEqual([true, false]);
+  });
+
+  /*
+   * The host copies the outputs from the stopped container, so it has to
+   * outlive the command, under a name the host knows.
+   */
+  it('keeps a named container to copy outputs from', ({ expect }) => {
+    const name = `gtb-termux-${faker.string.alphanumeric(8)}`;
+    const args = planContainerRun({ ...base, outputs: { kind: 'copy', name, paths: ['dist'] } });
+
+    expect([args[args.indexOf('--name') + 1], args.includes('--rm')]).toStrictEqual([name, false]);
+  });
+
+  it('passes the outputs to copy', ({ expect }) => {
+    const paths = ['dist', 'packages/*/dist'];
+    const outputs: OutputsPlan = { kind: 'copy', name: 'gtb-termux', paths };
+
+    expect(planContainerRun({ ...base, outputs }))
+      .toContain('GTB_TERMUX_OUTPUTS=dist packages/*/dist');
   });
 
   it('passes no pnpm version when none is pinned', ({ expect }) => {
@@ -337,6 +364,68 @@ describe.skipIf(process.platform === 'win32')('containerScript', () => {
     await sandbox.run(['true']);
 
     expect(sandbox.log().filter(line => line.startsWith('npm '))).toStrictEqual([]);
+  });
+
+  it('copies the requested outputs beside the tree', async ({ expect }) => {
+    const sandbox = scriptSandbox(faker.lorem.word());
+    const content = faker.lorem.sentence();
+    const write = `mkdir -p dist/coverage && printf %s '${content}' > dist/coverage/lcov.info`;
+
+    await sandbox.run(['sh', '-c', write], { GTB_TERMUX_OUTPUTS: 'dist/coverage' });
+
+    const copied = path.join(`${sandbox.work}-outputs`, 'dist', 'coverage', 'lcov.info');
+
+    expect(readFileSync(copied, 'utf8')).toBe(content);
+  });
+
+  it('expands globs in the outputs', async ({ expect }) => {
+    const sandbox = scriptSandbox(faker.lorem.word());
+    const write = 'mkdir -p packages/a/dist && touch packages/a/dist/out.txt';
+
+    await sandbox.run(['sh', '-c', write], { GTB_TERMUX_OUTPUTS: 'packages/*/dist' });
+
+    expect(existsSync(path.join(`${sandbox.work}-outputs`, 'packages', 'a', 'dist', 'out.txt')))
+      .toBe(true);
+  });
+
+  it('skips an output the command did not write', async ({ expect }) => {
+    const sandbox = scriptSandbox(faker.lorem.word());
+
+    await expect(sandbox.run(['true'], { GTB_TERMUX_OUTPUTS: 'dist/missing' })).resolves
+      .toBeUndefined();
+  });
+
+  /*
+   * A failed test run's results are the ones worth reading.
+   */
+  it('copies the outputs of a failed command', async ({ expect }) => {
+    const sandbox = scriptSandbox(faker.lorem.word());
+    const write = 'mkdir -p dist && touch dist/results.xml && exit 3';
+
+    await expect(sandbox.run(['sh', '-c', write], { GTB_TERMUX_OUTPUTS: 'dist' }))
+      .rejects.toMatchObject({ exitCode: 3 });
+
+    expect(existsSync(path.join(`${sandbox.work}-outputs`, 'dist', 'results.xml'))).toBe(true);
+  });
+
+  /*
+   * The host copies the directory out after every run, and a missing one
+   * would fail that copy and hide why the run failed.
+   */
+  it('leaves an outputs directory when provisioning fails', async ({ expect }) => {
+    const sandbox = scriptSandbox(faker.lorem.word());
+
+    await expect(sandbox.run(['true'], { PKG_FAILURES: '4' }))
+      .rejects.toMatchObject({ exitCode: 1 });
+
+    expect(existsSync(`${sandbox.work}-outputs`)).toBe(true);
+  });
+
+  it('exits with the command\'s code after copying', async ({ expect }) => {
+    const sandbox = scriptSandbox(faker.lorem.word());
+
+    await expect(sandbox.run(['sh', '-c', 'exit 3'], { GTB_TERMUX_OUTPUTS: 'dist' }))
+      .rejects.toMatchObject({ exitCode: 3 });
   });
 
   /*
