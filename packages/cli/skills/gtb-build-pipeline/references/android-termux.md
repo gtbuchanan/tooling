@@ -1,6 +1,6 @@
 # Android-Termux setup
 
-Two issues are specific to Termux, getting a turbo that runs and getting it to spawn `pnpm`, and a third (memory pressure) applies to any low-memory host. The [`@gtbuchanan/pnpm-termux-shim` README](https://github.com/gtbuchanan/tooling/tree/main/packages/pnpm-termux-shim#readme) explains the first two; what follows is what to do.
+Two issues are specific to Termux, getting a turbo that runs and getting it to spawn `pnpm`, and a third (memory pressure) applies to any low-memory host. The [`@gtbuchanan/pnpm-termux-shim` README](https://github.com/gtbuchanan/tooling/tree/main/packages/pnpm-termux-shim#readme) explains the first two; what follows is what to do. To run a command in a Termux userland from a host that isn't a device, see [`gtb termux run`](termux-run.md).
 
 **1. Getting a turbo that runs.** Depend on turbo `^2.10.8`, whose npm launcher starts on Android. A repo still using the Termux-packaged turbo (`pkg install turbo`) should bump turbo rather than keep it: that package lags upstream and rejects keys `gtb sync` writes into `turbo.json`.
 

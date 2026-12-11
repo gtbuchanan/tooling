@@ -7,6 +7,7 @@ export const rootNames = {
   prepare: 'prepare',
   publish: 'publish',
   sync: 'sync',
+  termux: 'termux',
   turbo: 'turbo',
   verify: 'verify',
   version: 'version',
