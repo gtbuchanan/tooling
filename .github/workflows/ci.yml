@@ -6,7 +6,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # hk-config has consumers pin npm:renovate for its renovate-config step,
+      # which only pre-commit.yml runs. Every job here passes the same set, so
+      # they share one mise cache.
       - uses: gtbuchanan/tooling/.github/actions/mise-setup@main
+        with:
+          disable-tools: npm:renovate
 
       - uses: gtbuchanan/tooling/.github/actions/turbo-run@main
         with:
@@ -69,6 +74,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: gtbuchanan/tooling/.github/actions/mise-setup@main
+        with:
+          disable-tools: npm:renovate
 
       # The coverage uploads glob both the root and the `packages/*` layout, so
       # each artifact is rooted at the least common ancestor of the two — the
@@ -197,6 +204,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: gtbuchanan/tooling/.github/actions/mise-setup@main
+        with:
+          disable-tools: npm:renovate
 
       - uses: gtbuchanan/tooling/.github/actions/pnpm-tasks@main
 
@@ -215,6 +224,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: gtbuchanan/tooling/.github/actions/mise-setup@main
+        with:
+          disable-tools: npm:renovate
 
       - uses: gtbuchanan/tooling/.github/actions/turbo-run@main
         with:
@@ -244,6 +255,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: gtbuchanan/tooling/.github/actions/mise-setup@main
+        with:
+          disable-tools: npm:renovate
 
       # Each e2e fixture runs its own `npm install` into a temp project, so
       # without a warm npm cache every fixture re-downloads the same
@@ -277,6 +290,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: gtbuchanan/tooling/.github/actions/mise-setup@main
+        with:
+          disable-tools: npm:renovate
 
       - uses: gtbuchanan/tooling/.github/actions/turbo-run@main
         with:
