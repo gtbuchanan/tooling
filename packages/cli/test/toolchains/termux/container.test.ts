@@ -75,6 +75,12 @@ describe.concurrent(planPnpm, () => {
   });
 });
 
+/**
+ * The libraries an `LD_PRELOAD=` argument in `args` names.
+ */
+const preloaded = (args: readonly string[]): readonly string[] =>
+  args.find(arg => arg.startsWith('LD_PRELOAD='))?.slice('LD_PRELOAD='.length).split(':') ?? [];
+
 describe.concurrent(planContainerRun, () => {
   const command = ['pnpm', 'run', 'build:ci'];
   const base = {
@@ -122,8 +128,18 @@ describe.concurrent(planContainerRun, () => {
    * the first one for `#!/usr/bin/env` shebangs to resolve.
    */
   it('arms termux-exec from the first process', ({ expect }) => {
-    expect(planContainerRun(base))
-      .toContain('LD_PRELOAD=/data/data/com.termux/files/usr/lib/libtermux-exec.so');
+    expect(preloaded(planContainerRun(base)))
+      .toContain('/data/data/com.termux/files/usr/lib/libtermux-exec.so');
+  });
+
+  /*
+   * unrs-resolver's android-arm64 binding, which eslint-plugin-import-x
+   * loads, needs __emutls_get_address. Bionic's libc doesn't export it, and
+   * libc++_shared does.
+   */
+  it('preloads libc++ for native bindings that need it', ({ expect }) => {
+    expect(preloaded(planContainerRun(base)))
+      .toContain('/data/data/com.termux/files/usr/lib/libc++_shared.so');
   });
 
   it('keeps stdin open for the streamed tree', ({ expect }) => {
