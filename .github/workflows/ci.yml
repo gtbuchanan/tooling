@@ -127,7 +127,10 @@ jobs:
 
       # Every leg is attempted before the step fails, so one rejected upload
       # doesn't keep the others from Codecov. A leg's files are removed after
-      # its upload, so the next leg's task finds only its own reports.
+      # its upload, so the next leg's task finds only its own reports. A
+      # pattern matching one artifact extracts it into the directory itself
+      # rather than a directory named for it, so a single-OS caller's lone leg
+      # is the download directory.
       - env:
           CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN || steps.oidc.outputs.token }}
           COVERAGE_DIR: ${{ runner.temp }}/coverage
@@ -136,12 +139,17 @@ jobs:
         name: Upload each leg's coverage
         run: |
           status=0
-          for leg in "$COVERAGE_DIR"/coverage-*/; do
+          legs=("$COVERAGE_DIR"/coverage-*/)
+          if [ ! -d "${legs[0]}" ]; then
+            legs=("$COVERAGE_DIR/")
+          fi
+          for leg in "${legs[@]}"; do
             name=$(basename "$leg")
-            echo "::group::${name#coverage-}"
+            label=${name#coverage-}
+            echo "::group::${label}"
             cp -R "$leg". .
             if ! pnpm dlx "turbo@${TURBO_VERSION}" run coverage:codecov:upload; then
-              echo "::error::Coverage upload failed for ${name#coverage-}"
+              echo "::error::Coverage upload failed for ${label}"
               status=1
             fi
             (cd "$leg" && find . -type f) | while IFS= read -r file; do
