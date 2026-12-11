@@ -2,90 +2,15 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { faker } from '@faker-js/faker';
 import { describe, it } from 'vitest';
-import { CommandFailedError, type PipeEnd, type PipeOptions } from '#src/core/process.js';
+import { CommandFailedError } from '#src/core/process.js';
 import {
-  type TermuxRunDeps,
   detectDeclared,
   executeTermuxRun,
   parseRunArgs,
 } from '#src/toolchains/termux/commands/termux.js';
 import { containerOutputsDir } from '#src/toolchains/termux/container-script.js';
-import type { DeclaredPackageManager } from '#src/toolchains/termux/container.js';
 import { createTempDir } from '#test/helpers.js';
-
-interface PipeCall {
-  readonly consumer: PipeEnd;
-  readonly options: PipeOptions;
-  readonly producer: PipeEnd;
-}
-
-interface StubOptions {
-  readonly architecture?: string;
-  /**
-   * Whether the repository root holds a Cargo.toml. Every other file exists
-   * unless listed in `missing`.
-   */
-  readonly cargo?: boolean;
-  readonly containerName?: string;
-  readonly declared?: DeclaredPackageManager;
-  readonly env?: NodeJS.ProcessEnv;
-  readonly files?: readonly string[];
-  readonly missing?: readonly string[];
-  /**
-   * What the pipe rejects with; it resolves when omitted.
-   */
-  readonly pipeError?: Error;
-  readonly root?: string;
-}
-
-interface StubDeps {
-  readonly deps: TermuxRunDeps;
-  readonly pipeCalls: readonly PipeCall[];
-  /**
-   * Each `run`, as the command followed by its arguments.
-   */
-  readonly runCalls: readonly (readonly string[])[];
-}
-
-/**
- * Answers `docker info`, `git rev-parse` and `git ls-files` from the options,
- * and records each pipe and run.
- */
-const stubDeps = (options: StubOptions = {}): StubDeps => {
-  const root = options.root ?? path.join(path.sep, 'repo');
-  const missing = new Set((options.missing ?? []).map(file => path.join(root, file)));
-  const pipeCalls: PipeCall[] = [];
-  const runCalls: (readonly string[])[] = [];
-  const answer = (command: string, args: readonly string[]): string => {
-    if (command === 'docker') return options.architecture ?? 'aarch64';
-    if (args.includes('rev-parse')) return root;
-    return (options.files ?? []).map(file => `${file}\0`).join('');
-  };
-
-  return {
-    deps: {
-      capture: (command, args) => Promise.resolve(answer(command, args)),
-      containerName: () => options.containerName ?? 'gtb-termux-test',
-      detect: dir => Promise.resolve(dir === root ? options.declared : undefined),
-      env: options.env ?? {},
-      exists: file => (file === path.join(root, 'Cargo.toml')
-        ? options.cargo === true
-        : !missing.has(file)),
-      pipe: (producer, consumer, pipeOptions) => {
-        pipeCalls.push({ consumer, options: pipeOptions, producer });
-        return options.pipeError === undefined
-          ? Promise.resolve()
-          : Promise.reject(options.pipeError);
-      },
-      run: (command, runOptions) => {
-        runCalls.push([command, ...(runOptions?.args ?? [])]);
-        return Promise.resolve();
-      },
-    },
-    pipeCalls,
-    runCalls,
-  };
-};
+import { stubDeps } from '#test/toolchains/termux/commands/stub-deps.js';
 
 /**
  * A repository directory whose package.json pins pnpm at `version`.
@@ -162,6 +87,11 @@ describe.concurrent(parseRunArgs, () => {
 
   it('has no setup script without --setup', ({ expect }) => {
     expect(parseRunArgs(['--', 'true'])).toHaveProperty('setup', { kind: 'none' });
+  });
+
+  it('runs natively where it can unless told --docker', ({ expect }) => {
+    expect([parseRunArgs(['--', 'true']).runtime, parseRunArgs(['--docker', '--', 'true']).runtime])
+      .toStrictEqual(['auto', 'docker']);
   });
 
   it('rejects a second --setup', ({ expect }) => {
