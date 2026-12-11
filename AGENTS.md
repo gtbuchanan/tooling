@@ -603,7 +603,12 @@ Composite actions:
   drift, and points rustup's homes and the .NET root into the data dir,
   since both install outside it and a cache hit would otherwise restore
   only mise's links to them. Called as the first step of every job that
-  needs mise tools.
+  needs mise tools. Its `disable-tools` input exports `MISE_DISABLE_TOOLS`
+  for the rest of the job and adds the set to the cache key, restore key
+  included: a subset job saving under the full key would leave full jobs
+  re-installing what it skipped, and `mise prune` keeps disabled tools, so
+  restoring a full archive would carry them in the subset's lineage
+  indefinitely. Locked installs accept a disabled tool.
 - **`turbo-run`** — Runs a turbo task, skipping `pnpm install` when
   turbo remote cache covers all tasks. Resolves the locked turbo version,
   dry-runs to check cache status, and delegates to `pnpm-tasks` for the

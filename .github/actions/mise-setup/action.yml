@@ -1,5 +1,11 @@
 ---
 description: Install and cache mise-managed dev tools with partial-restore caching
+inputs:
+  disable-tools:
+    default: ''
+    description: >-
+      Comma-separated tools to skip, exported as MISE_DISABLE_TOOLS for the
+      rest of the job (e.g. npm:renovate)
 name: mise Setup
 outputs:
   cache-hit:
@@ -48,14 +54,46 @@ runs:
         echo "os-release=${os_release}" >> "$GITHUB_OUTPUT"
       shell: bash
 
+    # mise reads MISE_DISABLE_TOOLS on every invocation, shims included, so it
+    # goes into GITHUB_ENV for every later step, not only `mise install`. A
+    # MISE_DISABLE_TOOLS the caller already set applies when the input is
+    # empty. The two disagreeing fails rather than one silently winning.
+    #
+    # The set is sorted and joined with `+` for the cache key, which can't
+    # hold a comma.
+    - env:
+        REQUESTED: ${{ inputs.disable-tools }}
+      id: disabled
+      name: Resolve disabled tools
+      run: |
+        normalize() { tr ',' '\n' <<<"$1" | tr -d '[:blank:]' | sed '/^$/d' | sort -u; }
+        requested="$(normalize "${REQUESTED}")"
+        inherited="$(normalize "${MISE_DISABLE_TOOLS:-}")"
+        if [ -n "${requested}" ] && [ -n "${inherited}" ] && [ "${requested}" != "${inherited}" ]; then
+          echo "::error title=mise Setup::disable-tools (${REQUESTED}) conflicts with MISE_DISABLE_TOOLS (${MISE_DISABLE_TOOLS}). Set one or the other."
+          exit 1
+        fi
+        if [ -n "${requested}" ]; then
+          echo "MISE_DISABLE_TOOLS=$(paste -sd , <<<"${requested}")" >> "$GITHUB_ENV"
+        fi
+        effective="${requested:-${inherited}}"
+        echo "cache-segment=$(paste -sd + <<<"${effective:-none}")" >> "$GITHUB_OUTPUT"
+      shell: bash
+
+    # The disabled set is a key segment because a job that skips tools saves a
+    # subset, and saved under the key full jobs hit exactly, it would leave
+    # them re-installing the missing tools on every run. The restore key stays
+    # within the same set: `mise prune` keeps disabled tools, so a subset job
+    # restoring a full archive would carry the tools it skips indefinitely.
+    # The `~` closes the segment so one set isn't a prefix of another.
     - id: cache
       name: Restore mise data
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        key: mise-${{ steps.platform.outputs.os-release }}-${{ runner.arch }}-${{ hashFiles('mise.lock', '.config/mise.lock') }}
+        key: mise-${{ steps.platform.outputs.os-release }}-${{ runner.arch }}-${{ steps.disabled.outputs.cache-segment }}~${{ hashFiles('mise.lock', '.config/mise.lock') }}
         path: ${{ runner.temp }}/.mise
         restore-keys: |
-          mise-${{ steps.platform.outputs.os-release }}-${{ runner.arch }}-
+          mise-${{ steps.platform.outputs.os-release }}-${{ runner.arch }}-${{ steps.disabled.outputs.cache-segment }}~
 
     # mise-action unzips mise under os.tmpdir() then renames (io.mv) the binary
     # into MISE_DATA_DIR. On Windows os.tmpdir() is on C: but MISE_DATA_DIR sits
