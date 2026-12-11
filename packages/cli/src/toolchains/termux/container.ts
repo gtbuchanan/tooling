@@ -45,10 +45,19 @@ export const treeFiles = (
   lsFiles.split('\0').filter(file => file !== '' && isPresent(file));
 
 /*
- * termux-exec ships in the image, but its postinst can't arm it in a
- * container: it reads an Android build property getprop doesn't answer there.
+ * Libraries every process in the container loads first, both shipped in the
+ * bare image so they're there before anything installs:
+ *
+ * - libc++_shared, for unrs-resolver 1.13's android-arm64 binding, which
+ *   eslint-plugin-import-x loads. It needs __emutls_get_address, which
+ *   bionic's libc doesn't export; without it the binding fails to load and
+ *   reports itself missing. A Termux device carries the same preload in its
+ *   shell profile. https://github.com/unrs/unrs-resolver/issues/236
+ * - termux-exec, whose postinst can't arm it in a container: it reads an
+ *   Android build property getprop doesn't answer there.
  */
-const termuxExec = 'LD_PRELOAD=/data/data/com.termux/files/usr/lib/libtermux-exec.so';
+const termuxExec = 'LD_PRELOAD=/data/data/com.termux/files/usr/lib/libc++_shared.so' +
+  ':/data/data/com.termux/files/usr/lib/libtermux-exec.so';
 
 /**
  * The packages every container gets: node and npm for the workspace, git for
