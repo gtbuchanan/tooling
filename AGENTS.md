@@ -20,7 +20,7 @@ default.json           — Shareable Renovate preset (consumed via `github>gtbuc
     mise-setup/          — Composite action: install + cache mise tools
     pnpm-resolve-pinned/ — Composite action: resolve locked version without install
     pnpm-tasks/          — Composite action: cache pnpm store, install deps
-    turbo-run/           — Composite action: run turbo task, skip install on cache hit
+    turbo-run/           — Composite action: run turbo task, skip install and Cargo cache on cache hit
     upload-artifact/     — Composite action: upload an artifact on GitHub or Forgejo
     version-check/       — Composite action: dependency-review.yml's Version Check script
   codecov.yml                  — Hand-authored; carryforward via flag_management.default_rules, gating via the two repo-wide coverage.status checks
@@ -434,6 +434,11 @@ both the input's default and each caller's value. The
 label also has to exist on the Forgejo runners these workflows target, so
 register it there before taking a bump.
 
+**Forgejo runner v13.2.2 or later.** Earlier runners let a job reached
+through `workflow_call` write pull-request caches into the scope pushes
+restore from (forgejo/runner#1793). Pushes to any branch still share that
+scope, so only accounts with write access reach the default branch's caches.
+
 Every job that needs Node, pnpm, hk, or pkl prepends `mise-setup`, which
 installs the exact versions pinned in `mise.toml` / `mise.lock`. Tool
 caching is owned by `mise-setup` (mise data dir) and `pnpm-tasks`
@@ -654,20 +659,24 @@ Composite actions:
   `MISE_LOCKED=1` so `mise install` fails on `mise.toml` ↔ `mise.lock`
   drift, and points rustup's homes and the .NET root into the data dir,
   since both install outside it and a cache hit would otherwise restore
-  only mise's links to them. Called as the first step of every job that
-  needs mise tools. Its `disable-tools` input exports `MISE_DISABLE_TOOLS`
-  for the rest of the job and adds the set to the cache key, restore key
-  included: a subset job saving under the full key would leave full jobs
-  re-installing what it skipped, and `mise prune` keeps disabled tools, so
-  restoring a full archive would carry them in the subset's lineage
-  indefinitely. Locked installs accept a disabled tool.
+  only mise's links to them. Of `CARGO_HOME` it caches only `bin/`, since
+  `turbo-run` caches the downloaded crates. Called as the first step of
+  every job that needs mise tools. Its `disable-tools` input exports
+  `MISE_DISABLE_TOOLS` for the rest of the job and adds the set to the cache
+  key, restore key included: a subset job saving under the full key would
+  leave full jobs re-installing what it skipped, and `mise prune` keeps
+  disabled tools, so restoring a full archive would carry them in the
+  subset's lineage indefinitely. Locked installs accept a disabled tool.
 - **`turbo-run`** — Runs a turbo task, skipping `pnpm install` when
   turbo remote cache covers all tasks. Resolves the locked turbo version,
   dry-runs to check cache status, and delegates to `pnpm-tasks` for the
-  install path. Used by all CI jobs. Where gtb's mise aggregate of that
-  name has members, the repository's own tasks named into its categories,
-  it installs and runs `mise run <task>` instead, which runs turbo's
-  namesake and then those tasks. A repository adding none keeps the
+  install path. On that miss, with a root `Cargo.lock`, it caches Cargo's
+  dependency builds through `Swatinem/rust-cache`, and it sets
+  `CARGO_INCREMENTAL=0` up front because gtb's Rust tasks hash it. Used by
+  all CI jobs. Where gtb's mise aggregate of that name has members, the
+  repository's own tasks named into its categories, it installs and runs
+  `mise run <task>` instead, which runs turbo's namesake and then those
+  tasks. A repository adding none keeps the
   install skip, and one whose CLI predates the aggregates falls back to
   turbo, so a workflows bump landing before the CLI bump still passes.
 - **`pnpm-tasks`** — Restores the pnpm store from `actions/cache`,

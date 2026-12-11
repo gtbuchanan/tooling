@@ -23,7 +23,8 @@ runs:
     # Rust and .NET install outside MISE_DATA_DIR, rustup into ~/.rustup and
     # ~/.cargo and every .NET SDK into one shared root, so a cache hit would
     # restore mise's links to them and not the tools. These mise settings
-    # move both into the cached directory. They affect only a tool the
+    # move both under the cache, which keeps only CARGO_HOME's bin/: turbo-run
+    # caches the crates Cargo downloads. They affect only a tool the
     # consumer pins, and a RUSTUP_HOME or CARGO_HOME in its mise [env] still
     # wins. mise prune uninstalls through rustup and per SDK, so the prune
     # step below still drops stale versions.
@@ -35,7 +36,7 @@ runs:
           echo "MISE_DATA_DIR=${DATA_DIR}"
           echo "MISE_LOCKED=1"
           echo "MISE_RUSTUP_HOME=${DATA_DIR}/rustup"
-          echo "MISE_CARGO_HOME=${DATA_DIR}/cargo"
+          echo "MISE_CARGO_HOME=${RUNNER_TEMP}/cargo"
           echo "MISE_DOTNET_ROOT=${DATA_DIR}/dotnet-root"
         } >> "$GITHUB_ENV"
       shell: bash
@@ -91,7 +92,9 @@ runs:
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         key: mise-${{ steps.platform.outputs.os-release }}-${{ runner.arch }}-${{ steps.disabled.outputs.cache-segment }}~${{ hashFiles('mise.lock', '.config/mise.lock') }}
-        path: ${{ runner.temp }}/.mise
+        path: |
+          ${{ runner.temp }}/.mise
+          ${{ runner.temp }}/cargo/bin
         restore-keys: |
           mise-${{ steps.platform.outputs.os-release }}-${{ runner.arch }}-${{ steps.disabled.outputs.cache-segment }}~
 

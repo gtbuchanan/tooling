@@ -1,8 +1,8 @@
 ---
 description: >-
-  Run a turbo task, skipping pnpm install on full cache hit, or the mise
-  aggregate of that name where the repository adds tasks to it (mise-setup must
-  run first)
+  Run a turbo task, skipping pnpm install and the Cargo cache on full cache
+  hit, or the mise aggregate of that name where the repository adds tasks to
+  it (mise-setup must run first)
 inputs:
   task:
     description: Turbo task to run (e.g., build:ci, test:e2e)
@@ -14,6 +14,13 @@ outputs:
     value: ${{ steps.cache-check.outputs.hit || 'false' }}
 runs:
   steps:
+    # gtb's Rust tasks hash CARGO_INCREMENTAL, which rust-cache sets only on a
+    # miss. Setting it first keeps the dry run's hashes matching the run's.
+    - if: ${{ hashFiles('Cargo.lock') != '' }}
+      name: Disable incremental Cargo builds
+      run: echo "CARGO_INCREMENTAL=0" >> "$GITHUB_ENV"
+      shell: bash
+
     # gtb's mise aggregate runs turbo's namesake and then the repository's own
     # tasks named into its categories, which turbo alone would skip. It runs
     # only where it has such members, so a repository adding none keeps the
@@ -78,6 +85,33 @@ runs:
         fi
         echo "hit=$hit" >> "$GITHUB_OUTPUT"
       shell: bash
+
+    # A turbo miss otherwise compiles every Cargo dependency from scratch.
+    # Every branch saves: the default branch alone may replay turbo results
+    # and never compile, leaving its entry stale. mise-setup already caches
+    # CARGO_HOME/bin.
+    #
+    # rust-cache assumes target/ and wants the path relative to the
+    # workspace, so a target-dir in .cargo/config.toml has to be passed in.
+    - id: cargo-target
+      if: ${{ steps.cache-check.outputs.hit != 'true' && hashFiles('Cargo.lock') != '' }}
+      name: Resolve Cargo target directory
+      run: |
+        # A job without cargo, or a target outside the workspace, skips the cache
+        if command -v cargo >/dev/null; then
+          cargo metadata --format-version 1 --no-deps \
+            | jq -r '.workspace_root as $root | .target_directory
+                | select(startswith($root + "/") or startswith($root + "\\"))
+                | "dir=" + .[($root | length) + 1:]' \
+            >> "$GITHUB_OUTPUT"
+        fi
+      shell: bash
+
+    - if: ${{ steps.cargo-target.outputs.dir != '' }}
+      uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      with:
+        cache-bin: false
+        workspaces: . -> ${{ steps.cargo-target.outputs.dir }}
 
     # The mise route always installs: the aggregate runs gtb from node_modules,
     # and turbo's dry run covers turbo's tasks, not the repository's own
