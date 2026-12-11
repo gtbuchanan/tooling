@@ -1,14 +1,10 @@
 import { localeComparer } from '#src/core/sort.js';
+import { containerScript, containerWorkDir } from '#src/toolchains/termux/container-script.js';
 
 /**
  * The Termux userland image. Its tags name the architecture it runs on.
  */
 export const image = 'termux/termux-docker';
-
-/**
- * Where the container unpacks the streamed tree and runs the command.
- */
-export const containerWorkDir = '/data/data/com.termux/files/home/work';
 
 /*
  * Each image tag, keyed by every name a Docker daemon reports for that
@@ -48,95 +44,6 @@ export const treeFiles = (
 ): readonly string[] =>
   lsFiles.split('\0').filter(file => file !== '' && isPresent(file));
 
-/**
- * The container side, in POSIX sh because a fresh container has no gtb to
- * run. It unpacks the tar on stdin into the directory named by its first
- * argument, provisions the container, then runs the rest of its arguments as
- * the command from there.
- *
- * It reads its configuration from the environment: `GTB_TERMUX_PACKAGES`,
- * the space-separated packages to install, `GTB_PNPM_VERSION`, the pnpm to
- * install from npm, if any, and `GTB_TERMUX_OUTPUTS`, the space-separated
- * paths to copy out once the command ends.
- *
- * - The tree is unpacked first, before anything else can read stdin.
- * - With no mirror chosen, pkg picks one at random from every mirror Termux
- *   lists, and some time out or answer 404. The default mirror, a Cloudflare
- *   cache of the official repository, avoids those.
- * - A mirror can still be caught mid-update, serving a package list that no
- *   longer matches its index. That clears once the cache catches up, so the
- *   update and install are retried together, with a growing wait; retrying
- *   only the install would reuse the stale index. Output is shown only when
- *   the last attempt fails.
- * - Recommended packages stay out: a package pulled in that way can fail the
- *   whole install, as an `openssh` build git recommends once did, answered
- *   with a 404 by two mirrors in a row.
- * - pnpm comes from npm rather than Termux's pnpm package, because
- *   `@gtbuchanan/pnpm-termux-shim` runs the copy under
- *   `$PREFIX/lib/node_modules`.
- * - The tree gets a repository of its own. turbo works out a task's inputs
- *   through git, and without one hashes every file, the `node_modules` each
- *   install rewrites among them, so nothing spanning the root would hit its
- *   cache.
- * - The outputs directory exists from the start, so a run that fails before
- *   the command, in the install say, still leaves something to copy out.
- * - The outputs are copied to {@link containerOutputsDir} whether the command
- *   passed or failed, since a failed run's test results are the ones worth
- *   reading, and the script then exits with the command's code. Each output
- *   is left unquoted, so the shell expands globs in it from the tree's root.
- */
-export const containerScript = `set -eu
-work=$1
-shift
-out="$work-outputs"
-mkdir -p "$work" "$out"
-tar -C "$work" -xf -
-cd "$work"
-
-ln -s "$PREFIX/etc/termux/mirrors/default" "$PREFIX/etc/termux/chosen_mirrors"
-log=$(mktemp)
-attempt=1
-until {
-  pkg update -y &&
-    pkg install -y --no-install-recommends $GTB_TERMUX_PACKAGES
-} >"$log" 2>&1; do
-  if [ "$attempt" -ge 4 ]; then
-    cat "$log" >&2
-    echo "gtb termux: package install failed $attempt times; giving up" >&2
-    exit 1
-  fi
-  echo "gtb termux: package install failed; retrying in $((attempt * 30))s" >&2
-  sleep $((attempt * 30))
-  attempt=$((attempt + 1))
-done
-
-if [ -n "\${GTB_PNPM_VERSION:-}" ]; then
-  npm install -g "pnpm@$GTB_PNPM_VERSION" >"$log" 2>&1 || { cat "$log" >&2; exit 1; }
-fi
-
-git init -q
-git add -A
-git -c user.name=gtb -c user.email=gtb@localhost -c commit.gpgsign=false \\
-  commit -q --no-verify -m 'Snapshot of the tree under test'
-
-status=0
-"$@" || status=$?
-
-for match in \${GTB_TERMUX_OUTPUTS:-}; do
-  [ -e "$match" ] || continue
-  mkdir -p "$out/$(dirname "$match")"
-  cp -R "$match" "$out/$(dirname "$match")/"
-done
-
-exit "$status"
-`;
-
-/**
- * Where the container script leaves the outputs it was asked for, at the same
- * paths they had under {@link containerWorkDir}.
- */
-export const containerOutputsDir = `${containerWorkDir}-outputs`;
-
 /*
  * termux-exec ships in the image, but its postinst can't arm it in a
  * container: it reads an Android build property getprop doesn't answer there.
@@ -149,6 +56,52 @@ const termuxExec = 'LD_PRELOAD=/data/data/com.termux/files/usr/lib/libtermux-exe
  * repositories whose tasks run through it.
  */
 export const basePackages: readonly string[] = ['git', 'jq', 'mise', 'nodejs', 'npm'];
+
+/**
+ * Inputs to {@link planPackages}.
+ */
+export interface PackagesOptions {
+  /**
+   * Whether the repository is a Cargo workspace.
+   */
+  readonly cargo: boolean;
+  /**
+   * Packages the caller asked for beyond the ones gtb decides on.
+   */
+  readonly extra: readonly string[];
+  readonly tag: string;
+}
+
+/*
+ * Termux's package of the Rust standard library for each image tag. rust
+ * depends on it at any version, so a stale one survives the install unless
+ * it is named.
+ */
+const rustStd: Readonly<Record<string, string>> = {
+  aarch64: 'rust-std-aarch64-linux-android',
+  x86_64: 'rust-std-x86-64-linux-android',
+};
+
+const rustPackages = (tag: string): readonly string[] => {
+  const std = rustStd[tag];
+  if (std === undefined) {
+    throw new Error(`gtb termux run knows no Rust standard library package for ${tag}`);
+  }
+
+  return ['rust', std];
+};
+
+/**
+ * The packages to install in a container for the image `tag`: the base set,
+ * Rust's toolchain for a Cargo workspace, and the extras asked for.
+ */
+export const planPackages = (options: PackagesOptions): readonly string[] => [
+  ...new Set([
+    ...basePackages,
+    ...(options.cargo ? rustPackages(options.tag) : []),
+    ...options.extra,
+  ]),
+];
 
 /**
  * Whether the container installs pnpm, and which.
@@ -195,6 +148,7 @@ const scriptVariables = (options: ContainerRunOptions): readonly string[] => [
   ...(options.outputs.kind === 'copy'
     ? ['-e', `GTB_TERMUX_OUTPUTS=${options.outputs.paths.join(' ')}`]
     : []),
+  ...(options.setup.kind === 'script' ? ['-e', `GTB_TERMUX_SETUP=${options.setup.path}`] : []),
 ];
 
 /**
@@ -232,6 +186,13 @@ const lifetime = (outputs: OutputsPlan): readonly string[] =>
   outputs.kind === 'copy' ? ['--name', outputs.name] : ['--rm'];
 
 /**
+ * A repository script the container sources before the command, if any.
+ */
+export type SetupPlan =
+  | { readonly kind: 'none' }
+  | { readonly kind: 'script'; readonly path: string };
+
+/**
  * Inputs to {@link planContainerRun}.
  */
 export interface ContainerRunOptions {
@@ -243,6 +204,7 @@ export interface ContainerRunOptions {
   readonly outputs: OutputsPlan;
   readonly packages: readonly string[];
   readonly pnpm: PnpmSetup;
+  readonly setup: SetupPlan;
   readonly tag: string;
 }
 
