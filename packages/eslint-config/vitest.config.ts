@@ -1,4 +1,6 @@
+import { setupFiles } from '@gtbuchanan/test-utils/vitest';
 import { configurePackage } from '@gtbuchanan/vitest-config/configure';
+import { mergeConfig } from 'vitest/config';
 
 /*
  * Each test builds a real ESLint config and lints with it, loading the whole
@@ -14,4 +16,7 @@ import { configurePackage } from '@gtbuchanan/vitest-config/configure';
  * reliability, because a wall-clock limit can't separate a slower test from a
  * busier machine, and at this contention the tight default reported load.
  */
-export default configurePackage({ testTimeout: 20_000 });
+export default mergeConfig(
+  configurePackage({ testTimeout: 20_000 }),
+  { test: { setupFiles: [...setupFiles] } },
+);

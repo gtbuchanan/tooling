@@ -8,7 +8,8 @@
   },
   "exports": {
     ".": "./src/fixture.ts",
-    "./builders": "./src/builders.ts"
+    "./builders": "./src/builders.ts",
+    "./vitest": "./src/vitest.ts"
   },
   "scripts": {
     "coverage:codecov:upload": "pnpm run gtb task coverage:codecov:upload",
