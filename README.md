@@ -105,9 +105,21 @@ The reusable workflows each job calls:
 
 Permissions narrow down the call chain but never elevate, so each
 pipeline grants the superset its jobs need (shown above). Required
-status checks key on the leaf job name (`Build`, `E2E Test`,
+status checks key on the leaf job name (`Conclusion`,
 `Dependency Review`, …), so the pipeline job names (`CI`, `CD`,
-`Dependencies`) are just grouping.
+`Dependencies`) are just grouping. From `ci.yml`, require only
+`CI / Conclusion`, which fails unless every other job passed or was
+skipped. Its other jobs' names carry their runner label
+(`Build (ubuntu-26.04)`), which moves with each image bump. `ci.yml`'s
+`os` input takes a JSON list of runner labels, and Build, Slow Tests and
+Coverage Merge run once per label; the shared Renovate preset keeps the
+labels current:
+
+```yaml
+uses: gtbuchanan/tooling/.github/workflows/ci.yml@<tag>
+with:
+  os: '["ubuntu-26.04", "windows-2025", "macos-15"]'
+```
 
 ### Coverage
 

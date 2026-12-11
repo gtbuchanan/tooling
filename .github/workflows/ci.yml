@@ -2,7 +2,7 @@
 jobs:
   build:
     name: Build
-    runs-on: ubuntu-26.04
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -15,7 +15,10 @@ jobs:
       # A repo with no publishable package (all private) legitimately packs
       # nothing, and the tarballs aren't consumed downstream — this artifact is
       # for inspection — so an empty match is not a failure or a warning.
-      - uses: gtbuchanan/tooling/.github/actions/upload-artifact@main
+      # Every leg packs the same tarballs, so the first OS the caller lists
+      # uploads them, whatever order the legs finish in.
+      - if: ${{ matrix.os == fromJSON(inputs.os)[0] }}
+        uses: gtbuchanan/tooling/.github/actions/upload-artifact@main
         with:
           if-no-files-found: ignore
           name: packages
@@ -24,17 +27,23 @@ jobs:
             packages/*/dist/packages/npm/*.tgz
 
       # When slow tests are enabled, merged coverage comes from the coverage job.
-      # Otherwise, fast-only coverage is the final artifact.
+      # Otherwise, fast-only coverage is the final artifact. Each leg holds only
+      # the code that compiled on its OS, and every leg writes the same paths,
+      # so each uploads an artifact of its own.
       - if: ${{ inputs.run-slow-tests != true }}
         uses: gtbuchanan/tooling/.github/actions/upload-artifact@main
         with:
           if-no-files-found: error
-          name: coverage
+          name: coverage-${{ matrix.os }}
           # A Cargo workspace is only ever the root, so its lcov has one path
           path: |
             dist/coverage/cargo/
             dist/coverage/vitest/fast/
             packages/*/dist/coverage/vitest/fast/
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.os) }}
     timeout-minutes: 30
 
   codecov:
@@ -50,6 +59,11 @@ jobs:
     permissions:
       contents: read
       id-token: write # the OIDC token the upload authenticates with
+    # One job uploads every leg, so the required check keeps one name however
+    # many runners the caller lists. Codecov merges the uploads for a commit
+    # and counts a line covered if any of them covered it. Uploading a Windows
+    # leg from Ubuntu sends what Windows would have sent: Codecov fixes paths
+    # from the report's contents and the repository's files on its own side.
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -57,14 +71,15 @@ jobs:
       - uses: gtbuchanan/tooling/.github/actions/mise-setup@main
 
       # The coverage uploads glob both the root and the `packages/*` layout, so
-      # the artifact is rooted at the least common ancestor of the two — the
-      # workspace. Restoring it there puts each `dist/coverage/` back exactly
-      # where its `coverage:codecov:upload` task looks for it, whatever the
-      # repo's shape.
+      # each artifact is rooted at the least common ancestor of the two — the
+      # workspace. Each leg's lands in a directory of its own here, and the
+      # upload step copies one at a time over the workspace, which puts each
+      # `dist/coverage/` back exactly where its `coverage:codecov:upload` task
+      # looks for it, whatever the repo's shape.
       - uses: gtbuchanan/tooling/.github/actions/download-artifact@main
         with:
-          name: coverage
-          path: .
+          path: ${{ runner.temp }}/coverage
+          pattern: coverage-*
 
       # Codecov distributes the CLI as a binary at cli.codecov.io with
       # only a "latest" URL — no versioned downloads. SHA256 validates
@@ -101,12 +116,71 @@ jobs:
           echo "token=$token" >> "$GITHUB_OUTPUT"
         shell: bash
 
+      - id: turbo-version
+        uses: gtbuchanan/tooling/.github/actions/pnpm-resolve-pinned@main
+        with:
+          package: turbo
+
+      # The upload task runs gtb, so it needs node_modules. turbo-run would
+      # install too, but a composite action can't run once per leg.
+      - uses: gtbuchanan/tooling/.github/actions/pnpm-tasks@main
+
+      # Every leg is attempted before the step fails, so one rejected upload
+      # doesn't keep the others from Codecov. A leg's files are removed after
+      # its upload, so the next leg's task finds only its own reports.
       - env:
           CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN || steps.oidc.outputs.token }}
-        uses: gtbuchanan/tooling/.github/actions/turbo-run@main
-        with:
-          task: coverage:codecov:upload
+          COVERAGE_DIR: ${{ runner.temp }}/coverage
+          TURBO_GLOBAL_WARNING_DISABLED: '1'
+          TURBO_VERSION: ${{ steps.turbo-version.outputs.version }}
+        name: Upload each leg's coverage
+        run: |
+          status=0
+          for leg in "$COVERAGE_DIR"/coverage-*/; do
+            name=$(basename "$leg")
+            echo "::group::${name#coverage-}"
+            cp -R "$leg". .
+            if ! pnpm dlx "turbo@${TURBO_VERSION}" run coverage:codecov:upload; then
+              echo "::error::Coverage upload failed for ${name#coverage-}"
+              status=1
+            fi
+            (cd "$leg" && find . -type f) | while IFS= read -r file; do
+              rm -f -- "$file"
+            done
+            echo "::endgroup::"
+          done
+          exit "$status"
+        shell: bash
     timeout-minutes: 10
+
+  # The one job a caller's branch protection requires. Every other job's check
+  # name carries its runner label, which moves with each image bump, and a
+  # caller's list of jobs grows with this workflow; requiring this one keeps
+  # the ruleset unchanged through both. always() runs it whatever the jobs it
+  # waits on did, since a skipped required check counts as passing. A required
+  # check that doesn't exist yet holds the merge, so nothing merges before it
+  # reports.
+  conclusion:
+    if: ${{ always() }}
+    name: Conclusion
+    needs: [build, codecov, config-check, coverage, e2e, slow-tests]
+    runs-on: ubuntu-26.04
+    steps:
+      # Skipped is a pass: Slow Tests, Coverage Merge and E2E Test skip when
+      # their input is off, and Codecov Upload skips only when a job it needs
+      # already failed, which fails this job on its own.
+      - env:
+          NEEDS: ${{ toJSON(needs) }}
+        name: Check every job passed
+        run: |
+          failed=$(jq -r 'to_entries[] | select(.value.result != "success" and .value.result != "skipped") | "\(.key): \(.value.result)"' <<< "$NEEDS")
+          if [ -n "$failed" ]; then
+            echo "::error::Jobs that didn't pass:"
+            echo "$failed"
+            exit 1
+          fi
+        shell: bash
+    timeout-minutes: 5
 
   config-check:
     name: Config Check
@@ -127,7 +201,8 @@ jobs:
     if: ${{ inputs.run-slow-tests == true }}
     name: Coverage Merge
     needs: [build, slow-tests]
-    runs-on: ubuntu-26.04
+    # Fast and slow coverage merge within one OS, so this follows the matrix.
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -140,12 +215,16 @@ jobs:
       - uses: gtbuchanan/tooling/.github/actions/upload-artifact@main
         with:
           if-no-files-found: error
-          name: coverage
+          name: coverage-${{ matrix.os }}
           # A Cargo workspace is only ever the root, so its lcov has one path
           path: |
             dist/coverage/cargo/
             dist/coverage/vitest/merged/
             packages/*/dist/coverage/vitest/merged/
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.os) }}
     timeout-minutes: 10
 
   e2e:
@@ -185,7 +264,7 @@ jobs:
   slow-tests:
     if: ${{ inputs.run-slow-tests == true }}
     name: Slow Tests
-    runs-on: ubuntu-26.04
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -198,10 +277,14 @@ jobs:
       - uses: gtbuchanan/tooling/.github/actions/upload-artifact@main
         with:
           if-no-files-found: error
-          name: test-results-slow
+          name: test-results-slow-${{ matrix.os }}
           path: |
             dist/test-results/
             packages/*/dist/test-results/
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.os) }}
     timeout-minutes: 30
 
 name: CI
@@ -209,6 +292,15 @@ name: CI
 on:
   workflow_call:
     inputs:
+      os:
+        default: '["ubuntu-26.04"]'
+        description: >-
+          JSON list of runner labels that Build, Slow Tests and Coverage Merge
+          run on, one job per label. Codecov Upload uploads every label's
+          coverage from one Ubuntu job; Config Check and E2E Test stay on
+          Ubuntu. Require Conclusion rather than these jobs, whose check names
+          carry the label
+        type: string
       run-e2e:
         default: true
         description: Run e2e tests (artifact tier)

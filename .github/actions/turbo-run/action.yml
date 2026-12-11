@@ -16,7 +16,13 @@ runs:
       with:
         package: turbo
 
+    # turbo's hash leaves out the OS wherever a task declares no
+    # platform-specific input, as a vitest suite usually doesn't, so legs of
+    # an OS matrix would replay each other's results. The prefix gives each OS
+    # and architecture entries of its own.
     - uses: rharkor/caching-for-turbo@74fd4fd6e8e7771af315fea79708a924fa9107f5 # v2.5.4
+      with:
+        cache-prefix: turbogha_${{ runner.os }}-${{ runner.arch }}_
 
     - env:
         TURBO_GLOBAL_WARNING_DISABLED: '1'

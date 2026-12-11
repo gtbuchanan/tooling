@@ -31,6 +31,21 @@
       ],
       "packageNameTemplate": "gtbuchanan/tooling",
       "versioningTemplate": "semver"
+    },
+    {
+      "customType": "regex",
+      "datasourceTemplate": "github-runners",
+      "depTypeTemplate": "github-runner",
+      "description": "Keep the runner labels in ci.yml's os input up to date, as the github-actions manager does for runs-on, which it reads but not the JSON list a with: input takes. The first match string finds a caller's os value or the input's default in tooling's ci.yml, so a double-quoted runs-on elsewhere stays the github-actions manager's",
+      "managerFilePatterns": [
+        "/(^|/)\\.(forgejo|gitea|github)/workflows/[^/]+\\.ya?ml$/"
+      ],
+      "matchStrings": [
+        "\\bos:\\s*(?:default:\\s*)?'\\[[^\\]]*\\]'",
+        "\"(?<depName>macos|ubuntu|windows)-(?<currentValue>[^\"\\s]+)\""
+      ],
+      "matchStringsStrategy": "recursive",
+      "versioningTemplate": "github-runners"
     }
   ],
   "description": [

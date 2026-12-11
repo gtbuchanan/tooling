@@ -2,11 +2,18 @@
 description: Download an artifact on GitHub, Forgejo or Gitea
 inputs:
   name:
-    description: Artifact name
-    required: true
+    default: ''
+    description: Artifact name; takes precedence over pattern
+    required: false
   path:
     default: .
     description: Directory to restore the artifact into
+    required: false
+  pattern:
+    default: ''
+    description: >-
+      Glob over artifact names, each match restored into a directory of its
+      own under path
     required: false
 name: Download Artifact
 runs:
@@ -19,9 +26,11 @@ runs:
       with:
         name: ${{ inputs.name }}
         path: ${{ inputs.path }}
+        pattern: ${{ inputs.pattern }}
     - if: ${{ github.server_url != 'https://github.com' }}
       uses: ChristopherHX/gitea-download-artifact@75635f32b4c1c41c4b3d64e8f85210112ed4c9c7 # v4
       with:
         name: ${{ inputs.name }}
         path: ${{ inputs.path }}
+        pattern: ${{ inputs.pattern }}
   using: composite
