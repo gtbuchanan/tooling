@@ -30,7 +30,9 @@ jobs:
         with:
           if-no-files-found: error
           name: coverage
+          # A Cargo workspace is only ever the root, so its lcov has one path
           path: |
+            dist/coverage/cargo/
             dist/coverage/vitest/fast/
             packages/*/dist/coverage/vitest/fast/
     timeout-minutes: 30
@@ -139,7 +141,9 @@ jobs:
         with:
           if-no-files-found: error
           name: coverage
+          # A Cargo workspace is only ever the root, so its lcov has one path
           path: |
+            dist/coverage/cargo/
             dist/coverage/vitest/merged/
             packages/*/dist/coverage/vitest/merged/
     timeout-minutes: 10
