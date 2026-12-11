@@ -1,5 +1,54 @@
 # @gtbuchanan/cli
 
+## 3.1.0
+
+### Minor Changes
+
+- 66992c4: Collect and upload a Cargo workspace's test coverage
+
+  The workspace package's `test` now runs `gtb task test:cargo`, which runs the
+  workspace's tests under `cargo llvm-cov` and writes lcov to
+  `dist/coverage/cargo/lcov.info`. CI uploads it to Codecov under the
+  workspace's metadata `name`, and turbo caches it with the test results.
+  `coverage:merge` runs it too, restoring the report from cache.
+
+  Install cargo-llvm-cov and rustup's `llvm-tools-preview` component wherever
+  `check` runs, such as with mise's `cargo-llvm-cov` and `rust` with
+  `components = "llvm-tools-preview"`. Without them `check` fails with an
+  install hint. On Android, where Termux's `rust` can't run instrumented tests,
+  it runs plain `cargo test` instead. Run `gtb sync` to pick up the new `test`
+  override.
+
+### Patch Changes
+
+- 151bda1: Build each binary Cargo crate for release, cached
+
+  turbo's `build` on a Cargo crate ran a plain dev `cargo build`, uncached, so a
+  repository installing its binaries had to build them outside turbo. `gtb sync`
+  now overrides `build` for every crate with a binary target to run
+  `cargo build --release --locked --package=<crate>`, cached with its binaries
+  under the target directory's `release/` as outputs, and the target directory
+  follows a moved `build.target-dir`. Run `gtb sync` to add the overrides.
+- 9832fea: Run gtb through the repository's own package manager from mise tasks
+
+  The generated hk mise tasks ran gtb with `pnpm exec` in any repository
+  depending on `@gtbuchanan/cli`, which fails where npm, yarn or bun installed
+  it. gtb now detects the package manager from the lockfile or the
+  `packageManager` and `devEngines` fields, and runs gtb through it, such as
+  with `npx gtb` for npm. Run `gtb sync` to regenerate the tasks.
+- 049b09c: Lint each Cargo crate with the workspace's clippy flags
+
+  A crate's own `lint` task ran turbo's built-in clippy, which skips test
+  targets and passes on warnings, so a turbo run filtered to one crate accepted
+  code that the workspace's `lint`, and CI with it, rejected. `gtb sync` now
+  generates an override for every member crate `cargo metadata` lists, running
+  `cargo clippy --package=<crate> --locked --all-targets -- -D warnings`. Run
+  `gtb sync` to add them, and again when a crate is added or renamed.
+
+  In a root Cargo workspace, `gtb sync` and `gtb verify` now run
+  `cargo metadata`, so cargo has to be on PATH wherever they run. Where it
+  fails, `gtb verify` reports why and each crate keeps turbo's clippy.
+
 ## 3.0.0
 
 ### Major Changes

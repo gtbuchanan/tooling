@@ -1,5 +1,52 @@
 # @gtbuchanan/github-workflows
 
+## 3.0.0
+
+### Major Changes
+
+- 423262b: Run `ci.yml`'s build on a matrix of operating systems
+
+  A new `os` input takes a JSON list of runner labels, defaulting to
+  `["ubuntu-26.04"]`, and Build, Slow Tests and Coverage Merge run once per
+  label.
+
+  Breaking: require the new `Conclusion` job in place of your `ci.yml` checks.
+  The matrix jobs now report with their runner label, as `Build (ubuntu-26.04)`,
+  so a required `Build` no longer matches.
+
+### Minor Changes
+
+- 3e158fa: Add a `disable-tools` input to mise-setup
+
+  It takes a comma-separated list of mise tools to skip and exports it as
+  `MISE_DISABLE_TOOLS` for the rest of the job, shims included. Each disabled set
+  caches separately, so a job skipping tools neither shrinks the cache other jobs
+  restore nor restores tools it skips. A `MISE_DISABLE_TOOLS` already in the job's
+  environment applies when the input is empty, and the two disagreeing fails the
+  step.
+
+  `ci.yml`'s jobs pass `npm:renovate`, which hk-config has you pin for a step
+  only `pre-commit.yml` runs, so they no longer install or cache it.
+
+  Every cache key changes, so each job's first run after the upgrade starts from
+  an empty cache.
+
+### Patch Changes
+
+- 63b5a6d: Cache Rust and .NET installs in mise-setup
+
+  mise installs Rust through rustup into `~/.rustup` and `~/.cargo`, and every
+  .NET SDK into a shared root, all outside the cached mise data directory, so a
+  job pinning either downloaded it again on every run. `mise-setup` now points
+  mise's `rust.rustup_home`, `rust.cargo_home` and `dotnet.dotnet_root` into the
+  cached directory. A `RUSTUP_HOME` or `CARGO_HOME` set in the repository's mise
+  `[env]` still takes precedence.
+- d19dd46: Upload a Cargo workspace's lcov coverage to Codecov
+
+  The `coverage` artifact now carries `dist/coverage/cargo/`, where
+  `@gtbuchanan/cli` writes a Cargo workspace's coverage, from both the Build
+  and the Coverage Merge job.
+
 ## 2.0.0
 
 ### Major Changes
