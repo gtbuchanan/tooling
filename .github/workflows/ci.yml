@@ -12,6 +12,11 @@ jobs:
         with:
           task: build:ci
 
+      # Probe only: fail one leg to watch Conclusion report it
+      - if: ${{ runner.os == 'Windows' }}
+        run: exit 1
+        shell: bash
+
       # A repo with no publishable package (all private) legitimately packs
       # nothing, and the tarballs aren't consumed downstream — this artifact is
       # for inspection — so an empty match is not a failure or a warning.
