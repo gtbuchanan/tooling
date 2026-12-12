@@ -167,6 +167,11 @@ describe.concurrent(run, () => {
       .rejects.toThrow('exited with code 3');
   });
 
+  it('reports the command\'s exit code', async ({ expect }) => {
+    await expect(run(process.execPath, { args: ['-e', 'process.exit(3)'] }))
+      .rejects.toMatchObject({ command: process.execPath, exitCode: 3 });
+  });
+
   it('rejects when the command cannot be spawned', async ({ expect }) => {
     await expect(run('gtb-no-such-binary-xyz'))
       .rejects.toHaveProperty('code', 'ENOENT');

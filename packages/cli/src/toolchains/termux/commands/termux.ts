@@ -6,13 +6,16 @@ import { detect } from 'package-manager-detector';
 import { rootNames } from '#src/core/command-names.js';
 import {
   CommandFailedError,
+  type ExecResult,
   type PipeEnd,
   type PipeOptions,
   type RunOptions,
   capture,
+  execute,
   pipe,
   run,
 } from '#src/core/process.js';
+import { localeComparer } from '#src/core/sort.js';
 import { containerOutputsDir } from '#src/toolchains/termux/container-script.js';
 import {
   type DeclaredPackageManager,
@@ -25,6 +28,13 @@ import {
   planPnpm,
   treeFiles,
 } from '#src/toolchains/termux/container.js';
+import {
+  dpkgFormat,
+  missingPackages,
+  nativeCommands,
+  nativeScript,
+  packageFor,
+} from '#src/toolchains/termux/native.js';
 
 /**
  * What `gtb termux run` was asked to do.
@@ -40,6 +50,11 @@ export interface RunArgs {
    * Packages to install beyond the ones gtb decides on.
    */
   readonly packages: readonly string[];
+  /**
+   * Where the command runs: `auto` runs it natively on a Termux device and in
+   * a container anywhere else, and `docker` always uses a container.
+   */
+  readonly runtime: 'auto' | 'docker';
   readonly setup: SetupPlan;
 }
 
@@ -48,7 +63,7 @@ export interface RunArgs {
  */
 type Flags = Omit<RunArgs, 'command'>;
 
-const noFlags: Flags = { outputs: [], packages: [], setup: { kind: 'none' } };
+const noFlags: Flags = { outputs: [], packages: [], runtime: 'auto', setup: { kind: 'none' } };
 
 /**
  * Parses the arguments after `run`: gtb's own flags, then `--`, then the
@@ -59,7 +74,7 @@ export const parseRunArgs = (rawArgs: readonly string[]): RunArgs =>
     ? parseFlags(rawArgs, noFlags)
     : withCommand(rawArgs, noFlags);
 
-const usage = 'gtb termux run [--output <path>]... [--package <name>]... ' +
+const usage = 'gtb termux run [--docker] [--output <path>]... [--package <name>]... ' +
   '[--setup <script>] -- <command>';
 
 const withCommand = (command: readonly string[], flags: Flags): RunArgs => {
@@ -89,6 +104,9 @@ const parseFlags = (args: readonly string[], flags: Flags): RunArgs => {
   const [flag, value, ...rest] = args;
   if (flag === '--') {
     return withCommand(args.slice(1), flags);
+  }
+  if (flag === '--docker') {
+    return parseFlags(args.slice(1), { ...flags, runtime: 'docker' });
   }
   const apply = flag === undefined ? undefined : flagAppliers[flag];
   if (apply !== undefined) {
@@ -121,8 +139,17 @@ export interface TermuxRunDeps {
    * The host's environment, which docker also reads forwarded values from.
    */
   readonly env: NodeJS.ProcessEnv;
+  readonly execute: (command: string, args: readonly string[]) => Promise<ExecResult>;
   readonly exists: (file: string) => boolean;
+  /**
+   * Whether `command` is on PATH.
+   */
+  readonly hasCommand: (command: string) => Promise<boolean>;
   readonly pipe: (producer: PipeEnd, consumer: PipeEnd, options: PipeOptions) => Promise<void>;
+  /**
+   * The host's platform. Node on Termux reports `android`.
+   */
+  readonly platform: NodeJS.Platform;
   readonly run: (command: string, options?: RunOptions) => Promise<void>;
 }
 
@@ -140,20 +167,28 @@ const defaultDeps: TermuxRunDeps = {
   containerName: () => `gtb-termux-${randomUUID()}`,
   detect: detectDeclared,
   env: process.env,
+  execute,
   exists: existsSync,
+  hasCommand: async (command) => {
+    const { exitCode } = await execute('sh', ['-c', 'command -v "$1"', 'sh', command]);
+
+    return exitCode === 0;
+  },
   pipe,
+  platform: process.platform,
   run,
 };
 
 /*
- * The container sources the setup script from the streamed snapshot, so it
- * has to be one of the files listed for it: inside the repository, present,
- * and not ignored.
+ * A container sources the setup script from the streamed snapshot, so it has
+ * to be one of the files listed for it: inside the repository, present, and
+ * not ignored. A native run checks the same, so a script that works on a
+ * device also works in a container.
  */
 const checkSetup = (setup: SetupPlan, files: readonly string[]): void => {
   if (setup.kind === 'script' && !files.includes(path.posix.normalize(setup.path))) {
     throw new Error(
-      `gtb termux run: --setup ${setup.path} is not a file in the repository the container gets`,
+      `gtb termux run: --setup ${setup.path} is not a tracked or unignored file in the repository`,
     );
   }
 };
@@ -222,31 +257,103 @@ export const executeTermuxRun = async (
   rawArgs: readonly string[],
   deps: TermuxRunDeps = defaultDeps,
 ): Promise<number> => {
-  const { command, outputs: paths, packages: extra, setup } = parseRunArgs(rawArgs);
-  const tag = imageTag(await deps.capture('docker', ['info', '--format', '{{.Architecture}}']));
+  const args = parseRunArgs(rawArgs);
   const root = await deps.capture('git', ['rev-parse', '--show-toplevel']);
   const listing = await deps.capture(
     'git',
     ['-C', root, 'ls-files', '-z', '--cached', '--others', '--exclude-standard'],
   );
   const files = treeFiles(listing, file => deps.exists(path.join(root, file)));
-  checkSetup(setup, files);
-  const pnpm = planPnpm(await deps.detect(root));
+  checkSetup(args.setup, files);
+
+  return deps.platform === 'android' && args.runtime === 'auto'
+    ? runNatively(deps, args, root)
+    : runInContainer(deps, args, root, files);
+};
+
+/*
+ * The extra packages dpkg doesn't report installed. dpkg-query exits non-zero
+ * when it knows none by a name, which is an answer here rather than a failure.
+ */
+const missingExtras = async (
+  deps: TermuxRunDeps,
+  packages: readonly string[],
+): Promise<readonly string[]> => {
+  const { stdout } = await deps.execute('dpkg-query', ['-W', `-f=${dpkgFormat}`, ...packages]);
+
+  return missingPackages(packages, stdout);
+};
+
+/*
+ * What a native run is missing, as the packages to install: a base command
+ * by the package that provides it, and an extra package by its own name,
+ * since the caller named it exactly.
+ */
+const missingOnDevice = async (
+  deps: TermuxRunDeps,
+  args: RunArgs,
+  root: string,
+): Promise<readonly string[]> => {
+  const commands = nativeCommands(deps.exists(path.join(root, 'Cargo.toml')));
+  const found = await Promise.all(commands.map(async command => deps.hasCommand(command)));
+  const missingCommands = commands.filter((_command, index) => found[index] !== true);
+  const extras = args.packages.length === 0 ? [] : await missingExtras(deps, args.packages);
+
+  return [...new Set([...missingCommands.map(packageFor), ...extras])].toSorted(localeComparer);
+};
+
+/*
+ * On a Termux device, runs the command in the checkout itself. What a
+ * container would install is checked rather than installed, since a test
+ * command shouldn't install software on a phone; the error names the install
+ * to run instead. Outputs need no copying, and the command inherits the
+ * environment as it is.
+ */
+const runNatively = async (deps: TermuxRunDeps, args: RunArgs, root: string): Promise<number> => {
+  const missing = await missingOnDevice(deps, args, root);
+  if (missing.length > 0) {
+    const install = `pkg install ${missing.join(' ')}`;
+    throw new Error(`gtb termux run: missing Termux packages; install them with: ${install}`);
+  }
+  const setup = args.setup.kind === 'script' ? args.setup.path : '';
+
+  try {
+    await deps.run('sh', {
+      args: ['-c', nativeScript, 'gtb-termux', setup, ...args.command],
+      cwd: root,
+    });
+  } catch (error) {
+    if (error instanceof CommandFailedError && error.command === 'sh') {
+      return error.exitCode;
+    }
+    throw error;
+  }
+
+  return 0;
+};
+
+const runInContainer = async (
+  deps: TermuxRunDeps,
+  args: RunArgs,
+  root: string,
+  files: readonly string[],
+): Promise<number> => {
+  const tag = imageTag(await deps.capture('docker', ['info', '--format', '{{.Architecture}}']));
   const packages = planPackages({
     cargo: deps.exists(path.join(root, 'Cargo.toml')),
-    extra,
+    extra: args.packages,
     tag,
   });
-  const outputs: OutputsPlan = paths.length === 0
+  const outputs: OutputsPlan = args.outputs.length === 0
     ? { kind: 'none' }
-    : { kind: 'copy', name: deps.containerName(), paths };
+    : { kind: 'copy', name: deps.containerName(), paths: args.outputs };
   const dockerArgs = planContainerRun({
-    command,
+    command: args.command,
     forward: forwardedVariables(deps.env),
     outputs,
     packages,
-    pnpm,
-    setup,
+    pnpm: planPnpm(await deps.detect(root)),
+    setup: args.setup,
     tag,
   });
 
