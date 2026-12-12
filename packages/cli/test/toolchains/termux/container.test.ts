@@ -2,6 +2,7 @@ import { faker } from '@faker-js/faker';
 import { describe, it } from 'vitest';
 import {
   type ContainerRunOptions,
+  type OutputsPlan,
   type PackageManagerSetup,
   containerWorkDir,
   forwardedVariables,
@@ -133,6 +134,7 @@ describe.concurrent(planContainerRun, () => {
   const base = {
     command,
     forward: [],
+    outputs: { kind: 'none' },
     packageManager: { kind: 'bundled' },
     packages: ['nodejs'],
     tag: 'aarch64',
@@ -183,6 +185,31 @@ describe.concurrent(planContainerRun, () => {
 
   it('keeps a network of its own without a turbo cache', ({ expect }) => {
     expect(planContainerRun({ ...base, forward: ['CI'] })).not.toContain('--network');
+  });
+
+  it('removes the container when no outputs are wanted', ({ expect }) => {
+    const args = planContainerRun(base);
+
+    expect([args.includes('--rm'), args.includes('--name')]).toStrictEqual([true, false]);
+  });
+
+  /*
+   * The host copies the outputs from the stopped container, so it has to
+   * outlive the command, under a name the host knows.
+   */
+  it('keeps a named container to copy outputs from', ({ expect }) => {
+    const name = `gtb-termux-${faker.string.alphanumeric(8)}`;
+    const args = planContainerRun({ ...base, outputs: { kind: 'copy', name, paths: ['dist'] } });
+
+    expect([args[args.indexOf('--name') + 1], args.includes('--rm')]).toStrictEqual([name, false]);
+  });
+
+  it('passes the outputs to copy', ({ expect }) => {
+    const paths = ['dist', 'packages/*/dist'];
+    const outputs: OutputsPlan = { kind: 'copy', name: 'gtb-termux', paths };
+
+    expect(planContainerRun({ ...base, outputs }))
+      .toContain('GTB_TERMUX_OUTPUTS=dist packages/*/dist');
   });
 
   it('passes none for a package manager Node.js ships with', ({ expect }) => {

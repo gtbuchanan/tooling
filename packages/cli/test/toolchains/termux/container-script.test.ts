@@ -199,6 +199,68 @@ describe.skipIf(process.platform === 'win32')('containerScript', () => {
     expect(sandbox.log().filter(line => line.startsWith('npm '))).toStrictEqual([]);
   });
 
+  it('copies the requested outputs beside the tree', async ({ expect }) => {
+    const sandbox = scriptSandbox(faker.lorem.word());
+    const content = faker.lorem.sentence();
+    const write = `mkdir -p dist/coverage && printf %s '${content}' > dist/coverage/lcov.info`;
+
+    await sandbox.run(['sh', '-c', write], { GTB_TERMUX_OUTPUTS: 'dist/coverage' });
+
+    const copied = path.join(`${sandbox.work}-outputs`, 'dist', 'coverage', 'lcov.info');
+
+    expect(readFileSync(copied, 'utf8')).toBe(content);
+  });
+
+  it('expands globs in the outputs', async ({ expect }) => {
+    const sandbox = scriptSandbox(faker.lorem.word());
+    const write = 'mkdir -p packages/a/dist && touch packages/a/dist/out.txt';
+
+    await sandbox.run(['sh', '-c', write], { GTB_TERMUX_OUTPUTS: 'packages/*/dist' });
+
+    expect(existsSync(path.join(`${sandbox.work}-outputs`, 'packages', 'a', 'dist', 'out.txt')))
+      .toBe(true);
+  });
+
+  it('skips an output the command did not write', async ({ expect }) => {
+    const sandbox = scriptSandbox(faker.lorem.word());
+
+    await expect(sandbox.run(['true'], { GTB_TERMUX_OUTPUTS: 'dist/missing' })).resolves
+      .toBeUndefined();
+  });
+
+  /*
+   * A failed test run's results are the ones worth reading.
+   */
+  it('copies the outputs of a failed command', async ({ expect }) => {
+    const sandbox = scriptSandbox(faker.lorem.word());
+    const write = 'mkdir -p dist && touch dist/results.xml && exit 3';
+
+    await expect(sandbox.run(['sh', '-c', write], { GTB_TERMUX_OUTPUTS: 'dist' }))
+      .rejects.toMatchObject({ exitCode: 3 });
+
+    expect(existsSync(path.join(`${sandbox.work}-outputs`, 'dist', 'results.xml'))).toBe(true);
+  });
+
+  /*
+   * The host copies the directory out after every run, and a missing one
+   * would fail that copy and hide why the run failed.
+   */
+  it('leaves an outputs directory when provisioning fails', async ({ expect }) => {
+    const sandbox = scriptSandbox(faker.lorem.word());
+
+    await expect(sandbox.run(['true'], { PKG_FAILURES: '4' }))
+      .rejects.toMatchObject({ exitCode: 1 });
+
+    expect(existsSync(`${sandbox.work}-outputs`)).toBe(true);
+  });
+
+  it('exits with the command\'s code after copying', async ({ expect }) => {
+    const sandbox = scriptSandbox(faker.lorem.word());
+
+    await expect(sandbox.run(['sh', '-c', 'exit 3'], { GTB_TERMUX_OUTPUTS: 'dist' }))
+      .rejects.toMatchObject({ exitCode: 3 });
+  });
+
   /*
    * turbo works out a task's inputs through git. Without a repository it
    * hashes every file, the node_modules each install rewrites among them.
