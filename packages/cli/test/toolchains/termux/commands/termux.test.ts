@@ -1,13 +1,16 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { faker } from '@faker-js/faker';
 import { describe, it } from 'vitest';
-import type { PipeEnd, PipeOptions } from '#src/core/process.js';
+import { CommandFailedError, type PipeEnd, type PipeOptions } from '#src/core/process.js';
 import {
   type TermuxExecDeps,
+  detectDeclared,
   executeTermuxExec,
   resolveCommand,
 } from '#src/toolchains/termux/commands/termux.js';
 import type { DeclaredPackageManager } from '#src/toolchains/termux/container.js';
+import { createTempDir } from '#test/helpers.js';
 
 interface PipeCall {
   readonly consumer: PipeEnd;
@@ -20,6 +23,10 @@ interface StubOptions {
   readonly declared?: DeclaredPackageManager;
   readonly files?: readonly string[];
   readonly missing?: readonly string[];
+  /**
+   * What the pipe rejects with; it resolves when omitted.
+   */
+  readonly pipeError?: Error;
   readonly root?: string;
 }
 
@@ -49,12 +56,45 @@ const stubDeps = (options: StubOptions = {}): StubDeps => {
       exists: file => !missing.has(file),
       pipe: (producer, consumer, pipeOptions) => {
         pipeCalls.push({ consumer, options: pipeOptions, producer });
-        return Promise.resolve();
+        return options.pipeError === undefined
+          ? Promise.resolve()
+          : Promise.reject(options.pipeError);
       },
     },
     pipeCalls,
   };
 };
+
+/**
+ * A repository directory whose package.json pins pnpm at `version`.
+ */
+const declaring = (version: string): string => {
+  const dir = createTempDir();
+  const manifest = { packageManager: `pnpm@${version}` };
+  writeFileSync(path.join(dir, 'package.json'), JSON.stringify(manifest));
+
+  return dir;
+};
+
+describe.concurrent(detectDeclared, () => {
+  it('reads the version the repository pins', async ({ expect }) => {
+    const version = faker.system.semver();
+
+    await expect(detectDeclared(declaring(version)))
+      .resolves.toMatchObject({ name: 'pnpm', version });
+  });
+
+  /*
+   * A checkout nested in another project must not take that project's
+   * package manager.
+   */
+  it('looks no further up than the repository root', async ({ expect }) => {
+    const nested = path.join(declaring(faker.system.semver()), 'nested');
+    mkdirSync(nested);
+
+    await expect(detectDeclared(nested)).resolves.toBeUndefined();
+  });
+});
 
 describe.concurrent(resolveCommand, () => {
   it('drops a leading --', ({ expect }) => {
@@ -129,6 +169,24 @@ describe.concurrent(executeTermuxExec, () => {
     await executeTermuxExec(['--', 'true'], stub.deps);
 
     expect(stub.pipeCalls[0]?.consumer.args).toContain(`GTB_PNPM_VERSION=${version}`);
+  });
+
+  it('exits 0 when the command succeeds', async ({ expect }) => {
+    await expect(executeTermuxExec(['--', 'true'], stubDeps().deps)).resolves.toBe(0);
+  });
+
+  it('exits with the code of the command run in the container', async ({ expect }) => {
+    const exitCode = faker.number.int({ max: 125, min: 1 });
+    const stub = stubDeps({ pipeError: new CommandFailedError('docker', exitCode) });
+
+    await expect(executeTermuxExec(['--', 'false'], stub.deps)).resolves.toBe(exitCode);
+  });
+
+  it('rejects when the tree cannot be archived', async ({ expect }) => {
+    const pipeError = new CommandFailedError('tar', 2);
+    const stub = stubDeps({ pipeError });
+
+    await expect(executeTermuxExec(['--', 'true'], stub.deps)).rejects.toBe(pipeError);
   });
 
   it('passes the command to the container', async ({ expect }) => {

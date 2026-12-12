@@ -3,7 +3,13 @@ import path from 'node:path';
 import { defineCommand } from 'citty';
 import { detect } from 'package-manager-detector';
 import { rootNames } from '#src/core/command-names.js';
-import { type PipeEnd, type PipeOptions, capture, pipe } from '#src/core/process.js';
+import {
+  CommandFailedError,
+  type PipeEnd,
+  type PipeOptions,
+  capture,
+  pipe,
+} from '#src/core/process.js';
 import {
   type DeclaredPackageManager,
   basePackages,
@@ -37,11 +43,13 @@ export interface TermuxExecDeps {
   readonly pipe: (producer: PipeEnd, consumer: PipeEnd, options: PipeOptions) => Promise<void>;
 }
 
-/*
- * The package manager the repository declares, looking no further up than
- * its root, as discovery does.
+/**
+ * The package manager the repository at `dir` declares, looking no further
+ * up than `dir`, as discovery does.
  */
-const detectDeclared = async (dir: string): Promise<DeclaredPackageManager | undefined> =>
+export const detectDeclared = async (
+  dir: string,
+): Promise<DeclaredPackageManager | undefined> =>
   (await detect({ cwd: dir, stopDir: dir })) ?? undefined;
 
 const defaultDeps: TermuxExecDeps = { capture, detect: detectDeclared, exists: existsSync, pipe };
@@ -55,11 +63,15 @@ const defaultDeps: TermuxExecDeps = { capture, detect: detectDeclared, exists: e
  * container write back into the checkout. Listing the files through git also
  * leaves out everything ignored, the host platform's `node_modules` and build
  * output among it, at every depth.
+ *
+ * Resolves the command's exit code, so a caller sees the code it would have
+ * seen running the command directly. A failure outside the container, such
+ * as tar's or the daemon lookup's, rejects instead.
  */
 export const executeTermuxExec = async (
   rawArgs: readonly string[],
   deps: TermuxExecDeps = defaultDeps,
-): Promise<void> => {
+): Promise<number> => {
   const command = resolveCommand(rawArgs);
   const tag = imageTag(await deps.capture('docker', ['info', '--format', '{{.Architecture}}']));
   const root = await deps.capture('git', ['rev-parse', '--show-toplevel']);
@@ -70,14 +82,23 @@ export const executeTermuxExec = async (
   const files = treeFiles(listing, file => deps.exists(path.join(root, file)));
   const pnpm = planPnpm(await deps.detect(root));
 
-  await deps.pipe(
-    { args: ['-c', '-f', '-', '-C', root, '--null', '-T', '-'], command: 'tar' },
-    {
-      args: planContainerRun({ command, packages: basePackages, pnpm, tag }),
-      command: 'docker',
-    },
-    { input: files.join('\0') },
-  );
+  try {
+    await deps.pipe(
+      { args: ['-c', '-f', '-', '-C', root, '--null', '-T', '-'], command: 'tar' },
+      {
+        args: planContainerRun({ command, packages: basePackages, pnpm, tag }),
+        command: 'docker',
+      },
+      { input: files.join('\0') },
+    );
+  } catch (error) {
+    if (error instanceof CommandFailedError && error.command === 'docker') {
+      return error.exitCode;
+    }
+    throw error;
+  }
+
+  return 0;
 };
 
 const exec = defineCommand({
@@ -85,7 +106,9 @@ const exec = defineCommand({
     description: 'Run a command in a Termux userland',
     name: 'exec',
   },
-  run: ({ rawArgs }) => executeTermuxExec(rawArgs),
+  run: async ({ rawArgs }) => {
+    process.exitCode = await executeTermuxExec(rawArgs);
+  },
 });
 
 /**

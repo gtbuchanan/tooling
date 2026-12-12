@@ -221,6 +221,23 @@ export interface PipeOptions {
   readonly input: string;
 }
 
+/**
+ * A command that ran and exited non-zero, as distinct from one that could not
+ * be spawned. Carries the code so a caller wrapping the command can exit with
+ * it.
+ */
+export class CommandFailedError extends Error {
+  readonly command: string;
+  readonly exitCode: number;
+
+  constructor(command: string, exitCode: number) {
+    super(`${command} exited with code ${String(exitCode)}`);
+    this.name = 'CommandFailedError';
+    this.command = command;
+    this.exitCode = exitCode;
+  }
+}
+
 const exited = async (child: ChildProcess, command: string): Promise<void> =>
   new Promise((resolve, reject) => {
     child.on('error', reject);
@@ -229,7 +246,7 @@ const exited = async (child: ChildProcess, command: string): Promise<void> =>
       if (exitCode === 0) {
         resolve();
       } else {
-        reject(new Error(`${command} exited with code ${String(exitCode)}`));
+        reject(new CommandFailedError(command, exitCode));
       }
     });
   });
