@@ -148,7 +148,10 @@ export const detectDeclared = async (
 ): Promise<DeclaredPackageManager | undefined> =>
   (await detect({ cwd: dir, stopDir: dir })) ?? undefined;
 
-const defaultDeps: TermuxExecDeps = {
+/**
+ * The real I/O {@link executeTermuxExec} runs on.
+ */
+export const defaultExecDeps: TermuxExecDeps = {
   capture,
   containerName: () => `gtb-termux-${randomUUID()}`,
   detect: detectDeclared,
@@ -233,15 +236,18 @@ const copyOutputs = async (deps: TermuxExecDeps, name: string, root: string): Pr
  */
 export const executeTermuxExec = async (
   rawArgs: readonly string[],
-  deps: TermuxExecDeps = defaultDeps,
+  deps: TermuxExecDeps = defaultExecDeps,
+): Promise<number> => execTermux(parseExecArgs(rawArgs), deps);
+
+/**
+ * {@link executeTermuxExec} over arguments already parsed, for a command that
+ * builds them some other way.
+ */
+export const execTermux = async (
+  args: ExecArgs,
+  deps: TermuxExecDeps = defaultExecDeps,
 ): Promise<number> => {
-  const {
-    command,
-    outputs: paths,
-    packages: extra,
-    setup,
-    shouldInstall,
-  } = parseExecArgs(rawArgs);
+  const { command, outputs: paths, packages: extra, setup, shouldInstall } = args;
   const tag = imageTag(await deps.capture('docker', ['info', '--format', '{{.Architecture}}']));
   const root = await deps.capture('git', ['rev-parse', '--show-toplevel']);
   const listing = await deps.capture(

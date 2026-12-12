@@ -2,6 +2,8 @@
 
 `gtb termux exec -- <command>` runs a command in `termux/termux-docker`, for checking Android behavior from a host that isn't a Termux device. Each choice below replaces an obvious alternative that breaks.
 
+`gtb termux run [flags] -- <task> [turbo args]` is the common case: `exec` with `--install`, whose command runs the turbo task through gtb as mise tasks and overrides run it (`gtbCommand`, by the repository's own package manager), so a caller names no package manager. CI's `Build (android)` job runs `build:ci` this way.
+
 **The image tag follows the Docker daemon's architecture**, read from `docker info`, not the host's. The daemon may be remote: the VM a Termux device reaches over ssh, or any `DOCKER_HOST`.
 
 **The tree goes in as a tar on the container's stdin, never a bind mount.** gtb lists the files with `git ls-files --cached --others --exclude-standard`, drops tracked files deleted from the working tree, and archives them from the repository root. A bind mount names a path on the daemon's host, which a device's VM mostly lacks, and lets the container write back into the checkout. The listing also leaves out every ignored file, so the host platform's `node_modules` and build output stay out at any depth.
