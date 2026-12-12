@@ -15,7 +15,7 @@ import {
   basePackages,
   imageTag,
   planContainerRun,
-  planPnpm,
+  planPackageManager,
   treeFiles,
 } from '#src/toolchains/termux/container.js';
 
@@ -80,13 +80,13 @@ export const executeTermuxExec = async (
     ['-C', root, 'ls-files', '-z', '--cached', '--others', '--exclude-standard'],
   );
   const files = treeFiles(listing, file => deps.exists(path.join(root, file)));
-  const pnpm = planPnpm(await deps.detect(root));
+  const packageManager = planPackageManager(await deps.detect(root));
 
   try {
     await deps.pipe(
       { args: ['-c', '-f', '-', '-C', root, '--null', '-T', '-'], command: 'tar' },
       {
-        args: planContainerRun({ command, packages: basePackages, pnpm, tag }),
+        args: planContainerRun({ command, packageManager, packages: basePackages, tag }),
         command: 'docker',
       },
       { input: files.join('\0') },

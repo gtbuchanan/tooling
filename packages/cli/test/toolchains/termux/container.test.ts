@@ -12,11 +12,12 @@ import { describe, it } from 'vitest';
 import { pipe } from '#src/core/process.js';
 import {
   type ContainerRunOptions,
+  type PackageManagerSetup,
   containerScript,
   containerWorkDir,
   imageTag,
   planContainerRun,
-  planPnpm,
+  planPackageManager,
   treeFiles,
 } from '#src/toolchains/termux/container.js';
 import { createTempDir } from '#test/helpers.js';
@@ -54,24 +55,60 @@ describe.concurrent(treeFiles, () => {
   });
 });
 
-describe.concurrent(planPnpm, () => {
-  it('pins the version the repository declares', ({ expect }) => {
+describe.concurrent(planPackageManager, () => {
+  /*
+   * From npm rather than Termux's pnpm package, because
+   * @gtbuchanan/pnpm-termux-shim runs the copy under $PREFIX/lib/node_modules.
+   */
+  it('installs the pnpm the repository pins from npm', ({ expect }) => {
     const version = faker.system.semver();
 
-    expect(planPnpm({ name: 'pnpm', version })).toStrictEqual({ kind: 'pinned', version });
+    expect(planPackageManager({ name: 'pnpm', version }))
+      .toStrictEqual({ kind: 'global', spec: `pnpm@${version}` });
   });
 
-  it('installs none when the repository declares no package manager', ({ expect }) => {
-    expect(planPnpm(undefined)).toStrictEqual({ kind: 'absent' });
+  it('uses the npm Node.js ships with for an npm repository', ({ expect }) => {
+    expect(planPackageManager({ name: 'npm', version: faker.system.semver() }))
+      .toStrictEqual({ kind: 'bundled' });
   });
 
-  it('installs none for another package manager', ({ expect }) => {
-    expect(planPnpm({ name: 'npm', version: faker.system.semver() }))
-      .toStrictEqual({ kind: 'absent' });
+  it('uses npm when the repository declares no package manager', ({ expect }) => {
+    expect(planPackageManager(undefined)).toStrictEqual({ kind: 'bundled' });
   });
 
   it('rejects pnpm declared without a version', ({ expect }) => {
-    expect(() => planPnpm({ name: 'pnpm' })).toThrow('version');
+    expect(() => planPackageManager({ name: 'pnpm' })).toThrow('version');
+  });
+
+  it('installs the yarn 1.x the repository pins from npm', ({ expect }) => {
+    expect(planPackageManager({ name: 'yarn', version: '1.22.22' }))
+      .toStrictEqual({ kind: 'global', spec: 'yarn@1.22.22' });
+  });
+
+  /*
+   * npm's yarn package stops at the 1.x line; later majors publish there.
+   */
+  it('installs a later yarn from its own npm package', ({ expect }) => {
+    expect(planPackageManager({ name: 'yarn', version: '4.19.0' }))
+      .toStrictEqual({ kind: 'global', spec: '@yarnpkg/cli-dist@4.19.0' });
+  });
+
+  it('rejects yarn declared without a version', ({ expect }) => {
+    expect(() => planPackageManager({ name: 'yarn' })).toThrow('version');
+  });
+
+  /*
+   * bun publishes no build that runs on bionic, and Termux packages its own,
+   * one version at a time.
+   */
+  it('installs bun from Termux', ({ expect }) => {
+    expect(planPackageManager({ name: 'bun', version: faker.system.semver() }))
+      .toStrictEqual({ kind: 'termux', package: 'bun' });
+  });
+
+  it('rejects a package manager it cannot provision', ({ expect }) => {
+    expect(() => planPackageManager({ name: 'deno', version: faker.system.semver() }))
+      .toThrow('deno');
   });
 });
 
@@ -85,8 +122,8 @@ describe.concurrent(planContainerRun, () => {
   const command = ['pnpm', 'run', 'build:ci'];
   const base = {
     command,
+    packageManager: { kind: 'bundled' },
     packages: ['nodejs'],
-    pnpm: { kind: 'absent' },
     tag: 'aarch64',
   } satisfies ContainerRunOptions;
 
@@ -100,15 +137,22 @@ describe.concurrent(planContainerRun, () => {
       .toContain('GTB_TERMUX_PACKAGES=git nodejs');
   });
 
-  it('passes the pinned pnpm version', ({ expect }) => {
-    const version = faker.system.semver();
+  it('passes the package manager to install from npm', ({ expect }) => {
+    const spec = `pnpm@${faker.system.semver()}`;
 
-    expect(planContainerRun({ ...base, pnpm: { kind: 'pinned', version } }))
-      .toContain(`GTB_PNPM_VERSION=${version}`);
+    expect(planContainerRun({ ...base, packageManager: { kind: 'global', spec } }))
+      .toContain(`GTB_GLOBAL_PACKAGE=${spec}`);
   });
 
-  it('passes no pnpm version when none is pinned', ({ expect }) => {
-    expect(planContainerRun(base).filter(arg => arg.startsWith('GTB_PNPM_VERSION')))
+  it('installs a package manager Termux packages with the other packages', ({ expect }) => {
+    const packageManager: PackageManagerSetup = { kind: 'termux', package: 'bun' };
+
+    expect(planContainerRun({ ...base, packageManager, packages: ['nodejs'] }))
+      .toContain('GTB_TERMUX_PACKAGES=nodejs bun');
+  });
+
+  it('passes none for a package manager Node.js ships with', ({ expect }) => {
+    expect(planContainerRun(base).filter(arg => arg.startsWith('GTB_GLOBAL_PACKAGE')))
       .toStrictEqual([]);
   });
 
@@ -292,16 +336,16 @@ describe.skipIf(process.platform === 'win32')('containerScript', () => {
     await expect(sandbox.run(['true'], { PKG_FAILURES: '4' })).rejects.toThrow('exited');
   });
 
-  it('installs pnpm at the pinned version', async ({ expect }) => {
+  it('installs the global package from npm', async ({ expect }) => {
     const sandbox = scriptSandbox(faker.lorem.word());
-    const version = faker.system.semver();
+    const spec = `pnpm@${faker.system.semver()}`;
 
-    await sandbox.run(['true'], { GTB_PNPM_VERSION: version });
+    await sandbox.run(['true'], { GTB_GLOBAL_PACKAGE: spec });
 
-    expect(sandbox.log()).toContain(`npm install -g pnpm@${version}`);
+    expect(sandbox.log()).toContain(`npm install -g ${spec}`);
   });
 
-  it('installs no pnpm when none is pinned', async ({ expect }) => {
+  it('installs nothing from npm without a global package', async ({ expect }) => {
     const sandbox = scriptSandbox(faker.lorem.word());
 
     await sandbox.run(['true']);

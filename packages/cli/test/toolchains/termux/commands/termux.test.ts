@@ -168,7 +168,7 @@ describe.concurrent(executeTermuxExec, () => {
 
     await executeTermuxExec(['--', 'true'], stub.deps);
 
-    expect(stub.pipeCalls[0]?.consumer.args).toContain(`GTB_PNPM_VERSION=${version}`);
+    expect(stub.pipeCalls[0]?.consumer.args).toContain(`GTB_GLOBAL_PACKAGE=pnpm@${version}`);
   });
 
   it('exits 0 when the command succeeds', async ({ expect }) => {

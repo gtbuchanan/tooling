@@ -53,8 +53,8 @@ export const treeFiles = (
  * the command from there.
  *
  * It reads its configuration from the environment: `GTB_TERMUX_PACKAGES`,
- * the space-separated packages to install, and `GTB_PNPM_VERSION`, the pnpm
- * to install from npm, if any.
+ * the space-separated packages to install, and `GTB_GLOBAL_PACKAGE`, a
+ * package manager to install from npm, if any (see {@link planPackageManager}).
  *
  * - The tree is unpacked first, before anything else can read stdin.
  * - With no mirror chosen, pkg picks one at random from every mirror Termux
@@ -68,9 +68,6 @@ export const treeFiles = (
  * - Recommended packages stay out: a package pulled in that way can fail the
  *   whole install, as an `openssh` build git recommends once did, answered
  *   with a 404 by two mirrors in a row.
- * - pnpm comes from npm rather than Termux's pnpm package, because
- *   `@gtbuchanan/pnpm-termux-shim` runs the copy under
- *   `$PREFIX/lib/node_modules`.
  * - The tree gets a repository of its own. turbo works out a task's inputs
  *   through git, and without one hashes every file, the `node_modules` each
  *   install rewrites among them, so nothing spanning the root would hit its
@@ -100,8 +97,8 @@ until {
   attempt=$((attempt + 1))
 done
 
-if [ -n "\${GTB_PNPM_VERSION:-}" ]; then
-  npm install -g "pnpm@$GTB_PNPM_VERSION" >"$log" 2>&1 || { cat "$log" >&2; exit 1; }
+if [ -n "\${GTB_GLOBAL_PACKAGE:-}" ]; then
+  npm install -g "$GTB_GLOBAL_PACKAGE" >"$log" 2>&1 || { cat "$log" >&2; exit 1; }
 fi
 
 git init -q
@@ -135,11 +132,14 @@ const termuxExec = 'LD_PRELOAD=/data/data/com.termux/files/usr/lib/libc++_shared
 export const basePackages: readonly string[] = ['git', 'jq', 'mise', 'nodejs', 'npm'];
 
 /**
- * Whether the container installs pnpm, and which.
+ * How the container gets the repository's package manager: `bundled` when
+ * it comes with Node.js, as npm does, and `global` when npm installs it, by
+ * the `spec` given to `npm install -g`.
  */
-export type PnpmSetup =
-  | { readonly kind: 'absent' }
-  | { readonly kind: 'pinned'; readonly version: string };
+export type PackageManagerSetup =
+  | { readonly kind: 'bundled' }
+  | { readonly kind: 'global'; readonly spec: string }
+  | { readonly kind: 'termux'; readonly package: string };
 
 /**
  * The package manager a repository declares, as package-manager-detector
@@ -150,32 +150,84 @@ export interface DeclaredPackageManager {
   readonly version?: string | undefined;
 }
 
-/**
- * The pnpm to install, from the package manager the repository declares in
- * `packageManager` or `devEngines`. A repository on pnpm that pins no version
- * fails rather than getting whatever npm calls latest.
+/*
+ * The version a package manager installed from npm is pinned to. It fails
+ * rather than taking whatever npm calls latest.
  */
-export const planPnpm = (declared: DeclaredPackageManager | undefined): PnpmSetup => {
-  if (declared?.name !== 'pnpm') {
-    return { kind: 'absent' };
-  }
-  if (declared.version === undefined) {
+const pinnedVersion = ({ name, version }: DeclaredPackageManager): string => {
+  if (version === undefined) {
     throw new Error(
-      'gtb termux exec needs a pnpm version: ' +
+      `gtb termux exec needs a ${name} version: ` +
       'pin one in package.json `packageManager` or `devEngines`',
     );
   }
 
-  return { kind: 'pinned', version: declared.version };
+  return version;
 };
 
 /*
- * The container script's configuration, as `-e` arguments.
+ * The npm package each line of yarn publishes as: `yarn` stops at 1.x, and
+ * later majors publish their bundled CLI on their own.
+ */
+const yarnPackage = (version: string): string =>
+  (version.startsWith('1.') ? 'yarn' : '@yarnpkg/cli-dist');
+
+/*
+ * How each package manager other than npm reaches the container.
+ */
+const packageManagerSetups: Readonly<Record<
+  string,
+  (declared: DeclaredPackageManager) => PackageManagerSetup
+>> = {
+  bun: () => ({ kind: 'termux', package: 'bun' }),
+  pnpm: declared => ({ kind: 'global', spec: `pnpm@${pinnedVersion(declared)}` }),
+  yarn: (declared) => {
+    const version = pinnedVersion(declared);
+
+    return { kind: 'global', spec: `${yarnPackage(version)}@${version}` };
+  },
+};
+
+/**
+ * How the container gets the package manager the repository declares in a
+ * lockfile, `packageManager` or `devEngines`:
+ *
+ * - npm comes with Node.js, as it does for a repository that declares none.
+ * - pnpm and yarn come from npm at the version the repository pins, and fail
+ *   without one. pnpm comes from npm rather than Termux's package because
+ *   `@gtbuchanan/pnpm-termux-shim` runs the copy under
+ *   `$PREFIX/lib/node_modules`.
+ * - bun comes from Termux, since it publishes no build that runs on bionic.
+ *   Termux packages one version at a time, so a pinned version isn't kept.
+ * - Any other fails, naming it.
+ */
+export const planPackageManager = (
+  declared: DeclaredPackageManager | undefined,
+): PackageManagerSetup => {
+  if (declared === undefined || declared.name === 'npm') {
+    return { kind: 'bundled' };
+  }
+  const setup = packageManagerSetups[declared.name];
+  if (setup === undefined) {
+    throw new Error(`gtb termux exec can't provision ${declared.name} in a container`);
+  }
+
+  return setup(declared);
+};
+
+/*
+ * The container script's configuration, as `-e` arguments. A package manager
+ * Termux packages installs with the other packages.
  */
 const scriptVariables = (options: ContainerRunOptions): readonly string[] => [
   '-e',
-  `GTB_TERMUX_PACKAGES=${options.packages.join(' ')}`,
-  ...(options.pnpm.kind === 'pinned' ? ['-e', `GTB_PNPM_VERSION=${options.pnpm.version}`] : []),
+  `GTB_TERMUX_PACKAGES=${[
+    ...options.packages,
+    ...(options.packageManager.kind === 'termux' ? [options.packageManager.package] : []),
+  ].join(' ')}`,
+  ...(options.packageManager.kind === 'global'
+    ? ['-e', `GTB_GLOBAL_PACKAGE=${options.packageManager.spec}`]
+    : []),
 ];
 
 /**
@@ -183,8 +235,8 @@ const scriptVariables = (options: ContainerRunOptions): readonly string[] => [
  */
 export interface ContainerRunOptions {
   readonly command: readonly string[];
+  readonly packageManager: PackageManagerSetup;
   readonly packages: readonly string[];
-  readonly pnpm: PnpmSetup;
   readonly tag: string;
 }
 
