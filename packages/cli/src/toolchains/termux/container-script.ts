@@ -11,9 +11,10 @@ export const containerWorkDir = '/data/data/com.termux/files/home/work';
  *
  * It reads its configuration from the environment: `GTB_TERMUX_PACKAGES`,
  * the space-separated packages to install, `GTB_GLOBAL_PACKAGE`, a package
- * manager to install from npm, if any, `GTB_TERMUX_SETUP`, a repository script to source
- * before the command, if any, and `GTB_TERMUX_OUTPUTS`, the space-separated
- * paths to copy out once the command ends.
+ * manager to install from npm, if any, `GTB_TERMUX_SETUP`, a repository
+ * script to source before the command, if any, `GTB_TERMUX_INSTALL`, the
+ * frozen dependency install to run after it, if any, and `GTB_TERMUX_OUTPUTS`,
+ * the space-separated paths to copy out once the command ends.
  *
  * - The tree is unpacked first, before anything else can read stdin.
  * - With no mirror chosen, pkg picks one at random from every mirror Termux
@@ -41,6 +42,8 @@ export const containerWorkDir = '/data/data/com.termux/files/home/work';
  * - The setup script is sourced rather than run, so what it exports, a PATH
  *   entry for a stub command say, reaches the command. It has to be POSIX sh,
  *   and its failure ends the run before the command.
+ * - The dependency install follows the setup script, which can configure a
+ *   registry it reads. Its words are left unquoted to split into arguments.
  * - The outputs directory exists from the start, so a run that fails before
  *   the command, in the install say, still leaves something to copy out.
  * - The outputs are copied to {@link containerOutputsDir} whether the command
@@ -85,6 +88,10 @@ git -c user.name=gtb -c user.email=gtb@localhost -c commit.gpgsign=false \\
 
 if [ -n "\${GTB_TERMUX_SETUP:-}" ]; then
   . "./$GTB_TERMUX_SETUP"
+fi
+
+if [ -n "\${GTB_TERMUX_INSTALL:-}" ]; then
+  $GTB_TERMUX_INSTALL
 fi
 
 status=0

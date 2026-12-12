@@ -24,6 +24,7 @@ import {
   planPackages,
   treeFiles,
 } from '#src/toolchains/termux/container.js';
+import { planInstall } from '#src/toolchains/termux/install.js';
 
 /**
  * What `gtb termux exec` was asked to do.
@@ -40,6 +41,11 @@ export interface ExecArgs {
    */
   readonly packages: readonly string[];
   readonly setup: SetupPlan;
+  /**
+   * Whether to install the repository's dependencies from its lockfile
+   * before the command, with the package manager it declares.
+   */
+  readonly shouldInstall: boolean;
 }
 
 /*
@@ -47,7 +53,12 @@ export interface ExecArgs {
  */
 type Flags = Omit<ExecArgs, 'command'>;
 
-const noFlags: Flags = { outputs: [], packages: [], setup: { kind: 'none' } };
+const noFlags: Flags = {
+  outputs: [],
+  packages: [],
+  setup: { kind: 'none' },
+  shouldInstall: false,
+};
 
 /**
  * Parses the arguments after `run`: gtb's own flags, then `--`, then the
@@ -58,7 +69,7 @@ export const parseExecArgs = (rawArgs: readonly string[]): ExecArgs =>
     ? parseFlags(rawArgs, noFlags)
     : withCommand(rawArgs, noFlags);
 
-const usage = 'gtb termux exec [--output <path>]... [--package <name>]... ' +
+const usage = 'gtb termux exec [--install] [--output <path>]... [--package <name>]... ' +
   '[--setup <script>] -- <command>';
 
 const withCommand = (command: readonly string[], flags: Flags): ExecArgs => {
@@ -88,6 +99,9 @@ const parseFlags = (args: readonly string[], flags: Flags): ExecArgs => {
   const [flag, value, ...rest] = args;
   if (flag === '--') {
     return withCommand(args.slice(1), flags);
+  }
+  if (flag === '--install') {
+    return parseFlags(args.slice(1), { ...flags, shouldInstall: true });
   }
   const apply = flag === undefined ? undefined : flagAppliers[flag];
   if (apply !== undefined) {
@@ -221,7 +235,13 @@ export const executeTermuxExec = async (
   rawArgs: readonly string[],
   deps: TermuxExecDeps = defaultDeps,
 ): Promise<number> => {
-  const { command, outputs: paths, packages: extra, setup } = parseExecArgs(rawArgs);
+  const {
+    command,
+    outputs: paths,
+    packages: extra,
+    setup,
+    shouldInstall,
+  } = parseExecArgs(rawArgs);
   const tag = imageTag(await deps.capture('docker', ['info', '--format', '{{.Architecture}}']));
   const root = await deps.capture('git', ['rev-parse', '--show-toplevel']);
   const listing = await deps.capture(
@@ -230,7 +250,8 @@ export const executeTermuxExec = async (
   );
   const files = treeFiles(listing, file => deps.exists(path.join(root, file)));
   checkSetup(setup, files);
-  const packageManager = planPackageManager(await deps.detect(root));
+  const declared = await deps.detect(root);
+  const packageManager = planPackageManager(declared);
   const packages = planPackages({
     cargo: deps.exists(path.join(root, 'Cargo.toml')),
     extra,
@@ -242,6 +263,7 @@ export const executeTermuxExec = async (
   const dockerArgs = planContainerRun({
     command,
     forward: forwardedVariables(deps.env),
+    install: shouldInstall ? planInstall(declared) : [],
     outputs,
     packageManager,
     packages,

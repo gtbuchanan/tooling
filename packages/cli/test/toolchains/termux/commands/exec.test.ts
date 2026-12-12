@@ -166,6 +166,13 @@ describe.concurrent(parseExecArgs, () => {
     expect(parseExecArgs(['--', 'true'])).toHaveProperty('setup', { kind: 'none' });
   });
 
+  it('installs dependencies only when told --install', ({ expect }) => {
+    expect([
+      parseExecArgs(['--', 'true']).shouldInstall,
+      parseExecArgs(['--install', '--', 'true']).shouldInstall,
+    ]).toStrictEqual([false, true]);
+  });
+
   it('rejects a second --setup', ({ expect }) => {
     expect(() => parseExecArgs(['--setup', 'a.sh', '--setup', 'b.sh', '--', 'true']))
       .toThrow('--setup');
@@ -285,9 +292,18 @@ describe.concurrent(executeTermuxExec, () => {
       .rejects.toThrow('setup.sh');
   });
 
+  it('installs with the repository\'s package manager when told --install', async ({ expect }) => {
+    const stub = stubDeps({ declared: { agent: 'pnpm', name: 'pnpm', version: '12.0.0' } });
+
+    await executeTermuxExec(['--install', '--', 'true'], stub.deps);
+
+    expect(stub.pipeCalls[0]?.consumer.args)
+      .toContain('GTB_TERMUX_INSTALL=pnpm i --frozen-lockfile');
+  });
+
   it('installs the pnpm the repository pins', async ({ expect }) => {
     const version = faker.system.semver();
-    const stub = stubDeps({ declared: { name: 'pnpm', version } });
+    const stub = stubDeps({ declared: { agent: 'pnpm', name: 'pnpm', version } });
 
     await executeTermuxExec(['--', 'true'], stub.deps);
 

@@ -1,3 +1,4 @@
+import type { Agent } from 'package-manager-detector';
 import { localeComparer } from '#src/core/sort.js';
 import { containerScript, containerWorkDir } from '#src/toolchains/termux/container-script.js';
 
@@ -125,6 +126,11 @@ export type PackageManagerSetup =
  * reports it.
  */
 export interface DeclaredPackageManager {
+  /**
+   * The name and, where it matters, the major line (`yarn@berry`), which
+   * package-manager-detector resolves commands by.
+   */
+  readonly agent: Agent;
   readonly name: string;
   readonly version?: string | undefined;
 }
@@ -211,6 +217,9 @@ const scriptVariables = (options: ContainerRunOptions): readonly string[] => [
     ? ['-e', `GTB_TERMUX_OUTPUTS=${options.outputs.paths.join(' ')}`]
     : []),
   ...(options.setup.kind === 'script' ? ['-e', `GTB_TERMUX_SETUP=${options.setup.path}`] : []),
+  ...(options.install.length === 0
+    ? []
+    : ['-e', `GTB_TERMUX_INSTALL=${options.install.join(' ')}`]),
 ];
 
 /**
@@ -263,6 +272,11 @@ export interface ContainerRunOptions {
    * Host variables passed through by name, from {@link forwardedVariables}.
    */
   readonly forward: readonly string[];
+  /**
+   * The frozen install to run before the command, from {@link planInstall};
+   * empty for none.
+   */
+  readonly install: readonly string[];
   readonly outputs: OutputsPlan;
   readonly packageManager: PackageManagerSetup;
   readonly packages: readonly string[];

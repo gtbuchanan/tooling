@@ -19,8 +19,8 @@ import { createTempDir } from '#test/helpers.js';
  * log. `pkg install` fails its first `PKG_FAILURES` calls.
  */
 const stubs = {
-  npm: 'echo "npm $*" >> "$STUB_LOG"',
-  pkg: [
+  'npm': 'echo "npm $*" >> "$STUB_LOG"',
+  'pkg': [
     'echo "pkg $*" >> "$STUB_LOG"',
     'if [ "$1" = install ]; then',
     '  n=$(($(cat "$STUB_COUNT" 2>/dev/null || echo 0) + 1))',
@@ -28,7 +28,8 @@ const stubs = {
     '  [ "$n" -gt "${PKG_FAILURES:-0}" ]',
     'fi',
   ].join('\n'),
-  sleep: 'echo "sleep $*" >> "$STUB_LOG"',
+  'sleep': 'echo "sleep $*" >> "$STUB_LOG"',
+  'stub-install': 'echo "install $*" >> "$STUB_LOG"',
 };
 
 interface ScriptRun {
@@ -227,6 +228,23 @@ describe.skipIf(process.platform === 'win32')('containerScript', () => {
     await expect(sandbox.run(report(out, '"ran"'), { GTB_TERMUX_SETUP: 'setup.sh' }))
       .rejects.toThrow('exited');
     expect(existsSync(out)).toBe(false);
+  });
+
+  /*
+   * After the setup script, which can configure a registry the install reads.
+   */
+  it('installs between the setup script and the command', async ({ expect }) => {
+    const sandbox = scriptSandbox(faker.lorem.word(), {
+      'setup.sh': 'echo setup >> "$STUB_LOG"\n',
+    });
+
+    await sandbox.run(['sh', '-c', 'echo command >> "$STUB_LOG"'], {
+      GTB_TERMUX_INSTALL: 'stub-install --frozen',
+      GTB_TERMUX_SETUP: 'setup.sh',
+    });
+
+    expect(sandbox.log().filter(line => !line.startsWith('pkg ')))
+      .toStrictEqual(['setup', 'install --frozen', 'command']);
   });
 
   it('copies the requested outputs beside the tree', async ({ expect }) => {

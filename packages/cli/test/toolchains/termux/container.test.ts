@@ -3,6 +3,7 @@ import { describe, it } from 'vitest';
 import { containerWorkDir } from '#src/toolchains/termux/container-script.js';
 import {
   type ContainerRunOptions,
+  type DeclaredPackageManager,
   type OutputsPlan,
   type PackageManagerSetup,
   forwardedVariables,
@@ -83,12 +84,12 @@ describe.concurrent(planPackageManager, () => {
   it('installs the pnpm the repository pins from npm', ({ expect }) => {
     const version = faker.system.semver();
 
-    expect(planPackageManager({ name: 'pnpm', version }))
+    expect(planPackageManager({ agent: 'pnpm', name: 'pnpm', version }))
       .toStrictEqual({ kind: 'global', spec: `pnpm@${version}` });
   });
 
   it('uses the npm Node.js ships with for an npm repository', ({ expect }) => {
-    expect(planPackageManager({ name: 'npm', version: faker.system.semver() }))
+    expect(planPackageManager({ agent: 'npm', name: 'npm', version: faker.system.semver() }))
       .toStrictEqual({ kind: 'bundled' });
   });
 
@@ -97,11 +98,11 @@ describe.concurrent(planPackageManager, () => {
   });
 
   it('rejects pnpm declared without a version', ({ expect }) => {
-    expect(() => planPackageManager({ name: 'pnpm' })).toThrow('version');
+    expect(() => planPackageManager({ agent: 'pnpm', name: 'pnpm' })).toThrow('version');
   });
 
   it('installs the yarn 1.x the repository pins from npm', ({ expect }) => {
-    expect(planPackageManager({ name: 'yarn', version: '1.22.22' }))
+    expect(planPackageManager({ agent: 'yarn', name: 'yarn', version: '1.22.22' }))
       .toStrictEqual({ kind: 'global', spec: 'yarn@1.22.22' });
   });
 
@@ -109,12 +110,12 @@ describe.concurrent(planPackageManager, () => {
    * npm's yarn package stops at the 1.x line; later majors publish there.
    */
   it('installs a later yarn from its own npm package', ({ expect }) => {
-    expect(planPackageManager({ name: 'yarn', version: '4.19.0' }))
+    expect(planPackageManager({ agent: 'yarn@berry', name: 'yarn', version: '4.19.0' }))
       .toStrictEqual({ kind: 'global', spec: '@yarnpkg/cli-dist@4.19.0' });
   });
 
   it('rejects yarn declared without a version', ({ expect }) => {
-    expect(() => planPackageManager({ name: 'yarn' })).toThrow('version');
+    expect(() => planPackageManager({ agent: 'yarn', name: 'yarn' })).toThrow('version');
   });
 
   /*
@@ -122,13 +123,18 @@ describe.concurrent(planPackageManager, () => {
    * one version at a time.
    */
   it('installs bun from Termux', ({ expect }) => {
-    expect(planPackageManager({ name: 'bun', version: faker.system.semver() }))
+    expect(planPackageManager({ agent: 'bun', name: 'bun', version: faker.system.semver() }))
       .toStrictEqual({ kind: 'termux', package: 'bun' });
   });
 
   it('rejects a package manager it cannot provision', ({ expect }) => {
-    expect(() => planPackageManager({ name: 'deno', version: faker.system.semver() }))
-      .toThrow('deno');
+    const deno: DeclaredPackageManager = {
+      agent: 'deno',
+      name: 'deno',
+      version: faker.system.semver(),
+    };
+
+    expect(() => planPackageManager(deno)).toThrow('deno');
   });
 });
 
@@ -165,6 +171,7 @@ describe.concurrent(planContainerRun, () => {
     command,
     forward: [],
     outputs: { kind: 'none' },
+    install: [],
     setup: { kind: 'none' },
     packageManager: { kind: 'bundled' },
     packages: ['nodejs'],
@@ -248,6 +255,16 @@ describe.concurrent(planContainerRun, () => {
 
     expect(planContainerRun({ ...base, setup: { kind: 'script', path: script } }))
       .toContain(`GTB_TERMUX_SETUP=${script}`);
+  });
+
+  it('passes the install command', ({ expect }) => {
+    expect(planContainerRun({ ...base, install: ['npm', 'ci'] }))
+      .toContain('GTB_TERMUX_INSTALL=npm ci');
+  });
+
+  it('passes no install command when none is planned', ({ expect }) => {
+    expect(planContainerRun(base).filter(arg => arg.startsWith('GTB_TERMUX_INSTALL')))
+      .toStrictEqual([]);
   });
 
   it('passes no setup script when none is given', ({ expect }) => {
