@@ -8,7 +8,7 @@ import {
   detectDeclared,
   executeTermuxExec,
   parseExecArgs,
-} from '#src/toolchains/termux/commands/termux.js';
+} from '#src/toolchains/termux/commands/exec.js';
 import { containerOutputsDir } from '#src/toolchains/termux/container-script.js';
 import type { DeclaredPackageManager } from '#src/toolchains/termux/container.js';
 import { createTempDir } from '#test/helpers.js';
