@@ -13,15 +13,16 @@ import {
   pipe,
   run,
 } from '#src/core/process.js';
+import { containerOutputsDir } from '#src/toolchains/termux/container-script.js';
 import {
   type DeclaredPackageManager,
   type OutputsPlan,
-  basePackages,
-  containerOutputsDir,
+  type SetupPlan,
   forwardedVariables,
   imageTag,
   planContainerRun,
   planPackageManager,
+  planPackages,
   treeFiles,
 } from '#src/toolchains/termux/container.js';
 
@@ -35,36 +36,67 @@ export interface ExecArgs {
    * from the container once the command ends.
    */
   readonly outputs: readonly string[];
+  /**
+   * Packages to install beyond the ones gtb decides on.
+   */
+  readonly packages: readonly string[];
+  readonly setup: SetupPlan;
 }
+
+/*
+ * Everything but the command, as the flags accumulate.
+ */
+type Flags = Omit<ExecArgs, 'command'>;
+
+const noFlags: Flags = { outputs: [], packages: [], setup: { kind: 'none' } };
 
 /**
  * Parses the arguments after `run`: gtb's own flags, then `--`, then the
  * command, whose flags never reach gtb. With no flags, `--` is optional.
  */
 export const parseExecArgs = (rawArgs: readonly string[]): ExecArgs =>
-  rawArgs[0]?.startsWith('-') === true ? parseFlags(rawArgs, []) : withCommand(rawArgs, []);
+  rawArgs[0]?.startsWith('-') === true
+    ? parseFlags(rawArgs, noFlags)
+    : withCommand(rawArgs, noFlags);
 
-const usage = 'gtb termux exec [--output <path>]... -- <command>';
+const usage = 'gtb termux exec [--output <path>]... [--package <name>]... ' +
+  '[--setup <script>] -- <command>';
 
-const withCommand = (command: readonly string[], outputs: readonly string[]): ExecArgs => {
+const withCommand = (command: readonly string[], flags: Flags): ExecArgs => {
   if (command.length === 0) {
     throw new Error(`gtb termux exec needs a command: ${usage}`);
   }
 
-  return { command, outputs };
+  return { command, ...flags };
 };
 
-const parseFlags = (args: readonly string[], outputs: readonly string[]): ExecArgs => {
-  const [flag, value, ...rest] = args;
-  if (flag === '--') {
-    return withCommand(args.slice(1), outputs);
-  }
-  if (flag === '--output') {
-    if (value === undefined || value.startsWith('-')) {
-      throw new Error(`gtb termux exec: --output needs a path: ${usage}`);
+/*
+ * How each flag that takes a value adds it to the flags so far.
+ */
+const flagAppliers: Readonly<Record<string, (flags: Flags, value: string) => Flags>> = {
+  '--output': (flags, value) => ({ ...flags, outputs: [...flags.outputs, value] }),
+  '--package': (flags, value) => ({ ...flags, packages: [...flags.packages, value] }),
+  '--setup': (flags, value) => {
+    if (flags.setup.kind === 'script') {
+      throw new Error(`gtb termux exec: --setup takes one script: ${usage}`);
     }
 
-    return parseFlags(rest, [...outputs, value]);
+    return { ...flags, setup: { kind: 'script', path: value } };
+  },
+};
+
+const parseFlags = (args: readonly string[], flags: Flags): ExecArgs => {
+  const [flag, value, ...rest] = args;
+  if (flag === '--') {
+    return withCommand(args.slice(1), flags);
+  }
+  const apply = flag === undefined ? undefined : flagAppliers[flag];
+  if (apply !== undefined) {
+    if (value === undefined || value.startsWith('-')) {
+      throw new Error(`gtb termux exec: ${String(flag)} needs a value: ${usage}`);
+    }
+
+    return parseFlags(rest, apply(flags, value));
   }
   if (flag?.startsWith('-') === true) {
     throw new Error(`gtb termux exec: unknown flag ${flag}: ${usage}`);
@@ -111,6 +143,19 @@ const defaultDeps: TermuxExecDeps = {
   exists: existsSync,
   pipe,
   run,
+};
+
+/*
+ * The container sources the setup script from the streamed snapshot, so it
+ * has to be one of the files listed for it: inside the repository, present,
+ * and not ignored.
+ */
+const checkSetup = (setup: SetupPlan, files: readonly string[]): void => {
+  if (setup.kind === 'script' && !files.includes(path.posix.normalize(setup.path))) {
+    throw new Error(
+      `gtb termux exec: --setup ${setup.path} is not a file in the repository the container gets`,
+    );
+  }
 };
 
 /*
@@ -177,7 +222,7 @@ export const executeTermuxExec = async (
   rawArgs: readonly string[],
   deps: TermuxExecDeps = defaultDeps,
 ): Promise<number> => {
-  const { command, outputs: paths } = parseExecArgs(rawArgs);
+  const { command, outputs: paths, packages: extra, setup } = parseExecArgs(rawArgs);
   const tag = imageTag(await deps.capture('docker', ['info', '--format', '{{.Architecture}}']));
   const root = await deps.capture('git', ['rev-parse', '--show-toplevel']);
   const listing = await deps.capture(
@@ -185,7 +230,13 @@ export const executeTermuxExec = async (
     ['-C', root, 'ls-files', '-z', '--cached', '--others', '--exclude-standard'],
   );
   const files = treeFiles(listing, file => deps.exists(path.join(root, file)));
+  checkSetup(setup, files);
   const packageManager = planPackageManager(await deps.detect(root));
+  const packages = planPackages({
+    cargo: deps.exists(path.join(root, 'Cargo.toml')),
+    extra,
+    tag,
+  });
   const outputs: OutputsPlan = paths.length === 0
     ? { kind: 'none' }
     : { kind: 'copy', name: deps.containerName(), paths };
@@ -194,7 +245,8 @@ export const executeTermuxExec = async (
     forward: forwardedVariables(deps.env),
     outputs,
     packageManager,
-    packages: basePackages,
+    packages,
+    setup,
     tag,
   });
 

@@ -10,7 +10,7 @@ import path from 'node:path';
 import { faker } from '@faker-js/faker';
 import { describe, it } from 'vitest';
 import { pipe } from '#src/core/process.js';
-import { containerScript } from '#src/toolchains/termux/container.js';
+import { containerScript } from '#src/toolchains/termux/container-script.js';
 import { createTempDir } from '#test/helpers.js';
 
 /*
@@ -52,7 +52,10 @@ interface ScriptRun {
  * A disposable stand-in for a fresh container: a `$PREFIX` with Termux's
  * mirror list, stubs ahead of the host's PATH, and a source tree to stream.
  */
-const scriptSandbox = (content: string): ScriptRun => {
+const scriptSandbox = (
+  content: string,
+  extra: Readonly<Record<string, string>> = {},
+): ScriptRun => {
   const root = createTempDir();
   const prefix = path.join(root, 'prefix');
   const bin = path.join(root, 'bin');
@@ -66,6 +69,9 @@ const scriptSandbox = (content: string): ScriptRun => {
   }
   mkdirSync(source);
   writeFileSync(path.join(source, 'file.txt'), content);
+  for (const [name, body] of Object.entries(extra)) {
+    writeFileSync(path.join(source, name), body);
+  }
   const work = path.join(root, 'work');
 
   return {
@@ -82,7 +88,7 @@ const scriptSandbox = (content: string): ScriptRun => {
       }).map(([name, value]) => `${name}=${value}`);
 
       await pipe(
-        { args: ['-c', '-f', '-', '-C', source, 'file.txt'], command: 'tar' },
+        { args: ['-c', '-f', '-', '-C', source, '.'], command: 'tar' },
         {
           args: [...variables, 'sh', '-c', containerScript, 'gtb-termux', work, ...command],
           command: 'env',
@@ -197,6 +203,30 @@ describe.skipIf(process.platform === 'win32')('containerScript', () => {
     await sandbox.run(['true']);
 
     expect(sandbox.log().filter(line => line.startsWith('npm '))).toStrictEqual([]);
+  });
+
+  /*
+   * Sourced rather than run, so what it exports, a PATH entry for a stub
+   * command say, reaches the command.
+   */
+  it('sources the setup script before the command', async ({ expect }) => {
+    const value = faker.string.alphanumeric(12);
+    const setup = `export SETUP_VALUE=${value}\n`;
+    const sandbox = scriptSandbox(faker.lorem.word(), { 'setup.sh': setup });
+    const out = path.join(createTempDir(), 'out');
+
+    await sandbox.run(report(out, 'process.env.SETUP_VALUE'), { GTB_TERMUX_SETUP: 'setup.sh' });
+
+    expect(readFileSync(out, 'utf8')).toBe(value);
+  });
+
+  it('fails without running the command when the setup script fails', async ({ expect }) => {
+    const sandbox = scriptSandbox(faker.lorem.word(), { 'setup.sh': 'false\n' });
+    const out = path.join(createTempDir(), 'out');
+
+    await expect(sandbox.run(report(out, '"ran"'), { GTB_TERMUX_SETUP: 'setup.sh' }))
+      .rejects.toThrow('exited');
+    expect(existsSync(out)).toBe(false);
   });
 
   it('copies the requested outputs beside the tree', async ({ expect }) => {

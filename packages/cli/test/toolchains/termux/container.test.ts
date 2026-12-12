@@ -1,14 +1,15 @@
 import { faker } from '@faker-js/faker';
 import { describe, it } from 'vitest';
+import { containerWorkDir } from '#src/toolchains/termux/container-script.js';
 import {
   type ContainerRunOptions,
   type OutputsPlan,
   type PackageManagerSetup,
-  containerWorkDir,
   forwardedVariables,
   imageTag,
   planContainerRun,
   planPackageManager,
+  planPackages,
   treeFiles,
 } from '#src/toolchains/termux/container.js';
 
@@ -42,6 +43,35 @@ describe.concurrent(treeFiles, () => {
     const kept = 'kept.ts';
 
     expect(treeFiles(`${kept}\0gone.ts\0`, file => file === kept)).toStrictEqual([kept]);
+  });
+});
+
+describe.concurrent(planPackages, () => {
+  const none = { cargo: false, extra: [], tag: 'aarch64' };
+
+  it('installs the base packages', ({ expect }) => {
+    expect(planPackages(none)).toStrictEqual(['git', 'jq', 'mise', 'nodejs', 'npm']);
+  });
+
+  /*
+   * rust depends on its standard library at any version, so a stale one
+   * survives the install unless it is named.
+   */
+  it.for([
+    { std: 'rust-std-aarch64-linux-android', tag: 'aarch64' },
+    { std: 'rust-std-x86-64-linux-android', tag: 'x86_64' },
+  ])('installs rust and $std for a Cargo workspace on $tag', ({ std, tag }, { expect }) => {
+    expect(planPackages({ ...none, cargo: true, tag }))
+      .toEqual(expect.arrayContaining(['rust', std]));
+  });
+
+  it('installs the extra packages asked for', ({ expect }) => {
+    expect(planPackages({ ...none, extra: ['chezmoi'] })).toContain('chezmoi');
+  });
+
+  it('names a package once', ({ expect }) => {
+    expect(planPackages({ ...none, extra: ['git'] }).filter(name => name === 'git'))
+      .toStrictEqual(['git']);
   });
 });
 
@@ -135,6 +165,7 @@ describe.concurrent(planContainerRun, () => {
     command,
     forward: [],
     outputs: { kind: 'none' },
+    setup: { kind: 'none' },
     packageManager: { kind: 'bundled' },
     packages: ['nodejs'],
     tag: 'aarch64',
@@ -210,6 +241,18 @@ describe.concurrent(planContainerRun, () => {
 
     expect(planContainerRun({ ...base, outputs }))
       .toContain('GTB_TERMUX_OUTPUTS=dist packages/*/dist');
+  });
+
+  it('passes the setup script', ({ expect }) => {
+    const script = `scripts/${faker.system.fileName({ extensionCount: 0 })}.sh`;
+
+    expect(planContainerRun({ ...base, setup: { kind: 'script', path: script } }))
+      .toContain(`GTB_TERMUX_SETUP=${script}`);
+  });
+
+  it('passes no setup script when none is given', ({ expect }) => {
+    expect(planContainerRun(base).filter(arg => arg.startsWith('GTB_TERMUX_SETUP')))
+      .toStrictEqual([]);
   });
 
   it('passes none for a package manager Node.js ships with', ({ expect }) => {
