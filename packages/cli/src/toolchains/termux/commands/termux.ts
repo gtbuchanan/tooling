@@ -13,6 +13,7 @@ import {
 import {
   type DeclaredPackageManager,
   basePackages,
+  forwardedVariables,
   imageTag,
   planContainerRun,
   planPackageManager,
@@ -39,6 +40,10 @@ export const resolveCommand = (rawArgs: readonly string[]): readonly string[] =>
 export interface TermuxExecDeps {
   readonly capture: (command: string, args: readonly string[]) => Promise<string>;
   readonly detect: (dir: string) => Promise<DeclaredPackageManager | undefined>;
+  /**
+   * The host's environment, which docker also reads forwarded values from.
+   */
+  readonly env: NodeJS.ProcessEnv;
   readonly exists: (file: string) => boolean;
   readonly pipe: (producer: PipeEnd, consumer: PipeEnd, options: PipeOptions) => Promise<void>;
 }
@@ -52,7 +57,13 @@ export const detectDeclared = async (
 ): Promise<DeclaredPackageManager | undefined> =>
   (await detect({ cwd: dir, stopDir: dir })) ?? undefined;
 
-const defaultDeps: TermuxExecDeps = { capture, detect: detectDeclared, exists: existsSync, pipe };
+const defaultDeps: TermuxExecDeps = {
+  capture,
+  detect: detectDeclared,
+  env: process.env,
+  exists: existsSync,
+  pipe,
+};
 
 /**
  * Runs a command in termux-docker over a snapshot of the repository.
@@ -86,7 +97,13 @@ export const executeTermuxExec = async (
     await deps.pipe(
       { args: ['-c', '-f', '-', '-C', root, '--null', '-T', '-'], command: 'tar' },
       {
-        args: planContainerRun({ command, packageManager, packages: basePackages, tag }),
+        args: planContainerRun({
+          command,
+          forward: forwardedVariables(deps.env),
+          packageManager,
+          packages: basePackages,
+          tag,
+        }),
         command: 'docker',
       },
       { input: files.join('\0') },
