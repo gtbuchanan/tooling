@@ -408,7 +408,7 @@ through `package.json` scripts backed by `gtb` leaf commands.
   All jobs use `turbo-run` to skip `pnpm install` on full cache hits.
   Inputs: `os` (a JSON list of runner labels, default
   `["ubuntu-26.04"]`), `run-e2e` (default `true`), `run-slow-tests`
-  (default `false`). Build, Slow Tests and Coverage Merge run as a
+  (default `false`), `termux` (default `false`, below). Build, Slow Tests and Coverage Merge run as a
   matrix over `os`; Config Check and E2E Test stay on Ubuntu,
   since the tarballs e2e tests are the same on every OS. Each leg uploads
   `coverage-<os>` (its final report), because each holds only the code
@@ -431,6 +431,19 @@ through `package.json` scripts backed by `gtb` leaf commands.
   other issuer, so Forgejo callers pass the secret; Forgejo ignores the
   job's `id-token: write`. A fork's pull request gets neither and uploads
   tokenless.
+  The `termux` input adds `Build (android)`, which runs `build:ci` through
+  `gtb termux run` on `ubuntu-26.04-arm` and uploads `coverage-android`
+  (`termux-packages` and `termux-setup` pass through to `--package` and
+  `--setup`; `gtb-from-source` picks `pnpm run gtb` as in `cd.yml`). It is
+  a job of its own rather than a Build leg: a literal `runs-on` is a label
+  Renovate's github-actions manager bumps, which a matrix `include` hides,
+  and an `include` whose `os` matches a caller's arm64 leg extends that leg
+  instead of adding one. It stays arm64 because native npm packages publish
+  Android builds for arm64 alone. Its `caching-for-turbo` prefix names
+  Android, since turbo's hash would otherwise share entries with a Linux
+  arm64 leg. Tooling turns it on in `pr.yml` and `release.yml`, since the
+  CLI's own Termux paths (`gtb turbo`'s shim, `gtb termux run`) run nowhere
+  else.
   Every artifact path globs **both** repo shapes — the root `dist/…` of a
   single-package repo and the `packages/*/dist/…` of a monorepo — because
   `@actions/glob` has brace expansion disabled, so one combined pattern
