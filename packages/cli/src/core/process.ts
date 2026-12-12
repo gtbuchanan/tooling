@@ -1,3 +1,4 @@
+import type { ChildProcess } from 'node:child_process';
 import { constants } from 'node:os';
 import { spawn } from 'cross-spawn';
 
@@ -201,6 +202,81 @@ export const execute = async (
       });
     });
   });
+
+/**
+ * One end of a {@link pipe}.
+ */
+export interface PipeEnd {
+  readonly args: readonly string[];
+  readonly command: string;
+}
+
+/**
+ * Options for {@link pipe}.
+ */
+export interface PipeOptions {
+  /**
+   * Written to the producer's stdin, which is closed afterwards.
+   */
+  readonly input: string;
+}
+
+const exited = async (child: ChildProcess, command: string): Promise<void> =>
+  new Promise((resolve, reject) => {
+    child.on('error', reject);
+    child.on('close', (code, signal) => {
+      const exitCode = resolveExitCode(code ?? undefined, signal ?? undefined);
+      if (exitCode === 0) {
+        resolve();
+      } else {
+        reject(new Error(`${command} exited with code ${String(exitCode)}`));
+      }
+    });
+  });
+
+const ignoreWriteError = (): void => {
+  /*
+   * Either side of a pipe exiting early breaks it under the other. Its own
+   * exit code already reports how it ended, which is what the caller sees.
+   */
+};
+
+/**
+ * Spawns `producer` with `input` on its stdin and its stdout feeding
+ * `consumer`'s stdin, the way a shell runs `producer | consumer`. Both inherit
+ * stderr, and the consumer inherits stdout. Resolves once both exit 0; rejects
+ * naming whichever failed.
+ */
+export const pipe = async (
+  producer: PipeEnd,
+  consumer: PipeEnd,
+  options: PipeOptions,
+): Promise<void> => {
+  const from = spawn(producer.command, [...producer.args], {
+    stdio: ['pipe', 'pipe', 'inherit'],
+  });
+  const to = spawn(consumer.command, [...consumer.args], {
+    stdio: ['pipe', 'inherit', 'inherit'],
+  });
+  from.stdin.on('error', ignoreWriteError);
+  to.stdin.on('error', ignoreWriteError);
+  from.stdout.pipe(to.stdin);
+  from.stdin.end(options.input);
+
+  /*
+   * A consumer that never started leaves the producer blocked on a full pipe,
+   * so its failure stops the producer too.
+   */
+  const consumerDone = async (): Promise<void> => {
+    try {
+      await exited(to, consumer.command);
+    } catch (error) {
+      from.kill();
+      throw error;
+    }
+  };
+  await Promise.all([exited(from, producer.command), consumerDone()]);
+};
 
 /**
  * Spawns a command. Resolves true on exit 0, false on ENOENT

@@ -73,6 +73,7 @@ generated `package.json` scripts (`"typecheck:ts": "gtb task typecheck:ts"`).
 | `verify`  | Validate generated config against workspace state |
 | `sync`    | Reconcile `turbo.json`, tsconfigs, scripts        |
 | `turbo`   | Run turbo with cwd-independent PATH entries       |
+| `termux`  | Run a command in a Termux userland                |
 | `prepare` | Sync skills from installed packages               |
 
 ### Task leaves (`gtb task <name>`)
