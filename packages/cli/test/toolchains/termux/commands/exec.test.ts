@@ -173,13 +173,26 @@ describe.concurrent(parseExecArgs, () => {
     ]).toStrictEqual([false, true]);
   });
 
-  it('rejects a second --setup', ({ expect }) => {
-    expect(() => parseExecArgs(['--setup', 'a.sh', '--setup', 'b.sh', '--', 'true']))
-      .toThrow('--setup');
+  /*
+   * As most CLIs take a repeated single-valued flag, so a caller can append an
+   * override to a stock command line.
+   */
+  it('takes the last of a repeated --setup', ({ expect }) => {
+    expect(parseExecArgs(['--setup', 'a.sh', '--setup', 'b.sh', '--', 'true']))
+      .toHaveProperty('setup', { kind: 'script', path: 'b.sh' });
   });
 
-  it('rejects flags with no -- before the command', ({ expect }) => {
-    expect(() => parseExecArgs(['--output', 'dist', 'pnpm', 'test'])).toThrow('--');
+  it('takes a command between its own flags without --', ({ expect }) => {
+    expect(parseExecArgs(['--output', 'dist', 'pnpm', 'test']))
+      .toHaveProperty('command', ['pnpm', 'test']);
+  });
+
+  /*
+   * Before `--`, a command's own flag reads as gtb's, and gtb knows no such
+   * flag.
+   */
+  it('rejects a command\'s own flag without --', ({ expect }) => {
+    expect(() => parseExecArgs(['pnpm', 'test', '--watch'])).toThrow('--watch');
   });
 });
 

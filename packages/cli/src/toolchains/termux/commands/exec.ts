@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
+import { type ParseArgsOptionsConfig, parseArgs } from 'node:util';
 import { defineCommand } from 'citty';
 import { detect } from 'package-manager-detector';
 import {
@@ -49,73 +50,39 @@ export interface ExecArgs {
 }
 
 /*
- * Everything but the command, as the flags accumulate.
+ * gtb's own flags. `--output` and `--package` repeat; a repeated `--setup`
+ * keeps its last value.
  */
-type Flags = Omit<ExecArgs, 'command'>;
-
-const noFlags: Flags = {
-  outputs: [],
-  packages: [],
-  setup: { kind: 'none' },
-  shouldInstall: false,
-};
+const execOptions = {
+  install: { type: 'boolean' },
+  output: { multiple: true, type: 'string' },
+  package: { multiple: true, type: 'string' },
+  setup: { type: 'string' },
+} satisfies ParseArgsOptionsConfig;
 
 /**
- * Parses the arguments after `run`: gtb's own flags, then `--`, then the
- * command, whose flags never reach gtb. With no flags, `--` is optional.
+ * Parses the arguments after the subcommand: gtb's own flags and the command.
+ * The command's own flags follow `--`, past which nothing reaches gtb; before
+ * it, a flag gtb doesn't know is an error.
  */
-export const parseExecArgs = (rawArgs: readonly string[]): ExecArgs =>
-  rawArgs[0]?.startsWith('-') === true
-    ? parseFlags(rawArgs, noFlags)
-    : withCommand(rawArgs, noFlags);
-
-const usage = 'gtb termux exec [--install] [--output <path>]... [--package <name>]... ' +
-  '[--setup <script>] -- <command>';
-
-const withCommand = (command: readonly string[], flags: Flags): ExecArgs => {
-  if (command.length === 0) {
-    throw new Error(`gtb termux exec needs a command: ${usage}`);
+export const parseExecArgs = (rawArgs: readonly string[]): ExecArgs => {
+  const { positionals, values } = parseArgs({
+    allowPositionals: true,
+    args: [...rawArgs],
+    options: execOptions,
+    strict: true,
+  });
+  if (positionals.length === 0) {
+    throw new Error('gtb termux exec needs a command: gtb termux exec [flags] -- <command>');
   }
 
-  return { command, ...flags };
-};
-
-/*
- * How each flag that takes a value adds it to the flags so far.
- */
-const flagAppliers: Readonly<Record<string, (flags: Flags, value: string) => Flags>> = {
-  '--output': (flags, value) => ({ ...flags, outputs: [...flags.outputs, value] }),
-  '--package': (flags, value) => ({ ...flags, packages: [...flags.packages, value] }),
-  '--setup': (flags, value) => {
-    if (flags.setup.kind === 'script') {
-      throw new Error(`gtb termux exec: --setup takes one script: ${usage}`);
-    }
-
-    return { ...flags, setup: { kind: 'script', path: value } };
-  },
-};
-
-const parseFlags = (args: readonly string[], flags: Flags): ExecArgs => {
-  const [flag, value, ...rest] = args;
-  if (flag === '--') {
-    return withCommand(args.slice(1), flags);
-  }
-  if (flag === '--install') {
-    return parseFlags(args.slice(1), { ...flags, shouldInstall: true });
-  }
-  const apply = flag === undefined ? undefined : flagAppliers[flag];
-  if (apply !== undefined) {
-    if (value === undefined || value.startsWith('-')) {
-      throw new Error(`gtb termux exec: ${String(flag)} needs a value: ${usage}`);
-    }
-
-    return parseFlags(rest, apply(flags, value));
-  }
-  if (flag?.startsWith('-') === true) {
-    throw new Error(`gtb termux exec: unknown flag ${flag}: ${usage}`);
-  }
-
-  throw new Error(`gtb termux exec needs -- before the command: ${usage}`);
+  return {
+    command: positionals,
+    outputs: values.output ?? [],
+    packages: values.package ?? [],
+    setup: values.setup === undefined ? { kind: 'none' } : { kind: 'script', path: values.setup },
+    shouldInstall: values.install === true,
+  };
 };
 
 /**
