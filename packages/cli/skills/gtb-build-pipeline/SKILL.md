@@ -9,13 +9,14 @@ Turborepo-based build pipeline orchestrated by the `gtb` CLI. Each package defin
 
 ## Orchestration
 
-In a **monorepo**, root `package.json` scripts are thin aliases that
-route through the `gtb turbo` wrapper, except where the root carries the
-aggregate itself ([below](#roots-with-leaves-carry-their-own-aggregates)):
+`gtb turbo run <aggregate>` works in every repo shape. A **monorepo**'s
+root scripts alias it; the starred ones are missing where the root lints,
+type-checks or deploys skills itself
+([why](#roots-with-leaves-carry-their-own-aggregates)):
 
-- `pnpm check` → `gtb turbo run check`
-- `pnpm build` → `gtb turbo run build`
-- `pnpm build:ci` → `gtb turbo run build:ci`
+- `pnpm check`\* → `gtb turbo run check`
+- `pnpm build`\* → `gtb turbo run build`
+- `pnpm build:ci`\* → `gtb turbo run build:ci`
 - `pnpm pack` → `gtb turbo run pack`
 - `pnpm test:slow` → `gtb turbo run test:slow`
 - `pnpm test:e2e` → `gtb turbo run test:e2e`
