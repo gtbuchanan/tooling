@@ -35,10 +35,6 @@ export const createTaskGraph = (
     applies: name => isApplied(leafNamed(name)),
     appliesAtRoot: name => isAppliedAtRoot(leafNamed(name)),
     leaves,
-    membersOf: aggregate => [
-      ...membersAt(aggregate, 'root').map(rootTaskKey),
-      ...membersAt(aggregate, 'package'),
-    ],
     membersAt,
     withSuperseding: (name) => {
       const leaf = leafNamed(name);

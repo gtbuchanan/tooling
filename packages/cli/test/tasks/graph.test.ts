@@ -98,21 +98,7 @@ describe.concurrent('createTaskGraph', () => {
   });
 });
 
-describe.concurrent('createTaskGraph membersOf', () => {
-  it('lists root tasks first, then package tasks, each in registry order', ({ expect }) => {
-    const discovery = makeDiscovery(
-      [
-        makePackage({ capabilities: new Set([eslint]) }),
-        makePackage({ capabilities: new Set([skills]) }),
-      ],
-      { capabilities: new Set([eslint]), isMonorepo: true },
-    );
-
-    const graph = createTaskGraph(leaves, discovery);
-
-    expect(graph.membersOf('lint')).toStrictEqual(['//#lint:eslint', 'lint:eslint', 'lint:skills']);
-  });
-
+describe.concurrent('createTaskGraph membersAt', () => {
   it('leaves out members that apply nowhere', ({ expect }) => {
     const discovery = makeDiscovery([
       makePackage({ capabilities: new Set([pklSource, skills]) }),
@@ -120,13 +106,11 @@ describe.concurrent('createTaskGraph membersOf', () => {
 
     const graph = createTaskGraph(leaves, discovery);
 
-    expect(graph.membersOf('lint')).toStrictEqual(['lint:skills']);
-    expect(graph.membersOf('typecheck')).toStrictEqual(['check:pkl']);
-    expect(graph.membersOf('pack')).toStrictEqual([]);
+    expect(graph.membersAt('lint', 'package')).toStrictEqual(['lint:skills']);
+    expect(graph.membersAt('typecheck', 'package')).toStrictEqual(['check:pkl']);
+    expect(graph.membersAt('pack', 'package')).toStrictEqual([]);
   });
-});
 
-describe.concurrent('createTaskGraph membersAt', () => {
   it('lists the members applying to some package, in registry order', ({ expect }) => {
     const discovery = makeDiscovery(
       [

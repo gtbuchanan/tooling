@@ -56,11 +56,6 @@ export interface TaskGraph {
    */
   readonly leaves: readonly Leaf[];
   /**
-   * The task keys that are members of an aggregate, ready for its dependsOn:
-   * the root's first, as //# keys, then the packages', each in registry order.
-   */
-  readonly membersOf: (aggregate: AggregateName) => readonly string[];
-  /**
    * The names of an aggregate's members that apply at the site, in registry
    * order: to some package, or at the root as root tasks of their own.
    */
