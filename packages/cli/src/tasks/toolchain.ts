@@ -66,6 +66,12 @@ export interface PlanContext {
    * Task and script names `--ignore` removes from planning.
    */
   readonly ignored: ReadonlySet<string>;
+  /**
+   * Every registered toolchain, for a plan rendering what the others declare
+   * for it, as the turbo toolchain renders their turbo settings. Passed
+   * rather than imported for the same reason as the graph.
+   */
+  readonly toolchains: readonly Toolchain[];
 }
 
 /**

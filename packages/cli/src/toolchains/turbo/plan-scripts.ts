@@ -1,16 +1,17 @@
 import path from 'node:path';
 import * as v from 'valibot';
+import { isGtbBuild } from '#src/core/discovery.js';
+import { jsonContent, readJsonFile, sortKeysDeep } from '#src/core/file-writer.js';
+import { ManifestSchema } from '#src/core/manifest.js';
+import type { Finding, PlanContext } from '#src/tasks/toolchain.js';
 import {
   forbiddenRootScripts,
   generatePackageScripts,
   generateRootScripts,
   staleAliasScripts,
   staleLeafScripts,
-} from '#src/codegen/turbo-config.js';
-import { type WorkspaceDiscovery, isGtbBuild } from '#src/core/discovery.js';
-import { jsonContent, readJsonFile, sortKeysDeep } from '#src/core/file-writer.js';
-import { ManifestSchema } from '#src/core/manifest.js';
-import type { Finding, PlanContext } from '#src/tasks/toolchain.js';
+} from '#src/toolchains/turbo/config.js';
+import { type TurboContext, turboContextOf } from '#src/toolchains/turbo/context.js';
 
 /*
 What a script needs, or nothing when it already holds what it should. Without
@@ -32,7 +33,8 @@ const scriptChange = (
 const planManifestScripts = (
   dir: string,
   expected: Readonly<Record<string, string>>,
-  { discovery, force, ignored }: PlanContext,
+  { discovery, force, graph, ignored }: PlanContext,
+  turbo: TurboContext,
 ): readonly Finding[] => {
   const filePath = path.join(dir, 'package.json');
   /*
@@ -47,9 +49,11 @@ const planManifestScripts = (
       const change = scriptChange(existing, name, value, force);
       return change === undefined ? [] : { change, name, value };
     });
-  const staleLeaves = staleLeafScripts(existing, expected, discovery.cli)
+  const staleLeaves = staleLeafScripts(graph.leaves, existing, expected, discovery.cli)
     .filter(name => !ignored.has(name));
-  const staleAliases = (dir === discovery.rootDir ? staleAliasScripts(discovery, existing) : [])
+  const staleAliases = (dir === discovery.rootDir
+    ? staleAliasScripts(turbo, existing)
+    : [])
     .filter(name => !ignored.has(name));
   const stale = new Set([...staleLeaves, ...staleAliases]);
   const [first, ...rest] = [
@@ -81,10 +85,11 @@ const planManifestScripts = (
  * problem rather than a write.
  */
 const planShadowedAggregates = (
-  discovery: WorkspaceDiscovery,
+  turbo: TurboContext,
   ignored: ReadonlySet<string>,
 ): readonly Finding[] => {
-  const forbidden = forbiddenRootScripts(discovery).filter(name => !ignored.has(name));
+  const { discovery } = turbo.graph;
+  const forbidden = forbiddenRootScripts(turbo).filter(name => !ignored.has(name));
   if (forbidden.length === 0) {
     return [];
   }
@@ -92,7 +97,7 @@ const planShadowedAggregates = (
     path.join(discovery.rootDir, 'package.json'),
   )).scripts ?? {};
 
-  const aliases = new Set(staleAliasScripts(discovery, scripts));
+  const aliases = new Set(staleAliasScripts(turbo, scripts));
 
   return forbidden
     .filter(name => Object.hasOwn(scripts, name) && !aliases.has(name))
@@ -113,26 +118,30 @@ const mergeScripts = (targets: readonly ScriptTarget[]): Record<string, string> 
 
 /**
  * The `package.json` scripts every package and the root run their tasks
- * through. A repo that doesn't build with gtb gets none.
+ * through, rendered from `turbo` where the caller already built it. A repo
+ * that doesn't build with gtb gets none.
  */
-export const planScripts = (context: PlanContext): readonly Finding[] => {
-  const { discovery, ignored } = context;
+export const planScripts = (
+  context: PlanContext,
+  turbo: TurboContext = turboContextOf(context),
+): readonly Finding[] => {
+  const { discovery, graph, ignored } = context;
   if (!isGtbBuild(discovery)) {
     return [];
   }
   const targets: readonly ScriptTarget[] = [
     ...discovery.packages.map(pkg => ({
       dir: pkg.dir,
-      scripts: generatePackageScripts(pkg, discovery.cli),
+      scripts: generatePackageScripts(graph.leaves, pkg, discovery.cli),
     })),
-    { dir: discovery.rootDir, scripts: generateRootScripts(discovery) },
+    { dir: discovery.rootDir, scripts: generateRootScripts(turbo) },
   ];
   // A single-package root is also its package, and one file takes one write
   const byDir = Map.groupBy(targets, ({ dir }) => dir);
 
   return [
     ...[...byDir].flatMap(([dir, group]) =>
-      planManifestScripts(dir, mergeScripts(group), context)),
-    ...planShadowedAggregates(discovery, ignored),
+      planManifestScripts(dir, mergeScripts(group), context, turbo)),
+    ...planShadowedAggregates(turbo, ignored),
   ];
 };

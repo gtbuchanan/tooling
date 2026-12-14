@@ -2,7 +2,7 @@ import { Aggregate, type AggregateName } from '#src/tasks/aggregates.js';
 import { workspaceGenerateScripts } from '#src/tasks/generate-scripts.js';
 import type { TaskGraph } from '#src/tasks/leaf.js';
 import type { TurboSettings } from '#src/tasks/toolchain.js';
-import { type TurboTask, isRootTaskKey, rootTaskKey, topo } from '#src/tasks/turbo-task.js';
+import { type TurboTask, rootTaskKey, topo } from '#src/toolchains/turbo/task.js';
 
 /**
  * A turbo.json task entry: its key and its definition.
@@ -165,7 +165,7 @@ const scopeAggregates = ({ keyOf, membersOf, runsUnder }: AggregateScope): reado
 const packageScope = (graph: TaskGraph, { runsUnder, tasks }: ToolSettings): AggregateScope => ({
   keyOf: name => name,
   membersOf: name => [
-    ...graph.membersOf(name).filter(key => !isRootTaskKey(key)),
+    ...graph.membersAt(name, 'package'),
     ...tasks.filter(task => task.aggregates.includes(name)).map(task => task.name),
   ],
   runsUnder,
@@ -173,7 +173,7 @@ const packageScope = (graph: TaskGraph, { runsUnder, tasks }: ToolSettings): Agg
 
 const rootScope = (graph: TaskGraph): AggregateScope => ({
   keyOf: rootTaskKey,
-  membersOf: name => graph.membersOf(name).filter(isRootTaskKey),
+  membersOf: name => graph.membersAt(name, 'root').map(rootTaskKey),
   runsUnder: [],
 });
 

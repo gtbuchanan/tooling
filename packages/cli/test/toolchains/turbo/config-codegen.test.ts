@@ -1,10 +1,11 @@
 import { describe, it } from 'vitest';
-import { generateTurboJson } from '#src/codegen/turbo-config.js';
 import { eslint } from '#src/toolchains/eslint/capabilities.js';
 import { published } from '#src/toolchains/npm/capabilities.js';
+import { generateTurboJson } from '#src/toolchains/turbo/config.js';
 import { typescript, typescriptSources } from '#src/toolchains/typescript/capabilities.js';
 import { vitestE2e, vitestTests } from '#src/toolchains/vitest/capabilities.js';
 import { makeDiscovery, makePackage } from '#test/helpers.js';
+import { turboContext } from '#test/turbo-context.js';
 
 const sourceReaders = [
   'typecheck:ts',
@@ -28,7 +29,7 @@ describe.concurrent('generateTurboJson (codegen edges)', () => {
       }),
     ]);
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.tasks[task]?.dependsOn).toContain('^generate');
   });
@@ -43,7 +44,7 @@ describe.concurrent('generateTurboJson (codegen edges)', () => {
         }),
       ]);
 
-      const result = generateTurboJson(discovery);
+      const result = generateTurboJson(turboContext(discovery));
 
       expect(result.tasks[task]?.dependsOn).toContain('generate');
     },
@@ -62,7 +63,7 @@ describe.concurrent('generateTurboJson (codegen edges)', () => {
         { capabilities: new Set([eslint, typescript, typescriptSources]) },
       );
 
-      const result = generateTurboJson(discovery);
+      const result = generateTurboJson(turboContext(discovery));
 
       expect(result.tasks[task]?.dependsOn).toStrictEqual(['^generate', '^transit']);
     },
@@ -75,7 +76,7 @@ describe.concurrent('generateTurboJson (codegen edges)', () => {
       }),
     ]);
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
     const dependsOn = result.tasks[task]?.dependsOn;
 
     expect(dependsOn).not.toContain('generate');

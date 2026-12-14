@@ -1,10 +1,11 @@
 import { describe, it } from 'vitest';
-import { generateTurboJson } from '#src/codegen/turbo-config.js';
 import { eslint } from '#src/toolchains/eslint/capabilities.js';
 import { pklPackage, pklSource } from '#src/toolchains/pkl/capabilities.js';
+import { generateTurboJson } from '#src/toolchains/turbo/config.js';
 import { typescript, typescriptSources } from '#src/toolchains/typescript/capabilities.js';
 import { vitestE2e, vitestTests } from '#src/toolchains/vitest/capabilities.js';
 import { makeDiscovery, makePackage } from '#test/helpers.js';
+import { turboContext } from '#test/turbo-context.js';
 
 describe.concurrent('generateTurboJson (transit)', () => {
   it('includes a self-topological transit node when TypeScript exists', ({ expect }) => {
@@ -12,7 +13,7 @@ describe.concurrent('generateTurboJson (transit)', () => {
       makePackage({ capabilities: new Set([typescript]) }),
     ]);
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.tasks['transit']).toStrictEqual({ dependsOn: ['^transit'] });
   });
@@ -22,7 +23,7 @@ describe.concurrent('generateTurboJson (transit)', () => {
       makePackage({ capabilities: new Set([vitestTests]) }),
     ]);
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.tasks).toHaveProperty('transit');
   });
@@ -30,7 +31,7 @@ describe.concurrent('generateTurboJson (transit)', () => {
   it('includes the transit node when ESLint exists alone', ({ expect }) => {
     const discovery = makeDiscovery([makePackage({ capabilities: new Set([eslint]) })]);
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.tasks).toHaveProperty('transit');
   });
@@ -38,7 +39,7 @@ describe.concurrent('generateTurboJson (transit)', () => {
   it('includes the transit node for an e2e-only workspace', ({ expect }) => {
     const discovery = makeDiscovery([makePackage({ capabilities: new Set([vitestE2e]) })]);
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.tasks).toHaveProperty('transit');
   });
@@ -52,7 +53,7 @@ describe.concurrent('generateTurboJson (transit)', () => {
       { capabilities: new Set([eslint]) },
     );
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.tasks).toHaveProperty('transit');
   });
@@ -66,7 +67,7 @@ describe.concurrent('generateTurboJson (transit)', () => {
       { capabilities: new Set([typescriptSources]) },
     );
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.tasks).toHaveProperty('transit');
   });
@@ -76,7 +77,7 @@ describe.concurrent('generateTurboJson (transit)', () => {
       makePackage({ capabilities: new Set([pklPackage, pklSource]) }),
     ]);
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.tasks).not.toHaveProperty('transit');
   });

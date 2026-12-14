@@ -1,19 +1,14 @@
 import path from 'node:path';
-import { type TaskEntry, aggregateTasks } from '#src/codegen/turbo-aggregates.js';
-import type { WorkspaceDiscovery } from '#src/core/discovery.js';
 import { toPosixRelative } from '#src/core/paths.js';
 import { localeComparer } from '#src/core/sort.js';
 import { Aggregate } from '#src/tasks/aggregates.js';
-import { createTaskGraph, leafTasks, leafTurboTask } from '#src/tasks/graph.js';
-import {
-  type FutureFlag,
-  type ToolTask,
-  type TurboSettings,
-  toolchainTurboSettings,
-} from '#src/tasks/toolchain.js';
+import type { Leaf } from '#src/tasks/leaf.js';
+import type { FutureFlag, ToolTask, TurboSettings } from '#src/tasks/toolchain.js';
 import { toTurboGlobs } from '#src/tasks/turbo-globs.js';
-import type { TurboTask } from '#src/tasks/turbo-task.js';
-import { leaves, toolchains } from '#src/toolchains/index.js';
+import { type TaskEntry, aggregateTasks } from '#src/toolchains/turbo/aggregates.js';
+import type { TurboContext } from '#src/toolchains/turbo/context.js';
+import { leafTasks, leafTurboTask } from '#src/toolchains/turbo/leaf-tasks.js';
+import type { TurboTask } from '#src/toolchains/turbo/task.js';
 import { buildInclude } from '#src/toolchains/typescript/layout.js';
 
 /**
@@ -53,7 +48,7 @@ const vendoredCliSources = (rootDir: string, cliDir: string): readonly string[] 
  * A tool task named like a leaf or an aggregate would collapse into one
  * key with it, and whichever entry came last would silently win.
  */
-const rejectTakenNames = (tasks: readonly ToolTask[]): void => {
+const rejectTakenNames = (leaves: readonly Leaf[], tasks: readonly ToolTask[]): void => {
   const taken = new Set<string>([...leaves.map(leaf => leaf.name), ...Object.values(Aggregate)]);
   const clashing = tasks.map(task => task.name).filter(name => taken.has(name));
   if (clashing.length === 0) {
@@ -66,16 +61,12 @@ const rejectTakenNames = (tasks: readonly ToolTask[]): void => {
 /**
  * Every task the workspace declares: the leaf tasks applying in it, the
  * tasks turbo runs for the toolchains' own tools, then the aggregates over
- * both, with the settings the registered toolchains ask for unless others
- * are given.
+ * both.
  */
-export const workspaceTasks = (
-  discovery: WorkspaceDiscovery,
-  settings: TurboSettings = toolchainTurboSettings(toolchains, discovery),
-): readonly TaskEntry[] => {
+export const workspaceTasks = ({ graph, settings }: TurboContext): readonly TaskEntry[] => {
+  const { leaves } = graph;
   const { overrides, runsUnder, tasks } = settings;
-  rejectTakenNames(tasks);
-  const graph = createTaskGraph(leaves, discovery);
+  rejectTakenNames(leaves, tasks);
   const leafEntries = leafTasks(leaves, graph);
 
   const declared = [
@@ -123,13 +114,10 @@ const futureFlagsOf = ({ futureFlags, overrides }: TurboSettings): readonly Futu
     : futureFlags);
 
 /**
- * Generates turbo.json from workspace discovery, with the settings the
- * registered toolchains ask for unless others are given.
+ * Generates turbo.json from the task graph and the toolchains' settings.
  */
-export const generateTurboJson = (
-  discovery: WorkspaceDiscovery,
-  settings: TurboSettings = toolchainTurboSettings(toolchains, discovery),
-): TurboJson => {
+export const generateTurboJson = (turbo: TurboContext): TurboJson => {
+  const { graph: { discovery }, settings } = turbo;
   const futureFlags = futureFlagsOf(settings);
   /*
    * Self-hosted workspaces vendor tool-config packages (eslint-config,
@@ -147,7 +135,7 @@ export const generateTurboJson = (
     ? ['pnpm-lock.yaml', ...vendoredCliSources(rootDir, cli.dir)]
     : [];
   const globalDependencies = [...miseFiles, ...selfHosted].toSorted(localeComparer);
-  const tasks = workspaceTasks(discovery, settings);
+  const tasks = workspaceTasks(turbo);
 
   return {
     $schema: 'https://turbo.build/schema.json',
@@ -167,4 +155,4 @@ export {
   generateRootScripts,
   staleAliasScripts,
   staleLeafScripts,
-} from '#src/codegen/turbo-scripts.js';
+} from '#src/toolchains/turbo/scripts.js';

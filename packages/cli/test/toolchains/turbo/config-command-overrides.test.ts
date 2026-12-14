@@ -1,11 +1,12 @@
 import * as build from '@gtbuchanan/test-utils/builders';
 import { describe, it } from 'vitest';
-import { generateTurboJson } from '#src/codegen/turbo-config.js';
 import type { WorkspaceDiscovery } from '#src/core/discovery.js';
 import type { CommandOverride, TurboSettings } from '#src/tasks/toolchain.js';
 import { coverageCodecovUploadLeaf } from '#src/toolchains/codecov/leaves.js';
+import { generateTurboJson } from '#src/toolchains/turbo/config.js';
 import { vitestTests } from '#src/toolchains/vitest/capabilities.js';
 import { makeDiscovery, makePackage, monorepoOf } from '#test/helpers.js';
+import { turboContext } from '#test/turbo-context.js';
 
 // A monorepo whose packages no leaf applies to
 const leaflessDiscovery = (): WorkspaceDiscovery => makeDiscovery(monorepoOf());
@@ -23,7 +24,7 @@ describe.concurrent('generateTurboJson (command overrides)', () => {
   it('declares an override under its package with its command, cached', ({ expect }) => {
     const override = overrideOf();
 
-    const result = generateTurboJson(leaflessDiscovery(), settingsWith(override));
+    const result = generateTurboJson(turboContext(leaflessDiscovery(), settingsWith(override)));
 
     expect(result.tasks[`${override.package}#lint`]).toStrictEqual({
       cache: true,
@@ -44,7 +45,7 @@ describe.concurrent('generateTurboJson (command overrides)', () => {
       tasks: [{ aggregates: ['lint'], name: toolTask }],
     };
 
-    const result = generateTurboJson(leaflessDiscovery(), settings);
+    const result = generateTurboJson(turboContext(leaflessDiscovery(), settings));
 
     expect(result.tasks[`${override.package}#lint`]).toHaveProperty('dependsOn', [toolTask]);
   });
@@ -53,7 +54,7 @@ describe.concurrent('generateTurboJson (command overrides)', () => {
     const outputs = [`$TURBO_ROOT$/target/release/${build.packageName()}`];
     const override = { ...overrideOf(), outputs };
 
-    const result = generateTurboJson(leaflessDiscovery(), settingsWith(override));
+    const result = generateTurboJson(turboContext(leaflessDiscovery(), settingsWith(override)));
 
     expect(result.tasks[`${override.package}#lint`]).toHaveProperty('outputs', outputs);
   });
@@ -63,7 +64,7 @@ describe.concurrent('generateTurboJson (command overrides)', () => {
     const discovery = makeDiscovery([makePackage({ capabilities: new Set([vitestTests]) })]);
     const override = { ...overrideOf(), task: coverageCodecovUploadLeaf.name };
 
-    const result = generateTurboJson(discovery, settingsWith(override));
+    const result = generateTurboJson(turboContext(discovery, settingsWith(override)));
 
     expect(result.tasks[`${override.package}#${override.task}`]).toHaveProperty('cache', false);
   });
@@ -72,7 +73,7 @@ describe.concurrent('generateTurboJson (command overrides)', () => {
   it('starts an override from its leaf where no package runs the leaf', ({ expect }) => {
     const override = { ...overrideOf(), task: coverageCodecovUploadLeaf.name };
 
-    const result = generateTurboJson(leaflessDiscovery(), settingsWith(override));
+    const result = generateTurboJson(turboContext(leaflessDiscovery(), settingsWith(override)));
 
     expect(result.tasks[`${override.package}#${override.task}`])
       .toHaveProperty('env', ['CI', 'CODECOV_TOKEN']);
@@ -81,14 +82,15 @@ describe.concurrent('generateTurboJson (command overrides)', () => {
   it('declares the leaf an override names where no package runs it', ({ expect }) => {
     const override = { ...overrideOf(), task: coverageCodecovUploadLeaf.name };
 
-    const result = generateTurboJson(leaflessDiscovery(), settingsWith(override));
+    const result = generateTurboJson(turboContext(leaflessDiscovery(), settingsWith(override)));
 
     expect(result.tasks[override.task])
       .toStrictEqual({ cache: false, env: ['CI', 'CODECOV_TOKEN'] });
   });
 
   it('turns on task commands for an override', ({ expect }) => {
-    const result = generateTurboJson(leaflessDiscovery(), settingsWith(overrideOf()));
+    const settings = settingsWith(overrideOf());
+    const result = generateTurboJson(turboContext(leaflessDiscovery(), settings));
 
     expect(result.futureFlags).toStrictEqual({ experimentalTaskCommand: true });
   });

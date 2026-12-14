@@ -1,7 +1,8 @@
 import { describe, it } from 'vitest';
-import { generateTurboJson } from '#src/codegen/turbo-config.js';
 import type { CliSource } from '#src/core/discovery.js';
+import { generateTurboJson } from '#src/toolchains/turbo/config.js';
 import { makeDiscovery, makePackage } from '#test/helpers.js';
+import { turboContext } from '#test/turbo-context.js';
 
 const rootMiseFiles = ['mise.lock', 'mise.toml'];
 
@@ -16,7 +17,7 @@ describe.concurrent('generateTurboJson (globalDependencies)', () => {
     const miseFiles = ['.config/mise.lock', '.config/mise.toml', 'mise.toml'];
     const discovery = makeDiscovery([makePackage()], { miseFiles });
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.globalDependencies).toStrictEqual(miseFiles);
   });
@@ -24,7 +25,7 @@ describe.concurrent('generateTurboJson (globalDependencies)', () => {
   it('omits globalDependencies when the workspace has no mise files', ({ expect }) => {
     const discovery = makeDiscovery([makePackage()]);
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result).not.toHaveProperty('globalDependencies');
   });
@@ -41,7 +42,7 @@ describe.concurrent('generateTurboJson (globalDependencies)', () => {
   it('emits the lockfile and the CLI sources when the CLI is the workspace\'s', ({ expect }) => {
     const discovery = makeDiscovery([makePackage()], { cli: workspaceCli });
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.globalDependencies).toStrictEqual([
       'pnpm-lock.yaml',
@@ -57,7 +58,7 @@ describe.concurrent('generateTurboJson (globalDependencies)', () => {
       miseFiles: rootMiseFiles,
     });
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.globalDependencies).toStrictEqual(rootMiseFiles);
   });

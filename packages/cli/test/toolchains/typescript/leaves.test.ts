@@ -1,12 +1,14 @@
 import { describe, it } from 'vitest';
+import { leaves } from '#src/toolchains/index.js';
+import { published } from '#src/toolchains/npm/capabilities.js';
 import {
   generatePackageScripts,
   generateRequiredRootScripts,
   generateTurboJson,
-} from '#src/codegen/turbo-config.js';
-import { published } from '#src/toolchains/npm/capabilities.js';
+} from '#src/toolchains/turbo/config.js';
 import { typescript, typescriptSources } from '#src/toolchains/typescript/capabilities.js';
 import { makeDiscovery, makePackage, monorepoOf } from '#test/helpers.js';
+import { turboContext } from '#test/turbo-context.js';
 
 const monorepoWithRootTypeScript = (): ReturnType<typeof makeDiscovery> =>
   makeDiscovery(
@@ -16,7 +18,7 @@ const monorepoWithRootTypeScript = (): ReturnType<typeof makeDiscovery> =>
 
 describe.concurrent('generateTurboJson — root typecheck', () => {
   it('emits //#typecheck:ts when the monorepo root has TypeScript sources', ({ expect }) => {
-    const result = generateTurboJson(monorepoWithRootTypeScript());
+    const result = generateTurboJson(turboContext(monorepoWithRootTypeScript()));
 
     expect(result.tasks).toHaveProperty('//#typecheck:ts');
   });
@@ -27,7 +29,7 @@ describe.concurrent('generateTurboJson — root typecheck', () => {
       { capabilities: new Set([typescript, typescriptSources]) },
     );
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.tasks).not.toHaveProperty('//#typecheck:ts');
     expect(result.tasks).toHaveProperty('typecheck:ts');
@@ -44,13 +46,13 @@ describe.concurrent('generateTurboJson — root typecheck', () => {
       { capabilities: new Set([typescript]) },
     );
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.tasks).not.toHaveProperty('//#typecheck:ts');
   });
 
   it('//#typecheck:ts keys on the root type-check inputs', ({ expect }) => {
-    const result = generateTurboJson(monorepoWithRootTypeScript());
+    const result = generateTurboJson(turboContext(monorepoWithRootTypeScript()));
     const inputs = result.tasks['//#typecheck:ts']?.inputs ?? [];
 
     expect(inputs).toContain('tsconfig.base.json');
@@ -60,13 +62,13 @@ describe.concurrent('generateTurboJson — root typecheck', () => {
   });
 
   it('//#typecheck:ts emits nothing, mirroring the package task', ({ expect }) => {
-    const result = generateTurboJson(monorepoWithRootTypeScript());
+    const result = generateTurboJson(turboContext(monorepoWithRootTypeScript()));
 
     expect(result.tasks['//#typecheck:ts']?.outputs).toStrictEqual([]);
   });
 
   it('root typecheck aggregate depends on //#typecheck:ts', ({ expect }) => {
-    const result = generateTurboJson(monorepoWithRootTypeScript());
+    const result = generateTurboJson(turboContext(monorepoWithRootTypeScript()));
 
     expect(result.tasks['//#typecheck']?.dependsOn).toStrictEqual(['//#typecheck:ts']);
   });
@@ -81,7 +83,7 @@ describe.concurrent('generateTurboJson — root typecheck', () => {
       { capabilities: new Set([typescript, typescriptSources]) },
     );
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.tasks['//#typecheck']?.dependsOn).toStrictEqual(['//#typecheck:ts']);
   });
@@ -92,7 +94,7 @@ describe.concurrent('generateTurboJson — root typecheck', () => {
       { capabilities: new Set([typescript, typescriptSources]) },
     );
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.tasks).not.toHaveProperty('typecheck:ts');
   });
@@ -104,7 +106,7 @@ describe.concurrent(generateTurboJson, () => {
       makePackage({ capabilities: new Set([typescript]), generateScripts: ['generate:test'] }),
     ]);
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.tasks['typecheck:ts']?.dependsOn).toContain('generate');
   });
@@ -114,7 +116,7 @@ describe.concurrent(generateTurboJson, () => {
       makePackage({ capabilities: new Set([typescript]) }),
     ]);
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.tasks['typecheck:ts']?.dependsOn ?? []).not.toContain('generate');
   });
@@ -124,7 +126,7 @@ describe.concurrent(generateTurboJson, () => {
       makePackage({ capabilities: new Set([published]), generateScripts: ['generate:test'] }),
     ]);
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.tasks['compile:ts']?.dependsOn).toContain('generate');
   });
@@ -134,7 +136,7 @@ describe.concurrent(generateTurboJson, () => {
       makePackage({ capabilities: new Set([typescript]) }),
     ]);
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.tasks).toHaveProperty('typecheck:ts');
   });
@@ -144,7 +146,7 @@ describe.concurrent(generateTurboJson, () => {
       makePackage({ capabilities: new Set([typescript]) }),
     ]);
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
     const inputs = result.tasks['typecheck:ts']?.inputs ?? [];
 
     expect(inputs).toStrictEqual(expect.arrayContaining([
@@ -158,7 +160,7 @@ describe.concurrent(generateTurboJson, () => {
   it('excludes typecheck:ts when no package has TypeScript', ({ expect }) => {
     const discovery = makeDiscovery([makePackage()]);
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.tasks).not.toHaveProperty('typecheck:ts');
   });
@@ -168,7 +170,7 @@ describe.concurrent(generateTurboJson, () => {
       makePackage({ capabilities: new Set([published]) }),
     ]);
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.tasks).toHaveProperty('compile:ts');
   });
@@ -176,7 +178,7 @@ describe.concurrent(generateTurboJson, () => {
   it('compile:ts inputs are the compiled directories and the build config', ({ expect }) => {
     const discovery = makeDiscovery([makePackage({ capabilities: new Set([published]) })]);
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
     const inputs = result.tasks['compile:ts']?.inputs ?? [];
 
     expect(inputs).toStrictEqual(expect.arrayContaining([
@@ -194,7 +196,7 @@ describe.concurrent(generateTurboJson, () => {
       { capabilities: new Set([typescript, typescriptSources]) },
     );
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.tasks['//#typecheck:ts']?.dependsOn).toStrictEqual(['^transit']);
   });
@@ -204,7 +206,7 @@ describe.concurrent(generateTurboJson, () => {
       makePackage({ capabilities: new Set([typescript]) }),
     ]);
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.tasks['typecheck:ts']?.dependsOn).toContain('transit');
   });
@@ -214,7 +216,7 @@ describe.concurrent(generatePackageScripts, () => {
   it('generates typecheck:ts for TypeScript packages', ({ expect }) => {
     const caps = makePackage({ capabilities: new Set([typescript]) });
 
-    const result = generatePackageScripts(caps, { kind: 'path' });
+    const result = generatePackageScripts(leaves, caps, { kind: 'path' });
 
     expect(result).toHaveProperty('typecheck:ts', 'gtb task typecheck:ts');
   });
@@ -222,7 +224,7 @@ describe.concurrent(generatePackageScripts, () => {
   it('generates compile:ts for published packages', ({ expect }) => {
     const caps = makePackage({ capabilities: new Set([published]) });
 
-    const result = generatePackageScripts(caps, { kind: 'path' });
+    const result = generatePackageScripts(leaves, caps, { kind: 'path' });
 
     expect(result).toHaveProperty('compile:ts', 'gtb task compile:ts');
   });
@@ -234,7 +236,7 @@ describe.concurrent(generateRequiredRootScripts, () => {
       capabilities: new Set([typescript, typescriptSources]),
     });
 
-    const result = generateRequiredRootScripts(discovery);
+    const result = generateRequiredRootScripts(turboContext(discovery));
 
     expect(result).toHaveProperty('typecheck:ts', 'gtb task typecheck:ts');
   });
@@ -244,7 +246,7 @@ describe.concurrent(generateRequiredRootScripts, () => {
       capabilities: new Set([typescript]),
     });
 
-    const result = generateRequiredRootScripts(discovery);
+    const result = generateRequiredRootScripts(turboContext(discovery));
 
     expect(result).not.toHaveProperty('typecheck:ts');
   });

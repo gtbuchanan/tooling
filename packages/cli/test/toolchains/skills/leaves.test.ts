@@ -1,9 +1,13 @@
 import { describe, it } from 'vitest';
-import { generateRequiredRootScripts, generateTurboJson } from '#src/codegen/turbo-config.js';
 import { eslint } from '#src/toolchains/eslint/capabilities.js';
 import { published } from '#src/toolchains/npm/capabilities.js';
 import { skills } from '#src/toolchains/skills/capabilities.js';
+import {
+  generateRequiredRootScripts,
+  generateTurboJson,
+} from '#src/toolchains/turbo/config.js';
 import { makeDiscovery, makePackage, monorepoOf } from '#test/helpers.js';
+import { turboContext } from '#test/turbo-context.js';
 
 const monorepoWithRootSkills = (): ReturnType<typeof makeDiscovery> =>
   makeDiscovery(
@@ -13,7 +17,7 @@ const monorepoWithRootSkills = (): ReturnType<typeof makeDiscovery> =>
 
 describe.concurrent('generateTurboJson — root skills', () => {
   it('emits //#deploy:skills when monorepo root has skills', ({ expect }) => {
-    const result = generateTurboJson(monorepoWithRootSkills());
+    const result = generateTurboJson(turboContext(monorepoWithRootSkills()));
 
     expect(result.tasks).toHaveProperty('//#deploy:skills');
   });
@@ -24,7 +28,7 @@ describe.concurrent('generateTurboJson — root skills', () => {
       { capabilities: new Set([skills]) },
     );
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.tasks).not.toHaveProperty('//#deploy:skills');
     expect(result.tasks).toHaveProperty('deploy:skills');
@@ -36,19 +40,19 @@ describe.concurrent('generateTurboJson — root skills', () => {
       makePackage(),
     ]);
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.tasks).not.toHaveProperty('//#deploy:skills');
   });
 
   it('omits the package deploy:skills task when only the root has skills', ({ expect }) => {
-    const result = generateTurboJson(monorepoWithRootSkills());
+    const result = generateTurboJson(turboContext(monorepoWithRootSkills()));
 
     expect(result.tasks).not.toHaveProperty('deploy:skills');
   });
 
   it('//#deploy:skills keys on the root skills tree and config', ({ expect }) => {
-    const result = generateTurboJson(monorepoWithRootSkills());
+    const result = generateTurboJson(turboContext(monorepoWithRootSkills()));
 
     expect(result.tasks['//#deploy:skills']?.inputs)
       .toStrictEqual(['skills-npm.config.ts', 'skills/**']);
@@ -60,7 +64,7 @@ describe.concurrent('generateTurboJson — root skills', () => {
       { capabilities: new Set([eslint, skills]) },
     );
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.tasks['//#deploy:skills']?.dependsOn).toStrictEqual(['//#lint:eslint']);
   });
@@ -71,13 +75,13 @@ describe.concurrent('generateTurboJson — root skills', () => {
       { capabilities: new Set([skills]) },
     );
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.tasks['//#deploy:skills']?.dependsOn).toStrictEqual([]);
   });
 
   it('root build depends on //#deploy:skills when the root has skills', ({ expect }) => {
-    const result = generateTurboJson(monorepoWithRootSkills());
+    const result = generateTurboJson(turboContext(monorepoWithRootSkills()));
 
     expect(result.tasks['//#build']?.dependsOn).toContain('//#deploy:skills');
   });
@@ -88,7 +92,7 @@ describe.concurrent('generateTurboJson — root skills', () => {
       { capabilities: new Set([skills]) },
     );
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.tasks['build']?.dependsOn).toStrictEqual(['deploy:skills']);
   });
@@ -101,7 +105,7 @@ describe.concurrent(generateTurboJson, () => {
       makePackage({ capabilities: new Set([skills]), dir: '/fake/skilled' }),
     ]);
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.tasks).not.toHaveProperty('compile:skills');
     expect(result.tasks['pack:npm']?.dependsOn).toStrictEqual(['compile:ts']);
@@ -113,7 +117,7 @@ describe.concurrent(generateTurboJson, () => {
       makePackage({ capabilities: new Set([skills]) }),
     ]);
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.tasks['deploy:skills']?.dependsOn).toStrictEqual([]);
   });
@@ -123,7 +127,7 @@ describe.concurrent(generateTurboJson, () => {
       makePackage({ capabilities: new Set([eslint, skills]) }),
     ]);
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.tasks['deploy:skills']?.dependsOn).toStrictEqual(['lint:eslint']);
   });
@@ -133,7 +137,7 @@ describe.concurrent(generateRequiredRootScripts, () => {
   it('adds root deploy:skills when monorepo root has skills', ({ expect }) => {
     const discovery = makeDiscovery(monorepoOf(), { capabilities: new Set([skills]) });
 
-    const result = generateRequiredRootScripts(discovery);
+    const result = generateRequiredRootScripts(turboContext(discovery));
 
     expect(result).toHaveProperty('deploy:skills', 'gtb task deploy:skills');
   });
@@ -141,7 +145,7 @@ describe.concurrent(generateRequiredRootScripts, () => {
   it('omits root deploy:skills when only packages have skills', ({ expect }) => {
     const discovery = makeDiscovery(monorepoOf({ capabilities: new Set([skills]) }));
 
-    const result = generateRequiredRootScripts(discovery);
+    const result = generateRequiredRootScripts(turboContext(discovery));
 
     expect(result).not.toHaveProperty('deploy:skills');
   });

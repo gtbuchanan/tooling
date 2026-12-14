@@ -1,12 +1,13 @@
 import { readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import * as v from 'valibot';
-import { checkGenerateConfigs } from '#src/codegen/generate-tasks.js';
-import { type TurboJson, generateTurboJson } from '#src/codegen/turbo-config.js';
 import { isGtbBuild } from '#src/core/discovery.js';
 import { jsonContent, sortKeysDeep } from '#src/core/file-writer.js';
 import { UnknownRecord } from '#src/core/schemas.js';
 import { type Finding, type PlanContext, monorepoFlags } from '#src/tasks/toolchain.js';
+import { type TurboJson, generateTurboJson } from '#src/toolchains/turbo/config.js';
+import { type TurboContext, turboContextOf } from '#src/toolchains/turbo/context.js';
+import { checkGenerateConfigs } from '#src/toolchains/turbo/generate-tasks.js';
 
 const TurboJsonSchema = v.looseObject({
   tasks: v.optional(UnknownRecord),
@@ -52,9 +53,12 @@ interface TurboState {
   readonly text: string | undefined;
 }
 
-const readTurboState = ({ discovery, ignored }: PlanContext): TurboState => {
+const readTurboState = (
+  { discovery, ignored }: PlanContext,
+  turbo: TurboContext,
+): TurboState => {
   const filePath = path.join(discovery.rootDir, 'turbo.json');
-  const generated = generateTurboJson(discovery);
+  const generated = generateTurboJson(turbo);
   const text = readText(filePath);
   const actual = text === undefined ? {} : parseTasks(text);
 
@@ -121,16 +125,20 @@ const checkMonorepoFlags = (
 };
 
 /**
- * The root `turbo.json`, which gtb generates whole, and the rules over the
- * package configurations its generate tasks need, which only a hand edit
- * satisfies. A repo that doesn't build with gtb gets neither.
+ * The root `turbo.json`, which gtb generates whole from `turbo` where the
+ * caller already built it, and the rules over the package configurations its
+ * generate tasks need, which only a hand edit satisfies. A repo that doesn't
+ * build with gtb gets neither.
  */
-export const planTurbo = (context: PlanContext): readonly Finding[] => {
+export const planTurbo = (
+  context: PlanContext,
+  turbo: TurboContext = turboContextOf(context),
+): readonly Finding[] => {
   if (!isGtbBuild(context.discovery)) {
     return [];
   }
 
-  const state = readTurboState(context);
+  const state = readTurboState(context, turbo);
 
   return [
     ...planTurboJson(state, context.ignored),

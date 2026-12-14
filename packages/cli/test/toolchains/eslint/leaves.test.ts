@@ -1,18 +1,20 @@
 import * as build from '@gtbuchanan/test-utils/builders';
 import { describe, it } from 'vitest';
-import {
-  generatePackageScripts,
-  generateRequiredRootScripts,
-  generateTurboJson,
-} from '#src/codegen/turbo-config.js';
 import type { Capability } from '#src/core/capability.js';
-import { createTaskGraph, leafTurboTask } from '#src/tasks/graph.js';
+import { createTaskGraph } from '#src/tasks/graph.js';
 import type { Leaf } from '#src/tasks/leaf.js';
 import { eslint } from '#src/toolchains/eslint/capabilities.js';
 import { lintEslintLeaf } from '#src/toolchains/eslint/leaves.js';
 import { leaves } from '#src/toolchains/index.js';
+import {
+  generatePackageScripts,
+  generateRequiredRootScripts,
+  generateTurboJson,
+} from '#src/toolchains/turbo/config.js';
+import { leafTurboTask } from '#src/toolchains/turbo/leaf-tasks.js';
 import { typescript } from '#src/toolchains/typescript/capabilities.js';
 import { makeDiscovery, makePackage } from '#test/helpers.js';
+import { turboContext } from '#test/turbo-context.js';
 
 const monorepoWithRootEslint = (): ReturnType<typeof makeDiscovery> =>
   makeDiscovery(
@@ -25,7 +27,7 @@ const monorepoWithRootEslint = (): ReturnType<typeof makeDiscovery> =>
 
 describe.concurrent('generateTurboJson — root lint', () => {
   it('emits //#lint:eslint when monorepo root has ESLint', ({ expect }) => {
-    const result = generateTurboJson(monorepoWithRootEslint());
+    const result = generateTurboJson(turboContext(monorepoWithRootEslint()));
 
     expect(result.tasks).toHaveProperty('//#lint:eslint');
   });
@@ -36,7 +38,7 @@ describe.concurrent('generateTurboJson — root lint', () => {
       { capabilities: new Set([eslint]) },
     );
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.tasks).not.toHaveProperty('//#lint:eslint');
   });
@@ -49,13 +51,13 @@ describe.concurrent('generateTurboJson — root lint', () => {
       ],
     );
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.tasks).not.toHaveProperty('//#lint:eslint');
   });
 
   it('//#lint:eslint subtracts package globs from defaults', ({ expect }) => {
-    const result = generateTurboJson(monorepoWithRootEslint());
+    const result = generateTurboJson(turboContext(monorepoWithRootEslint()));
     const inputs = result.tasks['//#lint:eslint']?.inputs ?? [];
 
     expect(inputs).toContain('$TURBO_DEFAULT$');
@@ -89,9 +91,9 @@ describe.concurrent('generateTurboJson — root lint', () => {
       ],
     };
 
-    expect(generateTurboJson(discovery).tasks['//#lint:eslint']?.inputs)
+    expect(generateTurboJson(turboContext(discovery)).tasks['//#lint:eslint']?.inputs)
       .toStrictEqual(['$TURBO_DEFAULT$', `!${lintedGlob}/**`]);
-    expect(generateRequiredRootScripts(discovery)['lint:eslint'])
+    expect(generateRequiredRootScripts(turboContext(discovery))['lint:eslint'])
       .toBe(`gtb task lint:eslint . --ignore-pattern "${lintedGlob}/**"`);
   });
 
@@ -111,20 +113,20 @@ describe.concurrent('generateTurboJson — root lint', () => {
       ],
     };
 
-    expect(generateTurboJson(discovery).tasks['//#lint:eslint']?.inputs)
+    expect(generateTurboJson(turboContext(discovery)).tasks['//#lint:eslint']?.inputs)
       .toStrictEqual(['$TURBO_DEFAULT$', `!${linted}/**`]);
-    expect(generateRequiredRootScripts(discovery)['lint:eslint'])
+    expect(generateRequiredRootScripts(turboContext(discovery))['lint:eslint'])
       .toBe(`gtb task lint:eslint . --ignore-pattern "${linted}/**"`);
   });
 
   it('root lint aggregate depends on //#lint:eslint when root has ESLint', ({ expect }) => {
-    const result = generateTurboJson(monorepoWithRootEslint());
+    const result = generateTurboJson(turboContext(monorepoWithRootEslint()));
 
     expect(result.tasks['//#lint']?.dependsOn).toStrictEqual(['//#lint:eslint']);
   });
 
   it('package lint aggregate omits //#lint:eslint when root has ESLint', ({ expect }) => {
-    const result = generateTurboJson(monorepoWithRootEslint());
+    const result = generateTurboJson(turboContext(monorepoWithRootEslint()));
 
     expect(result.tasks['lint']?.dependsOn).toStrictEqual(['lint:eslint']);
   });
@@ -135,7 +137,7 @@ describe.concurrent('generateTurboJson — root lint', () => {
       { capabilities: new Set([eslint]) },
     );
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.tasks['//#check']?.dependsOn).toStrictEqual(['//#lint']);
   });
@@ -146,7 +148,7 @@ describe.concurrent('generateTurboJson — root lint', () => {
       { capabilities: new Set([eslint]) },
     );
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.tasks).not.toHaveProperty(['lint']);
   });
@@ -158,7 +160,7 @@ describe.concurrent(generateTurboJson, () => {
       makePackage({ generateScripts: ['generate:test'], capabilities: new Set([eslint]) }),
     ]);
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.tasks['lint:eslint']?.dependsOn).toContain('generate');
   });
@@ -166,7 +168,7 @@ describe.concurrent(generateTurboJson, () => {
   it('includes lint:eslint when any package has ESLint', ({ expect }) => {
     const discovery = makeDiscovery([makePackage({ capabilities: new Set([eslint]) })]);
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.tasks).toHaveProperty('lint:eslint');
   });
@@ -174,7 +176,7 @@ describe.concurrent(generateTurboJson, () => {
   it('lint:eslint includes root config in inputs', ({ expect }) => {
     const discovery = makeDiscovery([makePackage({ capabilities: new Set([eslint]) })]);
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
     const task = result.tasks['lint:eslint'];
 
     expect(task?.inputs).toContain('$TURBO_ROOT$/eslint.config.*');
@@ -183,7 +185,7 @@ describe.concurrent(generateTurboJson, () => {
   it('lint:eslint includes eslint cache in outputs', ({ expect }) => {
     const discovery = makeDiscovery([makePackage({ capabilities: new Set([eslint]) })]);
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
     const task = result.tasks['lint:eslint'];
 
     expect(task?.outputs).toContain('dist/.eslintcache');
@@ -192,13 +194,13 @@ describe.concurrent(generateTurboJson, () => {
   it('lint:eslint caches its findings log', ({ expect }) => {
     const discovery = makeDiscovery([makePackage({ capabilities: new Set([eslint]) })]);
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.tasks['lint:eslint']?.outputs).toContain('dist/findings/eslint.sarif');
   });
 
   it('//#lint:eslint caches its findings log', ({ expect }) => {
-    const result = generateTurboJson(monorepoWithRootEslint());
+    const result = generateTurboJson(turboContext(monorepoWithRootEslint()));
 
     expect(result.tasks['//#lint:eslint']?.outputs).toContain('dist/findings/eslint.sarif');
   });
@@ -212,7 +214,7 @@ describe.concurrent(generateTurboJson, () => {
   it('prunes typecheck:ts from lint dependsOn when no TypeScript', ({ expect }) => {
     const discovery = makeDiscovery([makePackage({ capabilities: new Set([eslint]) })]);
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
     const lintEslint = result.tasks['lint:eslint'];
 
     expect(lintEslint?.dependsOn).not.toContain('typecheck:ts');
@@ -223,7 +225,7 @@ describe.concurrent(generateTurboJson, () => {
       makePackage({ capabilities: new Set([eslint, typescript]) }),
     ]);
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
     const lintEslint = result.tasks['lint:eslint'];
 
     expect(lintEslint?.dependsOn).toContain('typecheck:ts');
@@ -243,7 +245,7 @@ describe.concurrent(generateTurboJson, () => {
       { capabilities: new Set([eslint]) },
     );
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.tasks['//#lint:eslint']?.dependsOn).toStrictEqual(['^transit']);
   });
@@ -256,7 +258,7 @@ describe.concurrent(generateTurboJson, () => {
   it('lint:eslint depends on transit with no typecheck:ts to inherit from', ({ expect }) => {
     const discovery = makeDiscovery([makePackage({ capabilities: new Set([eslint]) })]);
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.tasks['lint:eslint']?.dependsOn).toStrictEqual(['transit']);
   });
@@ -266,7 +268,7 @@ describe.concurrent(generateTurboJson, () => {
       makePackage({ capabilities: new Set([eslint, typescript]) }),
     ]);
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.tasks['lint:eslint']?.dependsOn).toStrictEqual(['typecheck:ts', 'transit']);
   });
@@ -301,7 +303,7 @@ describe.concurrent(generatePackageScripts, () => {
   it('generates lint:eslint for ESLint packages', ({ expect }) => {
     const caps = makePackage({ capabilities: new Set([eslint]) });
 
-    const result = generatePackageScripts(caps, { kind: 'path' });
+    const result = generatePackageScripts(leaves, caps, { kind: 'path' });
 
     expect(result).toHaveProperty('lint:eslint', 'gtb task lint:eslint');
   });
@@ -317,7 +319,7 @@ describe.concurrent(generateRequiredRootScripts, () => {
       { capabilities: new Set([eslint]) },
     );
 
-    const result = generateRequiredRootScripts(discovery);
+    const result = generateRequiredRootScripts(turboContext(discovery));
 
     expect(result['lint:eslint']).toBe(
       'gtb task lint:eslint . --ignore-pattern "packages/*/**"',
@@ -332,7 +334,7 @@ describe.concurrent(generateRequiredRootScripts, () => {
       ],
     );
 
-    const result = generateRequiredRootScripts(discovery);
+    const result = generateRequiredRootScripts(turboContext(discovery));
 
     expect(result).not.toHaveProperty('lint:eslint');
   });
