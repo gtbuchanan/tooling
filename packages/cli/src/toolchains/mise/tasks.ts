@@ -1,3 +1,4 @@
+import { realpathSync } from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'cross-spawn';
 import * as v from 'valibot';
@@ -118,11 +119,20 @@ const runMiseTasks = (dir: string): MiseRun => {
   };
 };
 
-// A lockfile alone configures nothing, as the fragment's plan reads it
-const collectMiseTasks = ({ dir, miseFiles }: ProbeSource): MiseTasks =>
-  (miseFiles.some(file => file.endsWith('.toml'))
-    ? interpretMiseTasks(runMiseTasks(dir), dir)
-    : { kind: 'absent' });
+/*
+ * A lockfile alone configures nothing, as the fragment's plan reads it. mise
+ * reports each source by its resolved path, so the root is resolved too, or
+ * a root reached through a symlink or a Windows short name would place every
+ * task outside it.
+ */
+const collectMiseTasks = ({ dir, miseFiles }: ProbeSource): MiseTasks => {
+  if (miseFiles.every(file => !file.endsWith('.toml'))) {
+    return { kind: 'absent' };
+  }
+  const root = realpathSync.native(dir);
+
+  return interpretMiseTasks(runMiseTasks(root), root);
+};
 
 const MiseTaskSchema = v.object({ name: v.string(), source: v.string() });
 

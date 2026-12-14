@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { faker } from '@faker-js/faker';
 import { describe, it } from 'vitest';
@@ -110,6 +110,20 @@ describe.concurrent('miseTasks probe', () => {
     writeFileSync(fragment, `[tasks.${own}-generated]\nrun = "true"\n`);
 
     expect(miseTasks.collect(sourceAt(dir, ['mise.toml']))).toStrictEqual({
+      kind: 'resolved',
+      tasks: [{ name: own, source: 'mise.toml' }],
+    });
+  });
+
+  // mise reports each source by its resolved path, which a symlinked root doesn't match
+  it('reads the tasks of a root reached through a symlink', { tags: ['slow'] }, ({ expect }) => {
+    const real = createTempDir();
+    const own = faker.lorem.word();
+    writeFileSync(path.join(real, 'mise.toml'), `[tasks.${own}]\nrun = "true"\n`);
+    const link = path.join(createTempDir(), 'link');
+    symlinkSync(real, link, 'dir');
+
+    expect(miseTasks.collect(sourceAt(link, ['mise.toml']))).toStrictEqual({
       kind: 'resolved',
       tasks: [{ name: own, source: 'mise.toml' }],
     });
