@@ -1,7 +1,6 @@
 import type { WorkspaceDiscovery, WorkspacePackage } from '#src/core/discovery.js';
 import type { AggregateName } from '#src/tasks/aggregates.js';
 import type { LeafSite, Need } from '#src/tasks/needs.js';
-import type { TurboTask } from '#src/tasks/turbo-task.js';
 
 /**
  * Name of the root `task` subcommand hub every leaf's script runs through.
@@ -9,11 +8,29 @@ import type { TurboTask } from '#src/tasks/turbo-task.js';
 export const taskCommandName = 'task';
 
 /**
- * The turbo task a leaf runs, short of its edges: its needs carry those, so
- * every runner renders the same ones. `dependsOn` is `never` rather than
- * omitted, since an omitted key still admits a value carrying one.
+ * The task a leaf runs, short of its edges: its needs carry those, so every
+ * runner renders the same ones.
  */
-export type LeafTask = Omit<TurboTask, 'dependsOn'> & { readonly dependsOn?: never };
+export interface LeafTask {
+  /**
+   * Opts a task out of caching entirely. Omitted means the runner's default,
+   * which caches.
+   */
+  readonly cache?: boolean;
+  /**
+   * An argument array the runner spawns in place of the task's script.
+   */
+  readonly command?: readonly string[];
+  /**
+   * Never set: a leaf states its edges as needs, which each runner renders.
+   * Typed `never` rather than left out, since an open interface still
+   * admits a value carrying one.
+   */
+  readonly dependsOn?: never;
+  readonly env?: readonly string[];
+  readonly inputs?: readonly string[];
+  readonly outputs?: readonly string[];
+}
 
 /**
  * What a leaf's task may ask of the workspace, in place of a flag per leaf.
