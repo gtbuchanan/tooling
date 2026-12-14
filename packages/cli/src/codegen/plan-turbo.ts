@@ -7,6 +7,7 @@ import { isGtbBuild } from '#src/core/discovery.js';
 import { jsonContent, sortKeysDeep } from '#src/core/file-writer.js';
 import { UnknownRecord } from '#src/core/schemas.js';
 import { type Finding, type PlanContext, monorepoFlags } from '#src/tasks/toolchain.js';
+import { turboContextOf } from '#src/toolchains/turbo/turbo-context.js';
 
 const TurboJsonSchema = v.looseObject({
   tasks: v.optional(UnknownRecord),
@@ -52,9 +53,10 @@ interface TurboState {
   readonly text: string | undefined;
 }
 
-const readTurboState = ({ discovery, ignored }: PlanContext): TurboState => {
+const readTurboState = (context: PlanContext): TurboState => {
+  const { discovery, ignored } = context;
   const filePath = path.join(discovery.rootDir, 'turbo.json');
-  const generated = generateTurboJson(discovery);
+  const generated = generateTurboJson(turboContextOf(context));
   const text = readText(filePath);
   const actual = text === undefined ? {} : parseTasks(text);
 

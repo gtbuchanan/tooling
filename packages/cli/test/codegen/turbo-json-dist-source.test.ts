@@ -3,6 +3,7 @@ import { generateTurboJson } from '#src/codegen/turbo-config.js';
 import { published } from '#src/toolchains/npm/capabilities.js';
 import { skills } from '#src/toolchains/skills/capabilities.js';
 import { makeDiscovery, makePackage } from '#test/helpers.js';
+import { turboContext } from '#test/turbo-context.js';
 
 /*
  * Every task writing the published output directory must declare only what it
@@ -15,7 +16,7 @@ describe.concurrent('generateTurboJson (dist/source ownership)', () => {
       makePackage({ capabilities: new Set([published, skills]) }),
     ]);
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.tasks['pack:npm']?.inputs ?? []).toStrictEqual(
       expect.not.arrayContaining([expect.stringContaining('dist/source')]),
@@ -27,7 +28,7 @@ describe.concurrent('generateTurboJson (dist/source ownership)', () => {
       makePackage({ capabilities: new Set([published]) }),
     ]);
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.tasks['pack:npm']?.outputs).toStrictEqual(expect.arrayContaining([
       'dist/source/.npmignore',
@@ -42,7 +43,7 @@ describe.concurrent('generateTurboJson (dist/source ownership)', () => {
       makePackage({ capabilities: new Set([published]) }),
     ]);
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.tasks['compile:ts']?.outputs).toStrictEqual([
       'dist/source/**',
@@ -58,7 +59,7 @@ describe.concurrent('generateTurboJson (dist/source ownership)', () => {
       makePackage({ capabilities: new Set([published, skills]) }),
     ]);
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.tasks['compile:ts']?.outputs).toContain('!dist/source/skills/**');
   });

@@ -5,6 +5,7 @@ import { published } from '#src/toolchains/npm/capabilities.js';
 import { typescript } from '#src/toolchains/typescript/capabilities.js';
 import { vitestTests } from '#src/toolchains/vitest/capabilities.js';
 import { makeDiscovery, makePackage } from '#test/helpers.js';
+import { turboContext } from '#test/turbo-context.js';
 
 describe.concurrent(generateTurboJson, () => {
   /*
@@ -17,7 +18,7 @@ describe.concurrent(generateTurboJson, () => {
       { isMonorepo: true },
     );
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.tasks['generate']).toStrictEqual({ dependsOn: ['^generate'] });
   });
@@ -31,7 +32,7 @@ describe.concurrent(generateTurboJson, () => {
       { isMonorepo: true },
     );
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.tasks).not.toHaveProperty('generate:prisma');
     expect(result.tasks).not.toHaveProperty('generate:paraglide');
@@ -43,7 +44,7 @@ describe.concurrent(generateTurboJson, () => {
       { isMonorepo: false },
     );
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.tasks['generate']?.dependsOn).toStrictEqual([
       'generate:paraglide',
@@ -57,7 +58,7 @@ describe.concurrent(generateTurboJson, () => {
       { isMonorepo: false },
     );
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.tasks['generate:prisma']).toStrictEqual({ cache: false });
   });
@@ -65,7 +66,7 @@ describe.concurrent(generateTurboJson, () => {
   it('omits generate aggregate when no packages have generate scripts', ({ expect }) => {
     const discovery = makeDiscovery([makePackage()]);
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.tasks).not.toHaveProperty('generate');
   });
@@ -77,7 +78,7 @@ describe.concurrent(generateTurboJson, () => {
       }),
     ]);
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.tasks['check']?.dependsOn).toContain('lint');
     expect(result.tasks['check']?.dependsOn).toContain('test:vitest:fast');
@@ -86,7 +87,7 @@ describe.concurrent(generateTurboJson, () => {
   it('generates lint aggregate from discovered linters', ({ expect }) => {
     const discovery = makeDiscovery([makePackage({ capabilities: new Set([eslint]) })]);
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.tasks['lint']?.dependsOn).toContain('lint:eslint');
   });
@@ -94,7 +95,7 @@ describe.concurrent(generateTurboJson, () => {
   it('omits lint aggregate when no linters', ({ expect }) => {
     const discovery = makeDiscovery([makePackage({ capabilities: new Set([typescript]) })]);
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.tasks).not.toHaveProperty('lint');
   });
@@ -106,7 +107,7 @@ describe.concurrent(generateTurboJson, () => {
       }),
     ]);
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.tasks['build:ci']?.dependsOn).toContain('check');
     expect(result.tasks['build:ci']?.dependsOn).toContain('compile');
@@ -116,7 +117,7 @@ describe.concurrent(generateTurboJson, () => {
   it('has $schema field', ({ expect }) => {
     const discovery = makeDiscovery([makePackage({ capabilities: new Set([typescript]) })]);
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.$schema).toBe('https://turbo.build/schema.json');
   });

@@ -4,9 +4,11 @@ import {
   generateRootScripts,
   generateTurboJson,
 } from '#src/codegen/turbo-config.js';
+import { leaves } from '#src/toolchains/index.js';
 import { published } from '#src/toolchains/npm/capabilities.js';
 import { vitestE2e, vitestTests } from '#src/toolchains/vitest/capabilities.js';
 import { makeDiscovery, makePackage } from '#test/helpers.js';
+import { turboContext } from '#test/turbo-context.js';
 
 describe.concurrent(generateTurboJson, () => {
   it('includes test:vitest:fast when any package has Vitest + test/', ({ expect }) => {
@@ -14,7 +16,7 @@ describe.concurrent(generateTurboJson, () => {
       makePackage({ capabilities: new Set([vitestTests]) }),
     ]);
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.tasks).toHaveProperty('test:vitest:fast');
   });
@@ -25,12 +27,12 @@ describe.concurrent(generateTurboJson, () => {
       { capabilities: new Set([vitestE2e]), isMonorepo: true },
     );
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.tasks).not.toHaveProperty('test:vitest:e2e');
     expect(result.tasks).not.toHaveProperty('test:e2e');
     expect(result.tasks['build']?.dependsOn).not.toContain('test:e2e');
-    expect(generateRootScripts(discovery)).not.toHaveProperty('test:e2e');
+    expect(generateRootScripts(turboContext(discovery))).not.toHaveProperty('test:e2e');
   });
 
   it('test:vitest:fast inputs match all vitest configs except e2e', ({ expect }) => {
@@ -38,7 +40,7 @@ describe.concurrent(generateTurboJson, () => {
       makePackage({ capabilities: new Set([vitestTests]) }),
     ]);
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
     const inputs = result.tasks['test:vitest:fast']?.inputs ?? [];
 
     expect(inputs).toStrictEqual(expect.arrayContaining([
@@ -52,7 +54,7 @@ describe.concurrent(generateTurboJson, () => {
       makePackage({ capabilities: new Set([vitestTests]) }),
     ]);
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
     const inputs = result.tasks['test:vitest:slow']?.inputs ?? [];
 
     expect(inputs).toStrictEqual(expect.arrayContaining([
@@ -66,7 +68,7 @@ describe.concurrent(generateTurboJson, () => {
       makePackage({ capabilities: new Set([vitestTests]) }),
     ]);
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.tasks['test:vitest:fast']?.dependsOn).toContain('transit');
     expect(result.tasks['test:vitest:slow']?.dependsOn).toContain('transit');
@@ -77,7 +79,7 @@ describe.concurrent(generateTurboJson, () => {
       makePackage({ capabilities: new Set([vitestTests, published]) }),
     ]);
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.tasks['test:vitest:fast']?.dependsOn).toStrictEqual(['^compile', 'transit']);
     expect(result.tasks['test:vitest:slow']?.dependsOn).toStrictEqual(['^compile', 'transit']);
@@ -88,7 +90,7 @@ describe.concurrent(generateTurboJson, () => {
       makePackage({ capabilities: new Set([vitestTests]) }),
     ]);
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.tasks['test:vitest:fast']?.dependsOn).toStrictEqual(['transit']);
   });
@@ -104,7 +106,7 @@ describe.concurrent(generateTurboJson, () => {
       makePackage({ capabilities: new Set([vitestE2e, published]) }),
     ]);
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.tasks['test:vitest:e2e']?.dependsOn).toStrictEqual(['pack', '^pack', 'transit']);
   });
@@ -114,7 +116,7 @@ describe.concurrent(generateTurboJson, () => {
       makePackage({ capabilities: new Set([vitestE2e, vitestTests]) }),
     ]);
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.tasks['test:vitest:fast']).not.toHaveProperty('env');
     expect(result.tasks['test:vitest:slow']).not.toHaveProperty('env');
@@ -124,7 +126,7 @@ describe.concurrent(generateTurboJson, () => {
   it('test:vitest:e2e depends on transit when nothing is published', ({ expect }) => {
     const discovery = makeDiscovery([makePackage({ capabilities: new Set([vitestE2e]) })]);
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.tasks['test:vitest:e2e']?.dependsOn).toStrictEqual(['transit']);
   });
@@ -134,7 +136,7 @@ describe.concurrent(generatePackageScripts, () => {
   it('generates test:vitest:fast for Vitest + test/ packages', ({ expect }) => {
     const caps = makePackage({ capabilities: new Set([vitestTests]) });
 
-    const result = generatePackageScripts(caps, { kind: 'path' });
+    const result = generatePackageScripts(leaves, caps, { kind: 'path' });
 
     expect(result).toHaveProperty('test:vitest:fast', 'gtb task test:vitest:fast');
     expect(result).toHaveProperty('test:vitest:slow', 'gtb task test:vitest:slow');
@@ -143,7 +145,7 @@ describe.concurrent(generatePackageScripts, () => {
   it('generates test:vitest:e2e for packages with e2e vitest config', ({ expect }) => {
     const caps = makePackage({ capabilities: new Set([vitestE2e]) });
 
-    const result = generatePackageScripts(caps, { kind: 'path' });
+    const result = generatePackageScripts(leaves, caps, { kind: 'path' });
 
     expect(result).toHaveProperty('test:vitest:e2e', 'gtb task test:vitest:e2e');
   });

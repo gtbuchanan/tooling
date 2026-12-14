@@ -11,7 +11,7 @@ import {
 } from '#src/codegen/turbo-config.js';
 import { discoverWorkspace } from '#src/core/discovery.js';
 import { readJsonFile, sortKeysDeep, writeJsonFile } from '#src/core/file-writer.js';
-import { capabilities } from '#src/toolchains/index.js';
+import { capabilities, leaves } from '#src/toolchains/index.js';
 import {
   captureLogger,
   createHkOnlyProject,
@@ -22,6 +22,7 @@ import {
   writeJson,
 } from '#test/helpers.js';
 import { createWorkspaceDepProject } from '#test/toolchains/npm/fixtures.js';
+import { turboContext } from '#test/turbo-context.js';
 
 /**
  * Deletes `typecheck:ts` from the synced root `turbo.json`, leaving the rest
@@ -92,7 +93,7 @@ describe.concurrent('verify drift detection', () => {
     await initProject(root);
 
     const discovery = await discoverWorkspace({ capabilities, cwd: root });
-    const expected = generateTurboJson(discovery);
+    const expected = generateTurboJson(turboContext(discovery));
     const actual = readTurboTasks(root);
 
     for (const name of Object.keys(expected.tasks)) {
@@ -107,7 +108,7 @@ describe.concurrent('verify drift detection', () => {
     removeTypecheckTask(root);
 
     const discovery = await discoverWorkspace({ capabilities, cwd: root });
-    const expected = generateTurboJson(discovery);
+    const expected = generateTurboJson(turboContext(discovery));
     const actual = readTurboTasks(root);
     const missing = Object.keys(expected.tasks).filter(name => !Object.hasOwn(actual, name));
 
@@ -124,7 +125,7 @@ describe.concurrent('verify drift detection', () => {
 
     const discovery = await discoverWorkspace({ capabilities, cwd: root });
     const pkg = discovery.packages[0]!;
-    const expected = generatePackageScripts(pkg, discovery.cli);
+    const expected = generatePackageScripts(leaves, pkg, discovery.cli);
     const actual = readScripts(app.dir);
     const missing = Object.keys(expected).filter(name => !Object.hasOwn(actual, name));
 
@@ -141,7 +142,7 @@ describe.concurrent('verify drift detection', () => {
 
     const discovery = await discoverWorkspace({ capabilities, cwd: root });
     const pkg = discovery.packages[0]!;
-    const expected = generatePackageScripts(pkg, discovery.cli);
+    const expected = generatePackageScripts(leaves, pkg, discovery.cli);
     const actual = readScripts(app.dir);
     const missing = Object.keys(expected).filter(name => !Object.hasOwn(actual, name));
 

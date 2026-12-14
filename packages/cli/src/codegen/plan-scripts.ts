@@ -7,10 +7,11 @@ import {
   staleAliasScripts,
   staleLeafScripts,
 } from '#src/codegen/turbo-config.js';
-import { type WorkspaceDiscovery, isGtbBuild } from '#src/core/discovery.js';
+import { isGtbBuild } from '#src/core/discovery.js';
 import { jsonContent, readJsonFile, sortKeysDeep } from '#src/core/file-writer.js';
 import { ManifestSchema } from '#src/core/manifest.js';
 import type { Finding, PlanContext } from '#src/tasks/toolchain.js';
+import { type TurboContext, turboContextOf } from '#src/toolchains/turbo/turbo-context.js';
 
 /*
 What a script needs, or nothing when it already holds what it should. Without
@@ -32,8 +33,9 @@ const scriptChange = (
 const planManifestScripts = (
   dir: string,
   expected: Readonly<Record<string, string>>,
-  { discovery, force, ignored }: PlanContext,
+  context: PlanContext,
 ): readonly Finding[] => {
+  const { discovery, force, graph, ignored } = context;
   const filePath = path.join(dir, 'package.json');
   /*
   Rewrites the raw object rather than the parsed one, since the schema
@@ -47,9 +49,11 @@ const planManifestScripts = (
       const change = scriptChange(existing, name, value, force);
       return change === undefined ? [] : { change, name, value };
     });
-  const staleLeaves = staleLeafScripts(existing, expected, discovery.cli)
+  const staleLeaves = staleLeafScripts(graph.leaves, existing, expected, discovery.cli)
     .filter(name => !ignored.has(name));
-  const staleAliases = (dir === discovery.rootDir ? staleAliasScripts(discovery, existing) : [])
+  const staleAliases = (dir === discovery.rootDir
+    ? staleAliasScripts(turboContextOf(context), existing)
+    : [])
     .filter(name => !ignored.has(name));
   const stale = new Set([...staleLeaves, ...staleAliases]);
   const [first, ...rest] = [
@@ -81,10 +85,11 @@ const planManifestScripts = (
  * problem rather than a write.
  */
 const planShadowedAggregates = (
-  discovery: WorkspaceDiscovery,
+  turbo: TurboContext,
   ignored: ReadonlySet<string>,
 ): readonly Finding[] => {
-  const forbidden = forbiddenRootScripts(discovery).filter(name => !ignored.has(name));
+  const { discovery } = turbo.graph;
+  const forbidden = forbiddenRootScripts(turbo).filter(name => !ignored.has(name));
   if (forbidden.length === 0) {
     return [];
   }
@@ -92,7 +97,7 @@ const planShadowedAggregates = (
     path.join(discovery.rootDir, 'package.json'),
   )).scripts ?? {};
 
-  const aliases = new Set(staleAliasScripts(discovery, scripts));
+  const aliases = new Set(staleAliasScripts(turbo, scripts));
 
   return forbidden
     .filter(name => Object.hasOwn(scripts, name) && !aliases.has(name))
@@ -116,16 +121,17 @@ const mergeScripts = (targets: readonly ScriptTarget[]): Record<string, string> 
  * through. A repo that doesn't build with gtb gets none.
  */
 export const planScripts = (context: PlanContext): readonly Finding[] => {
-  const { discovery, ignored } = context;
+  const { discovery, graph, ignored } = context;
   if (!isGtbBuild(discovery)) {
     return [];
   }
+  const turbo = turboContextOf(context);
   const targets: readonly ScriptTarget[] = [
     ...discovery.packages.map(pkg => ({
       dir: pkg.dir,
-      scripts: generatePackageScripts(pkg, discovery.cli),
+      scripts: generatePackageScripts(graph.leaves, pkg, discovery.cli),
     })),
-    { dir: discovery.rootDir, scripts: generateRootScripts(discovery) },
+    { dir: discovery.rootDir, scripts: generateRootScripts(turbo) },
   ];
   // A single-package root is also its package, and one file takes one write
   const byDir = Map.groupBy(targets, ({ dir }) => dir);
@@ -133,6 +139,6 @@ export const planScripts = (context: PlanContext): readonly Finding[] => {
   return [
     ...[...byDir].flatMap(([dir, group]) =>
       planManifestScripts(dir, mergeScripts(group), context)),
-    ...planShadowedAggregates(discovery, ignored),
+    ...planShadowedAggregates(turbo, ignored),
   ];
 };

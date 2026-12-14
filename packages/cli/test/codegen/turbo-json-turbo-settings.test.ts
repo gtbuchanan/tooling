@@ -4,6 +4,7 @@ import type { WorkspaceDiscovery } from '#src/core/discovery.js';
 import type { TurboSettings } from '#src/tasks/toolchain.js';
 import { eslint } from '#src/toolchains/eslint/capabilities.js';
 import { cargoRoot, makeDiscovery, makePackage, monorepoOf } from '#test/helpers.js';
+import { turboContext } from '#test/turbo-context.js';
 
 const noSettings: TurboSettings = { futureFlags: [], overrides: [], runsUnder: [], tasks: [] };
 
@@ -17,13 +18,13 @@ describe.concurrent('generateTurboJson (toolchain settings)', () => {
   it('turns on each future flag a toolchain asks for', ({ expect }) => {
     const settings: TurboSettings = { ...noSettings, futureFlags: ['experimentalCargoWorkspaces'] };
 
-    const result = generateTurboJson(eslintDiscovery(), settings);
+    const result = generateTurboJson(turboContext(eslintDiscovery(), settings));
 
     expect(result.futureFlags).toStrictEqual({ experimentalCargoWorkspaces: true });
   });
 
   it('omits futureFlags when no toolchain asks for one', ({ expect }) => {
-    const result = generateTurboJson(eslintDiscovery(), noSettings);
+    const result = generateTurboJson(turboContext(eslintDiscovery(), noSettings));
 
     expect(result).not.toHaveProperty('futureFlags');
   });
@@ -32,7 +33,7 @@ describe.concurrent('generateTurboJson (toolchain settings)', () => {
     const packages = [makePackage({ capabilities: new Set([eslint]) })];
     const discovery = makeDiscovery(packages, cargoRoot());
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.futureFlags).toStrictEqual({ experimentalCargoWorkspaces: true });
   });
@@ -40,7 +41,7 @@ describe.concurrent('generateTurboJson (toolchain settings)', () => {
   it('caches an aggregate a toolchain runs under', ({ expect }) => {
     const settings: TurboSettings = { ...noSettings, runsUnder: ['lint'] };
 
-    const result = generateTurboJson(eslintDiscovery(), settings);
+    const result = generateTurboJson(turboContext(eslintDiscovery(), settings));
 
     expect(result.tasks['lint']).toStrictEqual({ cache: true, dependsOn: ['lint:eslint'] });
   });
@@ -48,7 +49,7 @@ describe.concurrent('generateTurboJson (toolchain settings)', () => {
   it('declares an aggregate a toolchain runs under that no leaf feeds', ({ expect }) => {
     const settings: TurboSettings = { ...noSettings, runsUnder: ['lint'] };
 
-    const result = generateTurboJson(leaflessDiscovery(), settings);
+    const result = generateTurboJson(turboContext(leaflessDiscovery(), settings));
 
     expect(result.tasks['lint']).toStrictEqual({ cache: true });
   });
@@ -56,7 +57,7 @@ describe.concurrent('generateTurboJson (toolchain settings)', () => {
   it('makes check wait on a lint only a toolchain runs under', ({ expect }) => {
     const settings: TurboSettings = { ...noSettings, runsUnder: ['check', 'lint'] };
 
-    const result = generateTurboJson(leaflessDiscovery(), settings);
+    const result = generateTurboJson(turboContext(leaflessDiscovery(), settings));
 
     expect(result.tasks['check']).toStrictEqual({ cache: true, dependsOn: ['lint'] });
   });
@@ -64,7 +65,7 @@ describe.concurrent('generateTurboJson (toolchain settings)', () => {
   it('makes build:ci wait on a check only a toolchain runs under', ({ expect }) => {
     const settings: TurboSettings = { ...noSettings, runsUnder: ['check', 'lint'] };
 
-    const result = generateTurboJson(leaflessDiscovery(), settings);
+    const result = generateTurboJson(turboContext(leaflessDiscovery(), settings));
 
     expect(result.tasks['build:ci']).toStrictEqual({ dependsOn: ['check'] });
   });

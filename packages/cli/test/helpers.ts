@@ -23,7 +23,7 @@ import { ManifestSchema, unscopedName } from '#src/core/manifest.js';
 import type { ProbeResults } from '#src/core/probe.js';
 import { UnknownRecord } from '#src/core/schemas.js';
 import type { GithubReleaseDeps } from '#src/release/github-release.js';
-import { capabilities } from '#src/toolchains/index.js';
+import { capabilities, leaves } from '#src/toolchains/index.js';
 import { cargoWorkspace } from '#src/toolchains/rust/capabilities.js';
 import { type CargoMetadata, cargoMetadata } from '#src/toolchains/rust/metadata.js';
 import {
@@ -31,6 +31,7 @@ import {
   planTsconfigs,
   tsconfigBaseFileName,
 } from '#src/toolchains/typescript/tsconfig.js';
+import { turboContext } from '#test/turbo-context.js';
 
 /**
  * Creates an isolated temp directory for test fixtures.
@@ -363,12 +364,13 @@ export const readScripts = (pkgDir: string): Record<string, string> => {
  */
 export const initProject = async (root: string): Promise<void> => {
   const discovery = await discoverWorkspace({ capabilities, cwd: root });
-  writeJsonFile(path.join(root, 'turbo.json'), sortKeysDeep(generateTurboJson(discovery)));
+  const turbo = turboContext(discovery);
+  writeJsonFile(path.join(root, 'turbo.json'), sortKeysDeep(generateTurboJson(turbo)));
   writeTsconfigs(root, discovery.packages);
-  mergePackageScripts(path.join(root, 'package.json'), generateRootScripts(discovery), true);
+  mergePackageScripts(path.join(root, 'package.json'), generateRootScripts(turbo), true);
 
   for (const pkg of discovery.packages) {
-    const scripts = generatePackageScripts(pkg, discovery.cli);
+    const scripts = generatePackageScripts(leaves, pkg, discovery.cli);
     const pkgPath = path.join(pkg.dir, 'package.json');
     const manifest = v.parse(ManifestSchema, JSON.parse(readFileSync(pkgPath, 'utf8')));
     writeJson(pkg.dir, 'package.json', {

@@ -7,12 +7,14 @@ import {
 } from '#src/codegen/turbo-config.js';
 import type { CliSource } from '#src/core/discovery.js';
 import { eslint } from '#src/toolchains/eslint/capabilities.js';
+import { leaves } from '#src/toolchains/index.js';
 import { published } from '#src/toolchains/npm/capabilities.js';
 import { pklPackage, pklSource } from '#src/toolchains/pkl/capabilities.js';
 import { skills } from '#src/toolchains/skills/capabilities.js';
 import { typescript } from '#src/toolchains/typescript/capabilities.js';
 import { vitestE2e, vitestTests } from '#src/toolchains/vitest/capabilities.js';
 import { cargoRoot, makeDiscovery, makePackage, monorepoOf } from '#test/helpers.js';
+import { turboContext } from '#test/turbo-context.js';
 
 // The CLI a repository vendors in its own workspace, at `dir`
 const vendoredAt = (dir: string): CliSource => ({ dir, kind: 'workspace', packageManager: 'pnpm' });
@@ -24,7 +26,7 @@ describe.concurrent(generatePackageScripts, () => {
       dir: '/root/packages/app',
     });
 
-    const result = generatePackageScripts(caps, vendoredAt('/root/packages/cli'));
+    const result = generatePackageScripts(leaves, caps, vendoredAt('/root/packages/cli'));
 
     expect(result).toHaveProperty('typecheck:ts', 'pnpm run gtb task typecheck:ts');
     expect(result).toHaveProperty('gtb', 'node ../cli/bin/gtb.ts');
@@ -33,7 +35,7 @@ describe.concurrent(generatePackageScripts, () => {
   it('points the gtb shim at the CLI wherever the workspace keeps it', ({ expect }) => {
     const caps = makePackage({ dir: '/root/packages/app' });
 
-    const result = generatePackageScripts(caps, vendoredAt('/root/tools/gtb'));
+    const result = generatePackageScripts(leaves, caps, vendoredAt('/root/tools/gtb'));
 
     expect(result).toHaveProperty(
       'gtb',
@@ -44,7 +46,7 @@ describe.concurrent(generatePackageScripts, () => {
   it('points the CLI package\'s own gtb shim at its bin', ({ expect }) => {
     const caps = makePackage({ dir: '/root/tools/gtb' });
 
-    const result = generatePackageScripts(caps, vendoredAt('/root/tools/gtb'));
+    const result = generatePackageScripts(leaves, caps, vendoredAt('/root/tools/gtb'));
 
     expect(result).toHaveProperty('gtb', 'node bin/gtb.ts');
   });
@@ -52,7 +54,7 @@ describe.concurrent(generatePackageScripts, () => {
   it('generates nothing for empty capabilities', ({ expect }) => {
     const caps = makePackage();
 
-    const result = generatePackageScripts(caps, { kind: 'path' });
+    const result = generatePackageScripts(leaves, caps, { kind: 'path' });
 
     expect(Object.keys(result)).toHaveLength(0);
   });
@@ -64,7 +66,7 @@ describe.concurrent(generateRootScripts, () => {
       capabilities: new Set([eslint, typescript, vitestTests, published]),
     }));
 
-    const result = generateRootScripts(discovery);
+    const result = generateRootScripts(turboContext(discovery));
 
     expect(result).toHaveProperty('check', 'gtb turbo run check');
     expect(result).toHaveProperty('build', 'gtb turbo run build');
@@ -78,7 +80,7 @@ describe.concurrent(generateRootScripts, () => {
       { cli: { dir: '/fake/root/packages/cli', kind: 'workspace', packageManager: 'pnpm' } },
     );
 
-    const result = generateRootScripts(discovery);
+    const result = generateRootScripts(turboContext(discovery));
 
     expect(result).toHaveProperty('build', 'pnpm run gtb turbo run build');
     expect(result).toHaveProperty('pack', 'pnpm run gtb turbo run pack');
@@ -87,7 +89,7 @@ describe.concurrent(generateRootScripts, () => {
   it('generates a check alias for a Cargo workspace no leaf applies beside', ({ expect }) => {
     const discovery = makeDiscovery(monorepoOf(), cargoRoot());
 
-    const result = generateRootScripts(discovery);
+    const result = generateRootScripts(turboContext(discovery));
 
     expect(result).toHaveProperty('check', 'gtb turbo run check');
   });
@@ -95,7 +97,7 @@ describe.concurrent(generateRootScripts, () => {
   it('generates pack alias when published packages exist', ({ expect }) => {
     const discovery = makeDiscovery(monorepoOf({ capabilities: new Set([published]) }));
 
-    const result = generateRootScripts(discovery);
+    const result = generateRootScripts(turboContext(discovery));
 
     expect(result).toHaveProperty('pack', 'gtb turbo run pack');
   });
@@ -103,7 +105,7 @@ describe.concurrent(generateRootScripts, () => {
   it('omits pack alias when no published packages', ({ expect }) => {
     const discovery = makeDiscovery(monorepoOf());
 
-    const result = generateRootScripts(discovery);
+    const result = generateRootScripts(turboContext(discovery));
 
     expect(result).not.toHaveProperty('pack');
   });
@@ -111,7 +113,7 @@ describe.concurrent(generateRootScripts, () => {
   it('generates pack and build aliases for a Pkl-only package', ({ expect }) => {
     const discovery = makeDiscovery(monorepoOf({ capabilities: new Set([pklSource, pklPackage]) }));
 
-    const result = generateRootScripts(discovery);
+    const result = generateRootScripts(turboContext(discovery));
 
     expect(result).toHaveProperty('pack', 'gtb turbo run pack');
     expect(result).toHaveProperty('build', 'gtb turbo run build');
@@ -120,7 +122,7 @@ describe.concurrent(generateRootScripts, () => {
   it('generates the deploy:skills alias for monorepos with skills', ({ expect }) => {
     const discovery = makeDiscovery(monorepoOf({ capabilities: new Set([skills]) }));
 
-    const result = generateRootScripts(discovery);
+    const result = generateRootScripts(turboContext(discovery));
 
     expect(result).toHaveProperty('deploy:skills', 'gtb turbo run deploy:skills');
   });
@@ -128,7 +130,7 @@ describe.concurrent(generateRootScripts, () => {
   it('generates the build alias when only deploy:skills builds', ({ expect }) => {
     const discovery = makeDiscovery(monorepoOf({ capabilities: new Set([skills]) }));
 
-    const result = generateRootScripts(discovery);
+    const result = generateRootScripts(turboContext(discovery));
 
     expect(result).toHaveProperty('build', 'gtb turbo run build');
   });
@@ -143,7 +145,7 @@ describe.concurrent(generateRootScripts, () => {
       { capabilities: new Set([skills]) },
     );
 
-    const result = generateRootScripts(discovery);
+    const result = generateRootScripts(turboContext(discovery));
 
     expect(result).toHaveProperty('deploy:skills', 'gtb task deploy:skills');
   });
@@ -164,7 +166,7 @@ describe.concurrent(generateRootScripts, () => {
       }),
     ]);
 
-    const result = generateRootScripts(discovery);
+    const result = generateRootScripts(turboContext(discovery));
 
     expect(result).toStrictEqual({ prepare: 'gtb prepare', verify: 'gtb verify' });
   });
@@ -178,7 +180,7 @@ describe.concurrent(forbiddenRootScripts, () => {
       }),
     ]);
 
-    expect(forbiddenRootScripts(discovery)).toStrictEqual([
+    expect(forbiddenRootScripts(turboContext(discovery))).toStrictEqual([
       'build',
       'build:ci',
       'check',
@@ -196,7 +198,7 @@ describe.concurrent(forbiddenRootScripts, () => {
   it('excludes deploy:skills, which the root legitimately owns', ({ expect }) => {
     const discovery = makeDiscovery([makePackage({ capabilities: new Set([skills]) })]);
 
-    expect(forbiddenRootScripts(discovery)).toStrictEqual(['build']);
+    expect(forbiddenRootScripts(turboContext(discovery))).toStrictEqual(['build']);
   });
 
   it('lists nothing for monorepos, where the aliases are legitimate', ({ expect }) => {
@@ -204,7 +206,7 @@ describe.concurrent(forbiddenRootScripts, () => {
       capabilities: new Set([eslint, typescript, vitestTests, published]),
     }));
 
-    expect(forbiddenRootScripts(discovery)).toStrictEqual([]);
+    expect(forbiddenRootScripts(turboContext(discovery))).toStrictEqual([]);
   });
 });
 
@@ -216,7 +218,7 @@ describe.concurrent(generateRequiredRootScripts, () => {
       }),
     ]);
 
-    const result = generateRequiredRootScripts(discovery);
+    const result = generateRequiredRootScripts(turboContext(discovery));
 
     expect(result).toStrictEqual({
       prepare: 'gtb prepare',

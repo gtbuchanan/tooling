@@ -2,14 +2,13 @@ import path from 'node:path';
 import { rootAggregateTasks } from '#src/codegen/turbo-aggregates.js';
 import { workspaceTasks } from '#src/codegen/turbo-config.js';
 import { rootNames } from '#src/core/command-names.js';
-import type { CliSource, WorkspaceDiscovery, WorkspacePackage } from '#src/core/discovery.js';
+import type { CliSource, WorkspacePackage } from '#src/core/discovery.js';
 import { toPosixRelative } from '#src/core/paths.js';
 import { localeComparer } from '#src/core/sort.js';
 import { Aggregate } from '#src/tasks/aggregates.js';
-import { createTaskGraph } from '#src/tasks/graph.js';
-import { taskCommandName } from '#src/tasks/leaf.js';
-import { leaves } from '#src/toolchains/index.js';
+import { type Leaf, taskCommandName } from '#src/tasks/leaf.js';
 import { deploySkillsLeaf } from '#src/toolchains/skills/leaves.js';
+import type { TurboContext } from '#src/toolchains/turbo/turbo-context.js';
 import { rootTaskKey } from '#src/toolchains/turbo/turbo-task.js';
 
 /*
@@ -36,6 +35,7 @@ const aliasUnder = (prefix: string, name: string): string =>
 const aliasCmd = (cli: CliSource, name: string): string => aliasUnder(gtbPrefix(cli), name);
 
 const packageScripts = (
+  leaves: readonly Leaf[],
   caps: WorkspacePackage,
   cli: CliSource,
 ): Record<string, string> => Object.fromEntries(
@@ -58,10 +58,11 @@ const gtbShim = (pkgDir: string, cliDir: string): string => {
  * `gtb` shim the other scripts run it from source through.
  */
 export const generatePackageScripts = (
+  leaves: readonly Leaf[],
   caps: WorkspacePackage,
   cli: CliSource,
 ): Record<string, string> => {
-  const scripts = packageScripts(caps, cli);
+  const scripts = packageScripts(leaves, caps, cli);
   if (cli.kind === 'workspace') {
     scripts['gtb'] = gtbShim(caps.dir, cli.dir);
   }
@@ -75,8 +76,8 @@ export const generatePackageScripts = (
  * and from required scripts like `prepare`/`verify`. Generated at sync
  * time so workspace-shape inputs (package globs) are baked in.
  */
-const rootLeafScripts = (discovery: WorkspaceDiscovery): Record<string, string> => {
-  const graph = createTaskGraph(leaves, discovery);
+const rootLeafScripts = ({ graph }: TurboContext): Record<string, string> => {
+  const { discovery, leaves } = graph;
 
   return Object.fromEntries(
     leaves
@@ -92,12 +93,10 @@ const rootLeafScripts = (discovery: WorkspaceDiscovery): Record<string, string> 
 /**
  * Required root scripts — validated by `gtb verify`.
  */
-const requiredRootScripts = (
-  discovery: WorkspaceDiscovery,
-): Readonly<Record<string, string>> => ({
-  [rootNames.prepare]: rootCmd(discovery.cli, rootNames.prepare),
-  [rootNames.verify]: rootCmd(discovery.cli, rootNames.verify),
-  ...rootLeafScripts(discovery),
+const requiredRootScripts = (turbo: TurboContext): Readonly<Record<string, string>> => ({
+  [rootNames.prepare]: rootCmd(turbo.graph.discovery.cli, rootNames.prepare),
+  [rootNames.verify]: rootCmd(turbo.graph.discovery.cli, rootNames.verify),
+  ...rootLeafScripts(turbo),
 });
 
 /*
@@ -106,8 +105,8 @@ const requiredRootScripts = (
  * would re-enter the run and trip turbo's `recursive_turbo_invocations`
  * guard, and any other script would run in place of the aggregate.
  */
-const rootAggregateNames = (discovery: WorkspaceDiscovery): readonly string[] => {
-  const keys = new Set(rootAggregateTasks(createTaskGraph(leaves, discovery)).map(([key]) => key));
+const rootAggregateNames = ({ graph }: TurboContext): readonly string[] => {
+  const keys = new Set(rootAggregateTasks(graph).map(([key]) => key));
 
   return Object.values(Aggregate).filter(name => keys.has(rootTaskKey(name)));
 };
@@ -122,12 +121,12 @@ const rootAggregateNames = (discovery: WorkspaceDiscovery): readonly string[] =>
  * package-manager lookup survives the cwd change it makes per task)
  * covers every alias.
  */
-const aliasRootScripts = (discovery: WorkspaceDiscovery): Record<string, string> => {
-  const cmd = (name: string): string => aliasCmd(discovery.cli, name);
-  const declared = new Set(workspaceTasks(discovery).map(([key]) => key));
-  const rootCarried = new Set(rootAggregateNames(discovery));
+const aliasRootScripts = (turbo: TurboContext): Record<string, string> => {
+  const { graph } = turbo;
+  const cmd = (name: string): string => aliasCmd(graph.discovery.cli, name);
+  const declared = new Set(workspaceTasks(turbo).map(([key]) => key));
+  const rootCarried = new Set(rootAggregateNames(turbo));
   const isDeclared = (name: string): boolean => declared.has(name) && !rootCarried.has(name);
-  const graph = createTaskGraph(leaves, discovery);
   const aliases = [
     ...[
       Aggregate.check,
@@ -183,15 +182,13 @@ const aliasRootScripts = (discovery: WorkspaceDiscovery): Record<string, string>
  * ({@link staleAliasScripts}), and `gtb verify` reports any other script
  * under these names for the author to delete.
  */
-export const forbiddenRootScripts = (
-  discovery: WorkspaceDiscovery,
-): readonly string[] => {
-  if (discovery.isMonorepo) {
-    return rootAggregateNames(discovery).toSorted(localeComparer);
+export const forbiddenRootScripts = (turbo: TurboContext): readonly string[] => {
+  if (turbo.graph.discovery.isMonorepo) {
+    return rootAggregateNames(turbo).toSorted(localeComparer);
   }
   const aggregates = new Set<string>(Object.values(Aggregate));
 
-  return Object.keys(aliasRootScripts(discovery))
+  return Object.keys(aliasRootScripts(turbo))
     .filter(name => aggregates.has(name))
     .toSorted(localeComparer);
 };
@@ -213,25 +210,19 @@ const writtenAliases = (name: string): readonly string[] => [
  * delete them; any other value under a forbidden name is the author's.
  */
 export const staleAliasScripts = (
-  discovery: WorkspaceDiscovery,
+  turbo: TurboContext,
   scripts: Readonly<Record<string, string>>,
 ): readonly string[] =>
-  forbiddenRootScripts(discovery)
+  forbiddenRootScripts(turbo)
     .filter(name => writtenAliases(name).includes(scripts[name] ?? ''));
 
 /**
  * Generates all root-level scripts (required + optional aliases).
  */
-export const generateRootScripts = (
-  discovery: WorkspaceDiscovery,
-): Record<string, string> => {
-  return {
-    ...(discovery.isMonorepo && aliasRootScripts(discovery)),
-    ...requiredRootScripts(discovery),
-  };
-};
-
-const leafNames: ReadonlySet<string> = new Set(leaves.map(leaf => leaf.name));
+export const generateRootScripts = (turbo: TurboContext): Record<string, string> => ({
+  ...(turbo.graph.discovery.isMonorepo && aliasRootScripts(turbo)),
+  ...requiredRootScripts(turbo),
+});
 
 /*
  * What composes one command with another in a shell: separators, pipes,
@@ -264,19 +255,22 @@ const isLeafInvocation = (cli: CliSource, name: string, value: string): boolean 
  * writes; anything else under the name was written by hand and stays.
  */
 export const staleLeafScripts = (
+  leaves: readonly Leaf[],
   scripts: Readonly<Record<string, string>>,
   expected: Readonly<Record<string, string>>,
   cli: CliSource,
-): readonly string[] =>
-  Object.entries(scripts)
+): readonly string[] => {
+  const leafNames = new Set(leaves.map(leaf => leaf.name));
+
+  return Object.entries(scripts)
     .filter(([name, value]) =>
       leafNames.has(name) && !Object.hasOwn(expected, name) && isLeafInvocation(cli, name, value))
     .map(([name]) => name)
     .toSorted(localeComparer);
+};
 
 /**
  * Generates only required root scripts for drift validation.
  */
-export const generateRequiredRootScripts = (
-  discovery: WorkspaceDiscovery,
-): Record<string, string> => ({ ...requiredRootScripts(discovery) });
+export const generateRequiredRootScripts = (turbo: TurboContext): Record<string, string> =>
+  ({ ...requiredRootScripts(turbo) });

@@ -3,6 +3,7 @@ import { generateTurboJson } from '#src/codegen/turbo-config.js';
 import { published } from '#src/toolchains/npm/capabilities.js';
 import { skills } from '#src/toolchains/skills/capabilities.js';
 import { makeDiscovery, makePackage } from '#test/helpers.js';
+import { turboContext } from '#test/turbo-context.js';
 
 describe.concurrent(generateTurboJson, () => {
   it('includes pack:npm when any package is published', ({ expect }) => {
@@ -10,7 +11,7 @@ describe.concurrent(generateTurboJson, () => {
       makePackage({ capabilities: new Set([published]) }),
     ]);
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.tasks).toHaveProperty('pack:npm');
     expect(result.tasks).toHaveProperty('pack');
@@ -21,7 +22,7 @@ describe.concurrent(generateTurboJson, () => {
       makePackage({ capabilities: new Set([published]) }),
     ]);
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.tasks['pack:npm']?.dependsOn).toStrictEqual(['compile:ts']);
     expect(result.tasks).not.toHaveProperty('compile:skills');
@@ -32,7 +33,7 @@ describe.concurrent(generateTurboJson, () => {
       makePackage({ capabilities: new Set([published, skills]) }),
     ]);
 
-    const result = generateTurboJson(discovery);
+    const result = generateTurboJson(turboContext(discovery));
 
     expect(result.tasks['pack:npm']?.dependsOn).toStrictEqual([
       'compile:ts',
