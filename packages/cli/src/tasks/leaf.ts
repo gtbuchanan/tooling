@@ -10,9 +10,10 @@ export const taskCommandName = 'task';
 
 /**
  * The turbo task a leaf runs, short of its edges: its needs carry those, so
- * every runner renders the same ones.
+ * every runner renders the same ones. `dependsOn` is `never` rather than
+ * omitted, since an omitted key still admits a value carrying one.
  */
-export type LeafTask = Omit<TurboTask, 'dependsOn'>;
+export type LeafTask = Omit<TurboTask, 'dependsOn'> & { readonly dependsOn?: never };
 
 /**
  * What a leaf's task may ask of the workspace, in place of a flag per leaf.

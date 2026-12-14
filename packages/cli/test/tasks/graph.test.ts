@@ -1,6 +1,7 @@
 import { describe, it } from 'vitest';
 import { createTaskGraph, leafTasks } from '#src/tasks/graph.js';
 import type { Leaf } from '#src/tasks/leaf.js';
+import type { TurboTask } from '#src/tasks/turbo-task.js';
 import { eslint } from '#src/toolchains/eslint/capabilities.js';
 import { pklSource } from '#src/toolchains/pkl/capabilities.js';
 import { skills } from '#src/toolchains/skills/capabilities.js';
@@ -32,6 +33,14 @@ const skillsLeaf: Leaf = {
 };
 
 const leaves = [pklLeaf, eslintLeaf, skillsLeaf];
+
+const turboEdges: TurboTask = { dependsOn: ['^compile'] };
+
+export const leafWritingTurboEdges: Leaf = {
+  ...pklLeaf,
+  // @ts-expect-error -- a leaf states its edges as needs, never as dependsOn
+  task: () => turboEdges,
+};
 
 describe.concurrent('createTaskGraph', () => {
   it('applies a leaf some package satisfies', ({ expect }) => {
