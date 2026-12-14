@@ -33,9 +33,9 @@ const scriptChange = (
 const planManifestScripts = (
   dir: string,
   expected: Readonly<Record<string, string>>,
-  context: PlanContext,
+  { discovery, force, graph, ignored }: PlanContext,
+  turbo: TurboContext,
 ): readonly Finding[] => {
-  const { discovery, force, graph, ignored } = context;
   const filePath = path.join(dir, 'package.json');
   /*
   Rewrites the raw object rather than the parsed one, since the schema
@@ -52,7 +52,7 @@ const planManifestScripts = (
   const staleLeaves = staleLeafScripts(graph.leaves, existing, expected, discovery.cli)
     .filter(name => !ignored.has(name));
   const staleAliases = (dir === discovery.rootDir
-    ? staleAliasScripts(turboContextOf(context), existing)
+    ? staleAliasScripts(turbo, existing)
     : [])
     .filter(name => !ignored.has(name));
   const stale = new Set([...staleLeaves, ...staleAliases]);
@@ -118,14 +118,17 @@ const mergeScripts = (targets: readonly ScriptTarget[]): Record<string, string> 
 
 /**
  * The `package.json` scripts every package and the root run their tasks
- * through. A repo that doesn't build with gtb gets none.
+ * through, rendered from `turbo` where the caller already built it. A repo
+ * that doesn't build with gtb gets none.
  */
-export const planScripts = (context: PlanContext): readonly Finding[] => {
+export const planScripts = (
+  context: PlanContext,
+  turbo: TurboContext = turboContextOf(context),
+): readonly Finding[] => {
   const { discovery, graph, ignored } = context;
   if (!isGtbBuild(discovery)) {
     return [];
   }
-  const turbo = turboContextOf(context);
   const targets: readonly ScriptTarget[] = [
     ...discovery.packages.map(pkg => ({
       dir: pkg.dir,
@@ -138,7 +141,7 @@ export const planScripts = (context: PlanContext): readonly Finding[] => {
 
   return [
     ...[...byDir].flatMap(([dir, group]) =>
-      planManifestScripts(dir, mergeScripts(group), context)),
+      planManifestScripts(dir, mergeScripts(group), context, turbo)),
     ...planShadowedAggregates(turbo, ignored),
   ];
 };
