@@ -1,7 +1,6 @@
 import { outDirGlob, skillsOutDirEntry } from '#src/core/dist-source.js';
 import { Aggregate } from '#src/tasks/aggregates.js';
 import type { Leaf } from '#src/tasks/leaf.js';
-import { isRootTaskKey } from '#src/tasks/turbo-task.js';
 import { published } from '#src/toolchains/npm/capabilities.js';
 import { skills } from '#src/toolchains/skills/capabilities.js';
 import { skillsConfigFilename } from '#src/toolchains/skills/skills-config.js';
@@ -30,6 +29,15 @@ export const deploySkillsLeaf: Leaf = {
   appliesTo: pkg => pkg.capabilities.has(skills),
   name: 'deploy:skills',
   /*
+   * Same-package lint only, not dependencies': skills are authored
+   * independently per package and don't depend on sibling packages' lint
+   * state. The needs are the lint aggregate's members rather than a named
+   * linter, so they follow whichever lint leaves the workspace generates and
+   * never name one that isn't generated, which would dangle.
+   */
+  needs: graph => graph.membersAt(Aggregate.lint, 'package')
+    .map(name => ({ kind: 'task', name, scope: 'self' })),
+  /*
    * The root's own copy, for skills that can't move into a package: consumers
    * that read `<root>/skills/<name>/SKILL.md` never see a package's copy. Its
    * inputs need no `$TURBO_ROOT$` prefix (a root task already runs there) and
@@ -38,21 +46,14 @@ export const deploySkillsLeaf: Leaf = {
    */
   root: {
     appliesTo: discovery => discovery.root.capabilities.has(skills),
-    task: graph => ({
-      dependsOn: graph.membersOf(Aggregate.lint).filter(isRootTaskKey),
+    needs: graph => graph.membersAt(Aggregate.lint, 'root')
+      .map(name => ({ kind: 'task', name, scope: 'self' })),
+    task: () => ({
       inputs: [skillsConfigFilename, 'skills/**'],
       outputs: [],
     }),
   },
-  task: graph => ({
-    /*
-     * Same-package lint only (no `^`): skills are authored independently
-     * per package and don't depend on sibling packages' lint state. The
-     * edges are the lint aggregate's members rather than a named linter, so
-     * they follow whichever lint leaves the workspace generates and never
-     * name one that isn't generated, which would dangle.
-     */
-    dependsOn: graph.membersOf(Aggregate.lint).filter(key => !isRootTaskKey(key)),
+  task: () => ({
     inputs: [`$TURBO_ROOT$/${skillsConfigFilename}`, 'skills/**'],
     outputs: [],
   }),

@@ -1,20 +1,12 @@
+import type { LeafTask } from '#src/tasks/leaf.js';
+
 /**
- * Turborepo task definition.
+ * Turborepo task definition: a leaf's fields plus the edges turbo resolves,
+ * which a leaf's needs render to and an aggregate lists directly. `command`
+ * needs turbo's `experimentalTaskCommand` future flag.
  */
-export interface TurboTask {
-  /**
-   * Opts a task out of caching entirely. Omitted means turbo's default (`true`).
-   */
-  readonly cache?: boolean;
-  /**
-   * An argument array turbo spawns in place of the task's script or its own
-   * mapping, under the `experimentalTaskCommand` future flag.
-   */
-  readonly command?: readonly string[];
+export interface TurboTask extends Omit<LeafTask, 'dependsOn'> {
   readonly dependsOn?: readonly string[];
-  readonly env?: readonly string[];
-  readonly inputs?: readonly string[];
-  readonly outputs?: readonly string[];
 }
 
 /**

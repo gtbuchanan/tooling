@@ -4,7 +4,7 @@ import type { WorkspaceDiscovery } from '#src/core/discovery.js';
 import { toPosixRelative } from '#src/core/paths.js';
 import { localeComparer } from '#src/core/sort.js';
 import { Aggregate } from '#src/tasks/aggregates.js';
-import { createTaskGraph, leafTasks } from '#src/tasks/graph.js';
+import { createTaskGraph, leafTasks, leafTurboTask } from '#src/tasks/graph.js';
 import {
   type FutureFlag,
   type ToolTask,
@@ -94,7 +94,7 @@ export const workspaceTasks = (
     .filter(task => !declaredNames.has(task))
     .flatMap(task => leaves
       .filter(leaf => leaf.name === task)
-      .map((leaf): TaskEntry => [task, leaf.task(graph)]));
+      .map((leaf): TaskEntry => [task, leafTurboTask(leaf, graph)]));
 
   /*
    * turbo takes a package's own entry in place of the task's, merging

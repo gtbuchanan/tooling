@@ -1,7 +1,6 @@
 import { Aggregate } from '#src/tasks/aggregates.js';
-import { codegenDeps } from '#src/tasks/edges.js';
 import type { Leaf, TaskGraph } from '#src/tasks/leaf.js';
-import { topo } from '#src/tasks/turbo-task.js';
+import { type Need, sourceNeeds } from '#src/tasks/needs.js';
 import { packNpmLeaf } from '#src/toolchains/npm/leaves.js';
 import { compileTsLeaf } from '#src/toolchains/typescript/leaves.js';
 import { vitestE2e, vitestTests } from '#src/toolchains/vitest/capabilities.js';
@@ -32,10 +31,11 @@ const testInputs = [
  * leaf names one toolchain. It still resolves to a no-op for a dependency that
  * compiles nothing.
  */
-const unitTestDeps = (graph: TaskGraph): readonly string[] => [
-  ...(graph.applies(compileTsLeaf.name) ? [topo(Aggregate.compile)] : []),
-  ...codegenDeps(graph),
-  Aggregate.transit,
+const unitTestNeeds = (graph: TaskGraph): readonly Need[] => [
+  ...(graph.applies(compileTsLeaf.name)
+    ? [{ kind: 'task', name: Aggregate.compile, scope: 'dependencies' } satisfies Need]
+    : []),
+  ...sourceNeeds,
 ];
 
 /**
@@ -45,9 +45,9 @@ export const testVitestFastLeaf: Leaf = {
   aggregate: Aggregate.check,
   appliesTo: pkg => pkg.capabilities.has(vitestTests),
   name: 'test:vitest:fast',
+  needs: unitTestNeeds,
   reports: [lcovReport(coverageDir.fast)],
-  task: graph => ({
-    dependsOn: unitTestDeps(graph),
+  task: () => ({
     inputs: testInputs,
     outputs: [`${coverageDir.fast}/**`, blobFile.fast],
   }),
@@ -60,9 +60,9 @@ export const testVitestSlowLeaf: Leaf = {
   aggregate: Aggregate.testSlow,
   appliesTo: pkg => pkg.capabilities.has(vitestTests),
   name: 'test:vitest:slow',
+  needs: unitTestNeeds,
   reports: [lcovReport(coverageDir.slow)],
-  task: graph => ({
-    dependsOn: unitTestDeps(graph),
+  task: () => ({
     inputs: testInputs,
     outputs: [`${coverageDir.slow}/**`, blobFile.slow],
   }),
@@ -75,9 +75,12 @@ export const coverageVitestMergeLeaf: Leaf = {
   aggregate: Aggregate.coverageMerge,
   appliesTo: pkg => pkg.capabilities.has(vitestTests),
   name: 'coverage:vitest:merge',
+  needs: () => [
+    { kind: 'task', name: testVitestFastLeaf.name, scope: 'self' },
+    { kind: 'task', name: testVitestSlowLeaf.name, scope: 'self' },
+  ],
   reports: [lcovReport(coverageDir.merged)],
   task: () => ({
-    dependsOn: [testVitestFastLeaf.name, testVitestSlowLeaf.name],
     inputs: [`${mergeBlobDir}/blob-*.json`],
     outputs: [`${coverageDir.merged}/**`],
   }),
@@ -87,8 +90,8 @@ export const coverageVitestMergeLeaf: Leaf = {
  * Vitest over the end-to-end tests, against the packed tarballs.
  *
  * E2E tests read packed tarballs, but their own sources import fixture
- * helpers from source-only workspace packages, so they need `transit` and
- * the codegen edges too: `^pack` orders no source-only dependency.
+ * helpers from source-only workspace packages, so they need those packages'
+ * sources and codegen too: `^pack` orders no source-only dependency.
  * `^pack` looks like it already covers that — a dependency with no
  * `pack:npm` script leaves `pack` scriptless and inputs-less, so it hashes
  * the whole package exactly as `transit` does — but that is incidental: it
@@ -99,12 +102,16 @@ export const testVitestE2eLeaf: Leaf = {
   aggregate: Aggregate.testE2e,
   appliesTo: pkg => pkg.capabilities.has(vitestE2e),
   name: 'test:vitest:e2e',
-  task: graph => ({
-    dependsOn: [
-      ...(graph.applies(packNpmLeaf.name) ? [Aggregate.pack, topo(Aggregate.pack)] : []),
-      ...codegenDeps(graph),
-      Aggregate.transit,
-    ],
+  needs: graph => [
+    ...(graph.applies(packNpmLeaf.name)
+      ? [
+          { kind: 'task', name: Aggregate.pack, scope: 'self' } satisfies Need,
+          { kind: 'task', name: Aggregate.pack, scope: 'dependencies' } satisfies Need,
+        ]
+      : []),
+    ...sourceNeeds,
+  ],
+  task: () => ({
     inputs: ['e2e/**', 'vitest.config.e2e.*'],
     outputs: [blobFile.e2e],
   }),
