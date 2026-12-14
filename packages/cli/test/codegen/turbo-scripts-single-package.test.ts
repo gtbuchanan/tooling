@@ -52,7 +52,7 @@ const addShadowingCheckScript = (root: string): void => {
   const manifest = readJsonFile(filePath);
   writeJsonFile(filePath, {
     ...manifest,
-    scripts: { ...readScripts(root), check: 'turbo run check' },
+    scripts: { ...readScripts(root), check: 'turbo run check --continue' },
   });
 };
 

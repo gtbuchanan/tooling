@@ -17,8 +17,11 @@ import { deploySkillsLeaf } from '#src/toolchains/skills/leaves.js';
  * Bare `gtb` only resolves node_modules/.bin — not sibling scripts — so
  * self-hosted must invoke the script via `pnpm run gtb`.
  */
+const pathPrefix = 'gtb';
+const workspacePrefix = 'pnpm run gtb';
+
 const gtbPrefix = (cli: CliSource): string =>
-  cli.kind === 'workspace' ? 'pnpm run gtb' : 'gtb';
+  cli.kind === 'workspace' ? workspacePrefix : pathPrefix;
 
 const taskCmd = (cli: CliSource, name: string): string =>
   `${gtbPrefix(cli)} ${taskCommandName} ${name}`;
@@ -27,8 +30,10 @@ const rootCmd = (cli: CliSource, name: string): string =>
   `${gtbPrefix(cli)} ${name}`;
 
 // The alias `gtb sync` writes for an aggregate: `gtb turbo run <name>`
-const aliasCmd = (cli: CliSource, name: string): string =>
-  `${rootCmd(cli, rootNames.turbo)} run ${name}`;
+const aliasUnder = (prefix: string, name: string): string =>
+  `${prefix} ${rootNames.turbo} run ${name}`;
+
+const aliasCmd = (cli: CliSource, name: string): string => aliasUnder(gtbPrefix(cli), name);
 
 const packageScripts = (
   caps: WorkspacePackage,
@@ -191,8 +196,19 @@ export const forbiddenRootScripts = (
     .toSorted(localeComparer);
 };
 
+/*
+ * Every alias `gtb sync` has written for an aggregate: bare `turbo run` from
+ * before the `gtb turbo` wrapper, then the wrapper under either CLI source's
+ * prefix, since a repo's CLI source can change after a sync.
+ */
+const writtenAliases = (name: string): readonly string[] => [
+  `turbo run ${name}`,
+  aliasUnder(pathPrefix, name),
+  aliasUnder(workspacePrefix, name),
+];
+
 /**
- * The {@link forbiddenRootScripts} in a root manifest that still hold the
+ * The {@link forbiddenRootScripts} in a root manifest that still hold an
  * alias `gtb sync` once wrote for them, sorted. Sync wrote these, so sync can
  * delete them; any other value under a forbidden name is the author's.
  */
@@ -201,7 +217,7 @@ export const staleAliasScripts = (
   scripts: Readonly<Record<string, string>>,
 ): readonly string[] =>
   forbiddenRootScripts(discovery)
-    .filter(name => scripts[name] === aliasCmd(discovery.cli, name));
+    .filter(name => writtenAliases(name).includes(scripts[name] ?? ''));
 
 /**
  * Generates all root-level scripts (required + optional aliases).

@@ -241,6 +241,21 @@ describe.concurrent(planScripts, () => {
     expect(write?.manifest.scripts).toHaveProperty('check', 'gtb turbo run check');
   });
 
+  /*
+   * Before `gtb turbo` existed sync wrote bare `turbo run <name>`, and a repo
+   * whose CLI source changed still holds the other source's prefix.
+   */
+  it.for(['turbo run check', 'pnpm run gtb turbo run check'])(
+    'removes the earlier alias form %s',
+    async (alias, { expect }) => {
+      const { manifestPath, root } = createRoot({ check: alias });
+
+      const write = writeTo(await plan(root), manifestPath);
+
+      expect(write?.manifest.scripts).not.toHaveProperty('check');
+    },
+  );
+
   it('removes a monorepo root alias for an aggregate the root carries', async ({ expect }) => {
     const { manifestPath, root } = createMonorepo({ check: 'gtb turbo run check' }, true);
 
@@ -250,7 +265,7 @@ describe.concurrent(planScripts, () => {
   });
 
   it('reports a single-package root script shadowing a turbo aggregate', async ({ expect }) => {
-    const { root } = createRoot({ check: 'turbo run check' });
+    const { root } = createRoot({ check: 'turbo run check --continue' });
 
     const findings = await plan(root);
 
@@ -262,11 +277,11 @@ describe.concurrent(planScripts, () => {
   });
 
   it('keeps a hand-written script shadowing a turbo aggregate', async ({ expect }) => {
-    const { manifestPath, root } = createRoot({ check: 'turbo run check' });
+    const { manifestPath, root } = createRoot({ check: 'turbo run check --continue' });
 
     const write = writeTo(await plan(root), manifestPath);
 
-    expect(write?.manifest.scripts).toHaveProperty('check', 'turbo run check');
+    expect(write?.manifest.scripts).toHaveProperty('check', 'turbo run check --continue');
   });
 
   it('plans nothing in a repo that does not build with gtb', async ({ expect }) => {
