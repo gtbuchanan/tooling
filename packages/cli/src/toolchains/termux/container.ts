@@ -60,11 +60,18 @@ export const treeFiles = (
  * - With no mirror chosen, pkg picks one at random from every mirror Termux
  *   lists, and some time out or answer 404. The default mirror, a Cloudflare
  *   cache of the official repository, avoids those.
+ * - The image's own packages are upgraded before the install, since they
+ *   date from its weekly build and Termux supports no partial upgrade. A
+ *   package rebuilt against a new library soname but depending on that
+ *   library unversioned would otherwise install beside the image's old copy
+ *   and fail to link, as a git built against OpenSSL 4 once did. A config
+ *   file changed locally, such as `chosen_mirrors`, keeps its local copy
+ *   rather than stopping the upgrade to ask.
  * - A mirror can still be caught mid-update, serving a package list that no
  *   longer matches its index. That clears once the cache catches up, so the
- *   update and install are retried together, with a growing wait; retrying
- *   only the install would reuse the stale index. Output is shown only when
- *   the last attempt fails.
+ *   upgrade, which updates the index first, and the install are retried
+ *   together, with a growing wait; retrying only the install would reuse the
+ *   stale index. Output is shown only when the last attempt fails.
  * - Recommended packages stay out: a package pulled in that way can fail the
  *   whole install, as an `openssh` build git recommends once did, answered
  *   with a 404 by two mirrors in a row.
@@ -84,7 +91,8 @@ ln -s "$PREFIX/etc/termux/mirrors/default" "$PREFIX/etc/termux/chosen_mirrors"
 log=$(mktemp)
 attempt=1
 until {
-  pkg update -y &&
+  pkg upgrade -y -o Dpkg::Options::=--force-confdef \\
+    -o Dpkg::Options::=--force-confold &&
     pkg install -y --no-install-recommends $GTB_TERMUX_PACKAGES
 } >"$log" 2>&1; do
   if [ "$attempt" -ge 4 ]; then

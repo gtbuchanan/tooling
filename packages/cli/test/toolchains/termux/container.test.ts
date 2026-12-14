@@ -318,16 +318,45 @@ describe.skipIf(process.platform === 'win32')('containerScript', () => {
   });
 
   /*
-   * A mirror caught mid-update serves a package list that no longer matches
-   * its index, and only a fresh update picks up the corrected one.
+   * A package rebuilt against a new library soname, but depending on that
+   * library unversioned, installs beside the image's old copy and fails to
+   * link.
    */
-  it('retries the update along with the install', async ({ expect }) => {
+  it('upgrades the image\'s packages before the install', async ({ expect }) => {
+    const sandbox = scriptSandbox(faker.lorem.word());
+
+    await sandbox.run(['true']);
+
+    expect(sandbox.log().filter(line => line.startsWith('pkg ')).map(line => line.split(' ', 2)[1]))
+      .toStrictEqual(['upgrade', 'install']);
+  });
+
+  /*
+   * The script changes `chosen_mirrors` itself, and without an answer
+   * preset dpkg stops to ask which copy to keep.
+   */
+  it('keeps locally changed config files through the upgrade', async ({ expect }) => {
+    const sandbox = scriptSandbox(faker.lorem.word());
+
+    await sandbox.run(['true']);
+
+    expect(sandbox.log()).toContain(
+      'pkg upgrade -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold',
+    );
+  });
+
+  /*
+   * A mirror caught mid-update serves a package list that no longer matches
+   * its index, and only a fresh upgrade, which updates the index first,
+   * picks up the corrected one.
+   */
+  it('retries the upgrade along with the install', async ({ expect }) => {
     const sandbox = scriptSandbox(faker.lorem.word());
 
     await sandbox.run(['true'], { PKG_FAILURES: '1' });
 
     expect(sandbox.log().filter(line => line.startsWith('pkg ')).map(line => line.split(' ', 2)[1]))
-      .toStrictEqual(['update', 'install', 'update', 'install']);
+      .toStrictEqual(['upgrade', 'install', 'upgrade', 'install']);
   });
 
   it('gives up after four failed installs', async ({ expect }) => {
