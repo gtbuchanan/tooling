@@ -253,7 +253,7 @@ describe.concurrent(discoverWorkspace, () => {
     });
 
     expect(result.root.probes).toStrictEqual(new Map([
-      [probe, { capabilities: new Set([atRoot]), dir: result.rootDir }],
+      [probe, { capabilities: new Set([atRoot]), dir: result.rootDir, miseFiles: [] }],
     ]));
   });
 

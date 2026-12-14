@@ -164,7 +164,7 @@ describe.concurrent('cargoMetadata probe', () => {
   it('collects nothing where the root holds no Cargo workspace', ({ expect }) => {
     const dir = createTempDir();
 
-    expect(cargoMetadata.collect({ capabilities: new Set(), dir }))
+    expect(cargoMetadata.collect({ capabilities: new Set(), dir, miseFiles: [] }))
       .toStrictEqual({ kind: 'absent' });
   });
 
@@ -178,7 +178,9 @@ describe.concurrent('cargoMetadata probe', () => {
     writeCrate(dir, 'crates/kept', name, ['main.rs', 'bin/zz-extra.rs']);
     writeCrate(dir, 'crates/skipped', `${name}-skipped`);
 
-    expect(cargoMetadata.collect({ capabilities: new Set([cargoWorkspace]), dir })).toStrictEqual({
+    const source = { capabilities: new Set([cargoWorkspace]), dir, miseFiles: [] };
+
+    expect(cargoMetadata.collect(source)).toStrictEqual({
       crates: [{ binaries: [name, 'zz-extra'], name }],
       kind: 'resolved',
       targetDirectory: path.join(dir, 'target'),
