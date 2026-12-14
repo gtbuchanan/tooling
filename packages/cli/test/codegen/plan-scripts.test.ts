@@ -42,16 +42,23 @@ const createRoot = (
 
 /**
  * A monorepo whose one package lints with eslint-config, so the root carries
- * the `check` alias.
+ * the `check` alias unless it lints files of its own too.
  */
-const createMonorepo = (): Root => {
+const createMonorepo = (
+  scripts: Record<string, string> = {},
+  isRootLinted = false,
+): Root => {
   const root = createTempDir();
   writeFileSync(path.join(root, 'pnpm-workspace.yaml'), "packages:\n  - 'packages/*'\n");
   const name = build.packageName();
   writeJson(root, 'package.json', {
-    devDependencies: { '@gtbuchanan/cli': build.semverRange() },
+    devDependencies: {
+      '@gtbuchanan/cli': build.semverRange(),
+      ...(isRootLinted && { '@gtbuchanan/eslint-config': build.semverRange() }),
+    },
     name,
     private: true,
+    scripts,
   });
   const pkgDir = path.join(root, 'packages', build.packageName());
   mkdirSync(path.join(pkgDir, 'src'), { recursive: true });
@@ -200,8 +207,65 @@ describe.concurrent(planScripts, () => {
     expect(write?.manifest.scripts).toHaveProperty('check', 'gtb turbo run check');
   });
 
-  it('reports a single-package root script shadowing a turbo aggregate', async ({ expect }) => {
+  it('removes a single-package root alias sync once wrote', async ({ expect }) => {
+    const { manifestPath, root } = createRoot({ check: 'gtb turbo run check' });
+
+    const write = writeTo(await plan(root), manifestPath);
+
+    expect(write?.manifest.scripts).not.toHaveProperty('check');
+  });
+
+  it('names the removed alias among the changes', async ({ expect }) => {
+    const { manifestPath, root } = createRoot({ check: 'gtb turbo run check' });
+
+    const write = writeTo(await plan(root), manifestPath);
+
+    expect(write?.changes)
+      .toContain("script 'check' re-enters turbo from the task it aliases");
+  });
+
+  it('reports no problem for an alias sync removes', async ({ expect }) => {
     const { root } = createRoot({ check: 'gtb turbo run check' });
+
+    const findings = await plan(root);
+
+    expect(findings.filter(({ kind }) => kind === 'problem')).toStrictEqual([]);
+  });
+
+  it('keeps an ignored alias', async ({ expect }) => {
+    const { manifestPath, root } = createRoot({ check: 'gtb turbo run check' });
+
+    const findings = await plan(root, { ignored: new Set(['check']) });
+    const write = writeTo(findings, manifestPath);
+
+    expect(write?.manifest.scripts).toHaveProperty('check', 'gtb turbo run check');
+  });
+
+  /*
+   * Before `gtb turbo` existed sync wrote bare `turbo run <name>`, and a repo
+   * whose CLI source changed still holds the other source's prefix.
+   */
+  it.for(['turbo run check', 'pnpm run gtb turbo run check'])(
+    'removes the earlier alias form %s',
+    async (alias, { expect }) => {
+      const { manifestPath, root } = createRoot({ check: alias });
+
+      const write = writeTo(await plan(root), manifestPath);
+
+      expect(write?.manifest.scripts).not.toHaveProperty('check');
+    },
+  );
+
+  it('removes a monorepo root alias for an aggregate the root carries', async ({ expect }) => {
+    const { manifestPath, root } = createMonorepo({ check: 'gtb turbo run check' }, true);
+
+    const write = writeTo(await plan(root), manifestPath);
+
+    expect(write?.manifest.scripts).not.toHaveProperty('check');
+  });
+
+  it('reports a single-package root script shadowing a turbo aggregate', async ({ expect }) => {
+    const { root } = createRoot({ check: 'turbo run check --continue' });
 
     const findings = await plan(root);
 
@@ -210,6 +274,14 @@ describe.concurrent(planScripts, () => {
       message: `${root}: script 'check' shadows the turbo task of the same name — ` +
         "delete it and run 'gtb turbo run check' instead",
     }]);
+  });
+
+  it('keeps a hand-written script shadowing a turbo aggregate', async ({ expect }) => {
+    const { manifestPath, root } = createRoot({ check: 'turbo run check --continue' });
+
+    const write = writeTo(await plan(root), manifestPath);
+
+    expect(write?.manifest.scripts).toHaveProperty('check', 'turbo run check --continue');
   });
 
   it('plans nothing in a repo that does not build with gtb', async ({ expect }) => {

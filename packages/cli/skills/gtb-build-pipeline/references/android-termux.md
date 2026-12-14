@@ -9,7 +9,7 @@ Two issues are specific to Termux, getting a turbo that runs and getting it to s
 **3. Memory-bound concurrency for heavy aggregates.** Unrelated to `process.platform`: phones typically have 2–4GB free RAM under load. Turbo's default `--concurrency=10` is fine for `check` (typecheck + lint + fast tests fan out narrowly under the dependency graph). It is **not** fine for `build`, `test:slow`, or `test:e2e`, which fork their own vitest worker pools per task — `--concurrency=2` already crashed the OS in measurement. Run heavy aggregates with `--concurrency=1` on memory-constrained devices:
 
 ```sh
-pnpm build --concurrency=1
+gtb turbo run build --concurrency=1
 pnpm test:slow --concurrency=1
 pnpm test:e2e --concurrency=1
 ```

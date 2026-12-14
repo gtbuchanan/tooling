@@ -2,14 +2,14 @@
   "evals": [
     {
       "expectations": [
-        "Recommends running with `--concurrency=1` (specifically `pnpm build --concurrency=1`)",
+        "Recommends running with `--concurrency=1` (specifically `gtb turbo run build --concurrency=1`)",
         "Notes that `test:slow` and `test:e2e` need the same flag (heavy aggregates, not check)",
         "Explains the rationale — turbo's default --concurrency=10 plus vitest worker pools forked per task creates memory pressure"
       ],
-      "expected_output": "Activates skill. Recommends `pnpm build --concurrency=1` (and the same flag for `test:slow` and `test:e2e`). Explains that turbo's default `--concurrency=10` is fine for `check` but not for `build`/`test:slow`/`test:e2e`, which fork their own vitest worker pools per task. Notes that `gtb turbo` does not auto-set this and that the same applies to any low-memory host (small CI runners), not just Termux.",
+      "expected_output": "Activates skill. Recommends `gtb turbo run build --concurrency=1` (and the same flag for `test:slow` and `test:e2e`). Explains that turbo's default `--concurrency=10` is fine for `check` but not for `build`/`test:slow`/`test:e2e`, which fork their own vitest worker pools per task. Notes that `gtb turbo` does not auto-set this and that the same applies to any low-memory host (small CI runners), not just Termux.",
       "files": [],
       "id": 1,
-      "prompt": "I'm running pnpm build in Termux on my Android phone and it's crashing with OOM partway through. What should I try?"
+      "prompt": "I'm running gtb turbo run build in Termux on my Android phone and it's crashing with OOM partway through. What should I try?"
     },
     {
       "expectations": [

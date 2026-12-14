@@ -4,6 +4,7 @@ import {
   forbiddenRootScripts,
   generatePackageScripts,
   generateRootScripts,
+  staleAliasScripts,
   staleLeafScripts,
 } from '#src/codegen/turbo-config.js';
 import { type WorkspaceDiscovery, isGtbBuild } from '#src/core/discovery.js';
@@ -46,11 +47,15 @@ const planManifestScripts = (
       const change = scriptChange(existing, name, value, force);
       return change === undefined ? [] : { change, name, value };
     });
-  const stale = new Set(staleLeafScripts(existing, expected, discovery.cli)
-    .filter(name => !ignored.has(name)));
+  const staleLeaves = staleLeafScripts(existing, expected, discovery.cli)
+    .filter(name => !ignored.has(name));
+  const staleAliases = (dir === discovery.rootDir ? staleAliasScripts(discovery, existing) : [])
+    .filter(name => !ignored.has(name));
+  const stale = new Set([...staleLeaves, ...staleAliases]);
   const [first, ...rest] = [
     ...changed.map(({ change }) => change),
-    ...[...stale].map(name => `script '${name}' runs a leaf that no longer applies`),
+    ...staleLeaves.map(name => `script '${name}' runs a leaf that no longer applies`),
+    ...staleAliases.map(name => `script '${name}' re-enters turbo from the task it aliases`),
   ];
   if (first === undefined) {
     return [];
@@ -69,9 +74,11 @@ const planManifestScripts = (
 };
 
 /**
- * Flags root scripts that shadow a turbo aggregate. Only single-package repos
- * can hit this, as `forbiddenRootScripts` explains. The fix is deleting the
- * script, which no sync does, so each is a problem rather than a write.
+ * Flags root scripts that shadow a turbo aggregate: in a single-package repo
+ * any aggregate, in a monorepo those the root carries as `//#` tasks, as
+ * `forbiddenRootScripts` explains. Sync deletes the alias it once wrote
+ * itself; any other script there is the author's to delete, so each is a
+ * problem rather than a write.
  */
 const planShadowedAggregates = (
   discovery: WorkspaceDiscovery,
@@ -85,8 +92,10 @@ const planShadowedAggregates = (
     path.join(discovery.rootDir, 'package.json'),
   )).scripts ?? {};
 
+  const aliases = new Set(staleAliasScripts(discovery, scripts));
+
   return forbidden
-    .filter(name => Object.hasOwn(scripts, name))
+    .filter(name => Object.hasOwn(scripts, name) && !aliases.has(name))
     .map(name => ({
       kind: 'problem',
       message: `${discovery.rootDir}: script '${name}' shadows the turbo task of the ` +
