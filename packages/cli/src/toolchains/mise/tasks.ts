@@ -160,7 +160,9 @@ const MiseTasksSchema = v.variant('kind', [
 /**
  * The tasks the repository defines for mise, in any location mise reads
  * them from, with gtb's own fragment hidden so a task it would shadow still
- * shows. Collected only where the root holds a mise config.
+ * shows. Collected only where gtb writes that fragment: a root holding a
+ * mise config discovery finds. Elsewhere the probe is `absent`, since no
+ * generated task can collide with the repository's own.
  */
 export const miseTasks: Probe<MiseTasks> = {
   collect: collectMiseTasks,
