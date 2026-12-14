@@ -5,7 +5,7 @@ import type { Leaf } from '#src/tasks/leaf.js';
 import { eslint } from '#src/toolchains/eslint/capabilities.js';
 import { pklSource } from '#src/toolchains/pkl/capabilities.js';
 import { leafTasks } from '#src/toolchains/turbo/leaf-tasks.js';
-import type { TurboTask } from '#src/toolchains/turbo/turbo-task.js';
+import type { TurboTask } from '#src/toolchains/turbo/task.js';
 import { makeDiscovery, makePackage } from '#test/helpers.js';
 
 const pklLeaf: Leaf = {

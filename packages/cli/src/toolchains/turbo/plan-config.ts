@@ -5,9 +5,9 @@ import { isGtbBuild } from '#src/core/discovery.js';
 import { jsonContent, sortKeysDeep } from '#src/core/file-writer.js';
 import { UnknownRecord } from '#src/core/schemas.js';
 import { type Finding, type PlanContext, monorepoFlags } from '#src/tasks/toolchain.js';
+import { type TurboJson, generateTurboJson } from '#src/toolchains/turbo/config.js';
+import { turboContextOf } from '#src/toolchains/turbo/context.js';
 import { checkGenerateConfigs } from '#src/toolchains/turbo/generate-tasks.js';
-import { type TurboJson, generateTurboJson } from '#src/toolchains/turbo/turbo-config.js';
-import { turboContextOf } from '#src/toolchains/turbo/turbo-context.js';
 
 const TurboJsonSchema = v.looseObject({
   tasks: v.optional(UnknownRecord),

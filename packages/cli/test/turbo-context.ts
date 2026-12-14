@@ -2,7 +2,7 @@ import type { WorkspaceDiscovery } from '#src/core/discovery.js';
 import { createTaskGraph } from '#src/tasks/graph.js';
 import { type TurboSettings, toolchainTurboSettings } from '#src/tasks/toolchain.js';
 import { leaves, toolchains } from '#src/toolchains/index.js';
-import type { TurboContext } from '#src/toolchains/turbo/turbo-context.js';
+import type { TurboContext } from '#src/toolchains/turbo/context.js';
 
 /**
  * The turbo context a plan renders from for `discovery`: the graph over every

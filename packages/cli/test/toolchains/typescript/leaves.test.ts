@@ -5,7 +5,7 @@ import {
   generatePackageScripts,
   generateRequiredRootScripts,
   generateTurboJson,
-} from '#src/toolchains/turbo/turbo-config.js';
+} from '#src/toolchains/turbo/config.js';
 import { typescript, typescriptSources } from '#src/toolchains/typescript/capabilities.js';
 import { makeDiscovery, makePackage, monorepoOf } from '#test/helpers.js';
 import { turboContext } from '#test/turbo-context.js';

@@ -1,6 +1,6 @@
 import type { Toolchain } from '#src/tasks/toolchain.js';
+import { planTurbo } from '#src/toolchains/turbo/plan-config.js';
 import { planScripts } from '#src/toolchains/turbo/plan-scripts.js';
-import { planTurbo } from '#src/toolchains/turbo/plan-turbo.js';
 
 /**
  * What the turbo toolchain keeps in the workspace: the root `turbo.json` and

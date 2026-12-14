@@ -5,7 +5,7 @@ import type { WorkspaceDiscovery, WorkspacePackage } from '#src/core/discovery.j
 import { readJsonFile } from '#src/core/file-writer.js';
 import { StringArray, UnknownRecord } from '#src/core/schemas.js';
 import { Aggregate } from '#src/tasks/aggregates.js';
-import { topo } from '#src/toolchains/turbo/turbo-task.js';
+import { topo } from '#src/toolchains/turbo/task.js';
 
 /**
  * Package configuration (`packages/<pkg>/turbo.json`) as far as the

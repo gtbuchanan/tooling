@@ -6,12 +6,12 @@ import type { Leaf } from '#src/tasks/leaf.js';
 import { eslint } from '#src/toolchains/eslint/capabilities.js';
 import { lintEslintLeaf } from '#src/toolchains/eslint/leaves.js';
 import { leaves } from '#src/toolchains/index.js';
-import { leafTurboTask } from '#src/toolchains/turbo/leaf-tasks.js';
 import {
   generatePackageScripts,
   generateRequiredRootScripts,
   generateTurboJson,
-} from '#src/toolchains/turbo/turbo-config.js';
+} from '#src/toolchains/turbo/config.js';
+import { leafTurboTask } from '#src/toolchains/turbo/leaf-tasks.js';
 import { typescript } from '#src/toolchains/typescript/capabilities.js';
 import { makeDiscovery, makePackage } from '#test/helpers.js';
 import { turboContext } from '#test/turbo-context.js';

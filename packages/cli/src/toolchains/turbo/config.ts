@@ -5,10 +5,10 @@ import { Aggregate } from '#src/tasks/aggregates.js';
 import type { Leaf } from '#src/tasks/leaf.js';
 import type { FutureFlag, ToolTask, TurboSettings } from '#src/tasks/toolchain.js';
 import { toTurboGlobs } from '#src/tasks/turbo-globs.js';
+import { type TaskEntry, aggregateTasks } from '#src/toolchains/turbo/aggregates.js';
+import type { TurboContext } from '#src/toolchains/turbo/context.js';
 import { leafTasks, leafTurboTask } from '#src/toolchains/turbo/leaf-tasks.js';
-import { type TaskEntry, aggregateTasks } from '#src/toolchains/turbo/turbo-aggregates.js';
-import type { TurboContext } from '#src/toolchains/turbo/turbo-context.js';
-import type { TurboTask } from '#src/toolchains/turbo/turbo-task.js';
+import type { TurboTask } from '#src/toolchains/turbo/task.js';
 import { buildInclude } from '#src/toolchains/typescript/layout.js';
 
 /**
@@ -155,4 +155,4 @@ export {
   generateRootScripts,
   staleAliasScripts,
   staleLeafScripts,
-} from '#src/toolchains/turbo/turbo-scripts.js';
+} from '#src/toolchains/turbo/scripts.js';

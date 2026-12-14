@@ -10,7 +10,7 @@ import { UnknownRecord } from '#src/core/schemas.js';
 import type { Finding, PlanContext } from '#src/tasks/toolchain.js';
 import { capabilities } from '#src/toolchains/index.js';
 import { type CargoMetadata, cargoMetadata } from '#src/toolchains/rust/metadata.js';
-import { planTurbo } from '#src/toolchains/turbo/plan-turbo.js';
+import { planTurbo } from '#src/toolchains/turbo/plan-config.js';
 import { createTempDir, writeJson } from '#test/helpers.js';
 
 interface Root {

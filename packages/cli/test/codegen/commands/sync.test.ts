@@ -14,7 +14,7 @@ import {
   generatePackageScripts,
   generateRootScripts,
   generateTurboJson,
-} from '#src/toolchains/turbo/turbo-config.js';
+} from '#src/toolchains/turbo/config.js';
 import {
   captureLogger,
   createHkOnlyProject,

@@ -2,7 +2,7 @@ import { describe, it } from 'vitest';
 import type { WorkspaceDiscovery } from '#src/core/discovery.js';
 import type { TurboSettings } from '#src/tasks/toolchain.js';
 import { eslint } from '#src/toolchains/eslint/capabilities.js';
-import { generateTurboJson } from '#src/toolchains/turbo/turbo-config.js';
+import { generateTurboJson } from '#src/toolchains/turbo/config.js';
 import { cargoRoot, makeDiscovery, makePackage, monorepoOf } from '#test/helpers.js';
 import { turboContext } from '#test/turbo-context.js';
 

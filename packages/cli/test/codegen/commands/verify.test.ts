@@ -11,7 +11,7 @@ import { capabilities, leaves } from '#src/toolchains/index.js';
 import {
   generatePackageScripts,
   generateTurboJson,
-} from '#src/toolchains/turbo/turbo-config.js';
+} from '#src/toolchains/turbo/config.js';
 import {
   captureLogger,
   createHkOnlyProject,

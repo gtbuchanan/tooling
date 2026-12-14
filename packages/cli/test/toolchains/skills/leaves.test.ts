@@ -5,7 +5,7 @@ import { skills } from '#src/toolchains/skills/capabilities.js';
 import {
   generateRequiredRootScripts,
   generateTurboJson,
-} from '#src/toolchains/turbo/turbo-config.js';
+} from '#src/toolchains/turbo/config.js';
 import { makeDiscovery, makePackage, monorepoOf } from '#test/helpers.js';
 import { turboContext } from '#test/turbo-context.js';
 

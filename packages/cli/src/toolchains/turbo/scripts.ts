@@ -6,10 +6,10 @@ import { localeComparer } from '#src/core/sort.js';
 import { Aggregate } from '#src/tasks/aggregates.js';
 import { type Leaf, taskCommandName } from '#src/tasks/leaf.js';
 import { deploySkillsLeaf } from '#src/toolchains/skills/leaves.js';
-import { rootAggregateTasks } from '#src/toolchains/turbo/turbo-aggregates.js';
-import { workspaceTasks } from '#src/toolchains/turbo/turbo-config.js';
-import type { TurboContext } from '#src/toolchains/turbo/turbo-context.js';
-import { rootTaskKey } from '#src/toolchains/turbo/turbo-task.js';
+import { rootAggregateTasks } from '#src/toolchains/turbo/aggregates.js';
+import { workspaceTasks } from '#src/toolchains/turbo/config.js';
+import type { TurboContext } from '#src/toolchains/turbo/context.js';
+import { rootTaskKey } from '#src/toolchains/turbo/task.js';
 
 /*
  * Self-hosted repos define gtb as a package.json script (shim to source).

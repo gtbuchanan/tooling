@@ -1,6 +1,6 @@
 import { describe, it } from 'vitest';
 import type { CliSource } from '#src/core/discovery.js';
-import { generateTurboJson } from '#src/toolchains/turbo/turbo-config.js';
+import { generateTurboJson } from '#src/toolchains/turbo/config.js';
 import { makeDiscovery, makePackage } from '#test/helpers.js';
 import { turboContext } from '#test/turbo-context.js';
 

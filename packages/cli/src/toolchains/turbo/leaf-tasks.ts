@@ -1,7 +1,7 @@
 import type { Leaf, LeafTask, TaskGraph } from '#src/tasks/leaf.js';
 import type { LeafSite, Need } from '#src/tasks/needs.js';
-import { turboDependsOn } from '#src/toolchains/turbo/turbo-needs.js';
-import { type TurboTask, rootTaskKey } from '#src/toolchains/turbo/turbo-task.js';
+import { turboDependsOn } from '#src/toolchains/turbo/needs.js';
+import { type TurboTask, rootTaskKey } from '#src/toolchains/turbo/task.js';
 
 /*
  * A leaf declaring needs gets a dependsOn even where they render to nothing,

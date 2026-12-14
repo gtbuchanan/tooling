@@ -2,7 +2,7 @@ import * as build from '@gtbuchanan/test-utils/builders';
 import { describe, it } from 'vitest';
 import type { WorkspaceDiscovery } from '#src/core/discovery.js';
 import type { ToolTask, TurboSettings } from '#src/tasks/toolchain.js';
-import { generateTurboJson } from '#src/toolchains/turbo/turbo-config.js';
+import { generateTurboJson } from '#src/toolchains/turbo/config.js';
 import { makeDiscovery, monorepoOf } from '#test/helpers.js';
 import { turboContext } from '#test/turbo-context.js';
 

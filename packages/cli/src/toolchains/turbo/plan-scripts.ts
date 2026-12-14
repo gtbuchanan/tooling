@@ -10,8 +10,8 @@ import {
   generateRootScripts,
   staleAliasScripts,
   staleLeafScripts,
-} from '#src/toolchains/turbo/turbo-config.js';
-import { type TurboContext, turboContextOf } from '#src/toolchains/turbo/turbo-context.js';
+} from '#src/toolchains/turbo/config.js';
+import { type TurboContext, turboContextOf } from '#src/toolchains/turbo/context.js';
 
 /*
 What a script needs, or nothing when it already holds what it should. Without
