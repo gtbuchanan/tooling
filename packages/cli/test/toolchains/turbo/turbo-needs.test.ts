@@ -1,7 +1,7 @@
 import { faker } from '@faker-js/faker';
 import { describe, it } from 'vitest';
 import type { Need } from '#src/tasks/needs.js';
-import { turboDependsOn } from '#src/tasks/turbo-needs.js';
+import { turboDependsOn } from '#src/toolchains/turbo/turbo-needs.js';
 import { makeDiscovery, makePackage } from '#test/helpers.js';
 
 const withoutCodegen = () => makeDiscovery([makePackage()]);

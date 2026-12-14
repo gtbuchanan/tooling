@@ -8,9 +8,9 @@ import { localeComparer } from '#src/core/sort.js';
 import { Aggregate } from '#src/tasks/aggregates.js';
 import { createTaskGraph } from '#src/tasks/graph.js';
 import { taskCommandName } from '#src/tasks/leaf.js';
-import { rootTaskKey } from '#src/tasks/turbo-task.js';
 import { leaves } from '#src/toolchains/index.js';
 import { deploySkillsLeaf } from '#src/toolchains/skills/leaves.js';
+import { rootTaskKey } from '#src/toolchains/turbo/turbo-task.js';
 
 /*
  * Self-hosted repos define gtb as a package.json script (shim to source).

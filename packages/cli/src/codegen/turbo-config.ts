@@ -4,7 +4,7 @@ import type { WorkspaceDiscovery } from '#src/core/discovery.js';
 import { toPosixRelative } from '#src/core/paths.js';
 import { localeComparer } from '#src/core/sort.js';
 import { Aggregate } from '#src/tasks/aggregates.js';
-import { createTaskGraph, leafTasks, leafTurboTask } from '#src/tasks/graph.js';
+import { createTaskGraph } from '#src/tasks/graph.js';
 import {
   type FutureFlag,
   type ToolTask,
@@ -12,8 +12,9 @@ import {
   toolchainTurboSettings,
 } from '#src/tasks/toolchain.js';
 import { toTurboGlobs } from '#src/tasks/turbo-globs.js';
-import type { TurboTask } from '#src/tasks/turbo-task.js';
 import { leaves, toolchains } from '#src/toolchains/index.js';
+import { leafTasks, leafTurboTask } from '#src/toolchains/turbo/leaf-tasks.js';
+import type { TurboTask } from '#src/toolchains/turbo/turbo-task.js';
 import { buildInclude } from '#src/toolchains/typescript/layout.js';
 
 /**

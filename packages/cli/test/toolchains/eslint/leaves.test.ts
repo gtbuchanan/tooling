@@ -6,11 +6,12 @@ import {
   generateTurboJson,
 } from '#src/codegen/turbo-config.js';
 import type { Capability } from '#src/core/capability.js';
-import { createTaskGraph, leafTurboTask } from '#src/tasks/graph.js';
+import { createTaskGraph } from '#src/tasks/graph.js';
 import type { Leaf } from '#src/tasks/leaf.js';
 import { eslint } from '#src/toolchains/eslint/capabilities.js';
 import { lintEslintLeaf } from '#src/toolchains/eslint/leaves.js';
 import { leaves } from '#src/toolchains/index.js';
+import { leafTurboTask } from '#src/toolchains/turbo/leaf-tasks.js';
 import { typescript } from '#src/toolchains/typescript/capabilities.js';
 import { makeDiscovery, makePackage } from '#test/helpers.js';
 

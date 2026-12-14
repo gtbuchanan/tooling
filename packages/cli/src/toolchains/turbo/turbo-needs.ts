@@ -2,7 +2,7 @@ import type { WorkspaceDiscovery } from '#src/core/discovery.js';
 import { Aggregate } from '#src/tasks/aggregates.js';
 import { workspaceGenerateScripts } from '#src/tasks/generate-scripts.js';
 import type { LeafSite, Need } from '#src/tasks/needs.js';
-import { rootTaskKey, topo } from '#src/tasks/turbo-task.js';
+import { rootTaskKey, topo } from '#src/toolchains/turbo/turbo-task.js';
 
 const hasGenerate = (discovery: WorkspaceDiscovery): boolean =>
   workspaceGenerateScripts(discovery).length > 0;
