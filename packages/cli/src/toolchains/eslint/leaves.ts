@@ -1,8 +1,8 @@
 import path from 'node:path';
 import type { WorkspaceDiscovery } from '#src/core/discovery.js';
 import { Aggregate } from '#src/tasks/aggregates.js';
-import { codegenDeps, rootSourceDeps } from '#src/tasks/edges.js';
 import type { Leaf } from '#src/tasks/leaf.js';
+import { type Need, sourceNeeds } from '#src/tasks/needs.js';
 import { eslint } from '#src/toolchains/eslint/capabilities.js';
 import { eslintCache, findingsLog, findingsReport } from '#src/toolchains/eslint/paths.js';
 import { typecheckTsLeaf } from '#src/toolchains/typescript/leaves.js';
@@ -42,15 +42,23 @@ const selfLintedGlobs = ({
 /**
  * ESLint over the package's sources.
  *
- * The `transit` edge is declared rather than inherited through `typecheck:ts`:
- * that edge is optional (consumers may drop it for parallelism) and isn't
- * generated at all for a workspace without TypeScript, so relying on it would
- * make lint's cross-package invalidation silently conditional.
+ * The need for dependencies' sources is declared rather than inherited
+ * through `typecheck:ts`: that edge is optional (consumers may drop it for
+ * parallelism) and isn't generated at all for a workspace without TypeScript,
+ * so relying on it would make lint's cross-package invalidation silently
+ * conditional.
  */
 export const lintEslintLeaf: Leaf = {
   aggregate: Aggregate.lint,
   appliesTo: pkg => pkg.capabilities.has(eslint),
   name: 'lint:eslint',
+  needs: graph => [
+    { kind: 'codegen', scope: 'self' },
+    { kind: 'codegen', scope: 'dependencies' },
+    ...graph.withSuperseding(typecheckTsLeaf.name)
+      .map(name => ({ kind: 'task', name, scope: 'self' }) satisfies Need),
+    { kind: 'dependency-sources' },
+  ],
   /*
    * Patterns use double quotes for cross-platform shell compatibility:
    * cmd.exe treats single quotes as literal characters (Windows pnpm
@@ -71,8 +79,8 @@ export const lintEslintLeaf: Leaf = {
       ]),
     ],
     appliesTo: discovery => discovery.root.capabilities.has(eslint),
+    needs: () => sourceNeeds,
     task: graph => ({
-      dependsOn: rootSourceDeps(graph),
       inputs: [
         '$TURBO_DEFAULT$',
         ...selfLintedGlobs(graph.discovery).map(glob => `!${toPackageIgnore(glob)}`),
@@ -81,12 +89,7 @@ export const lintEslintLeaf: Leaf = {
     }),
   },
   reports: [findingsReport],
-  task: graph => ({
-    dependsOn: [
-      ...codegenDeps(graph),
-      ...graph.withSuperseding(typecheckTsLeaf.name),
-      Aggregate.transit,
-    ],
+  task: () => ({
     inputs: [
       '$TURBO_ROOT$/eslint.config.*',
       'bin/**',

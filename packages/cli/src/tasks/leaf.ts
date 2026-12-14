@@ -1,6 +1,6 @@
 import type { WorkspaceDiscovery, WorkspacePackage } from '#src/core/discovery.js';
 import type { AggregateName } from '#src/tasks/aggregates.js';
-import type { Need } from '#src/tasks/needs.js';
+import type { LeafSite, Need } from '#src/tasks/needs.js';
 import type { TurboTask } from '#src/tasks/turbo-task.js';
 
 /**
@@ -31,6 +31,11 @@ export interface TaskGraph {
    * the root's first, as //# keys, then the packages', each in registry order.
    */
   readonly membersOf: (aggregate: AggregateName) => readonly string[];
+  /**
+   * The names of an aggregate's members that apply at the site, in registry
+   * order: to some package, or at the root as root tasks of their own.
+   */
+  readonly membersAt: (aggregate: AggregateName, site: LeafSite) => readonly string[];
   /**
    * The leaf and every leaf superseding it, those applying to some package, in
    * registry order: what a task waiting on the leaf waits on, so the waiting

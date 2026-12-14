@@ -1,6 +1,7 @@
 import { outDirGlob, packNpmOutDirEntries } from '#src/core/dist-source.js';
 import { Aggregate } from '#src/tasks/aggregates.js';
 import type { Leaf } from '#src/tasks/leaf.js';
+import type { Need } from '#src/tasks/needs.js';
 import { published } from '#src/toolchains/npm/capabilities.js';
 import { compileSkillsLeaf } from '#src/toolchains/skills/leaves.js';
 import { compileTsLeaf } from '#src/toolchains/typescript/leaves.js';
@@ -12,11 +13,13 @@ export const packNpmLeaf: Leaf = {
   aggregate: Aggregate.pack,
   appliesTo: pkg => pkg.capabilities.has(published),
   name: 'pack:npm',
-  task: graph => ({
-    dependsOn: [
-      compileTsLeaf.name,
-      ...(graph.applies(compileSkillsLeaf.name) ? [compileSkillsLeaf.name] : []),
-    ],
+  needs: graph => [
+    { kind: 'task', name: compileTsLeaf.name, scope: 'self' },
+    ...(graph.applies(compileSkillsLeaf.name)
+      ? [{ kind: 'task', name: compileSkillsLeaf.name, scope: 'self' } satisfies Need]
+      : []),
+  ],
+  task: () => ({
     /*
      * The compiled tree this packs is deliberately absent from the inputs.
      * Turbo folds a dependency's task hash into its dependents, so the

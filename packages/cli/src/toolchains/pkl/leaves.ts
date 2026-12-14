@@ -29,8 +29,8 @@ export const packPklLeaf: Leaf = {
   aggregate: Aggregate.pack,
   appliesTo: pkg => pkg.capabilities.has(pklPackage),
   name: 'pack:pkl',
+  needs: () => [{ kind: 'task', name: typecheckPklLeaf.name, scope: 'self' }],
   task: () => ({
-    dependsOn: [typecheckPklLeaf.name],
     inputs: [...pklInputs, 'package.json'],
     outputs: ['dist/packages/pkl/**'],
   }),

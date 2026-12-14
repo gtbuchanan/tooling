@@ -6,25 +6,13 @@ import {
 } from '#src/core/dist-source.js';
 import { Aggregate } from '#src/tasks/aggregates.js';
 import type { Leaf, TaskGraph } from '#src/tasks/leaf.js';
-import type { Need } from '#src/tasks/needs.js';
+import { type Need, sourceNeeds } from '#src/tasks/needs.js';
 import { toTurboGlobs } from '#src/tasks/turbo-globs.js';
 import type { TurboTask } from '#src/tasks/turbo-task.js';
 import { published } from '#src/toolchains/npm/capabilities.js';
 import { deploySkillsLeaf } from '#src/toolchains/skills/leaves.js';
 import { typescript, typescriptSources } from '#src/toolchains/typescript/capabilities.js';
 import { buildInclude, typeCheckInclude } from '#src/toolchains/typescript/layout.js';
-
-/**
- * What a task reading its own package's sources and its dependencies' needs.
- * Generated files are usually gitignored, so an import of a dependency's
- * generated module races the codegen writing it unless ordered, and an edit
- * to any dependency's sources makes the task stale.
- */
-export const sourceNeeds: readonly Need[] = [
-  { kind: 'codegen', scope: 'self' },
-  { kind: 'codegen', scope: 'dependencies' },
-  { kind: 'dependency-sources' },
-];
 
 /**
  * `tsc --noEmit` over the package's `include`.

@@ -6,7 +6,7 @@ import {
   generateTurboJson,
 } from '#src/codegen/turbo-config.js';
 import type { Capability } from '#src/core/capability.js';
-import { createTaskGraph } from '#src/tasks/graph.js';
+import { createTaskGraph, leafTurboTask } from '#src/tasks/graph.js';
 import type { Leaf } from '#src/tasks/leaf.js';
 import { eslint } from '#src/toolchains/eslint/capabilities.js';
 import { lintEslintLeaf } from '#src/toolchains/eslint/leaves.js';
@@ -292,7 +292,7 @@ describe.concurrent('lint:eslint under a superseded typecheck:ts', () => {
     ]);
     const graph = createTaskGraph([...leaves, typecheckVueLeaf], discovery);
 
-    expect(lintEslintLeaf.task(graph).dependsOn)
+    expect(leafTurboTask(lintEslintLeaf, graph).dependsOn)
       .toStrictEqual(['typecheck:ts', 'typecheck:vue', 'transit']);
   });
 });

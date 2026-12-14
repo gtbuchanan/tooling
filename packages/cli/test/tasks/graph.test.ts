@@ -116,6 +116,33 @@ describe.concurrent('createTaskGraph membersOf', () => {
   });
 });
 
+describe.concurrent('createTaskGraph membersAt', () => {
+  it('lists the members applying to some package, in registry order', ({ expect }) => {
+    const discovery = makeDiscovery(
+      [
+        makePackage({ capabilities: new Set([skills]) }),
+        makePackage({ capabilities: new Set([eslint]) }),
+      ],
+      { capabilities: new Set([eslint]), isMonorepo: true },
+    );
+
+    const graph = createTaskGraph(leaves, discovery);
+
+    expect(graph.membersAt('lint', 'package')).toStrictEqual(['lint:eslint', 'lint:skills']);
+  });
+
+  it('lists the members applying at the root by leaf name', ({ expect }) => {
+    const discovery = makeDiscovery(
+      [makePackage({ capabilities: new Set([skills]) })],
+      { capabilities: new Set([eslint]), isMonorepo: true },
+    );
+
+    const graph = createTaskGraph(leaves, discovery);
+
+    expect(graph.membersAt('lint', 'root')).toStrictEqual(['lint:eslint']);
+  });
+});
+
 describe.concurrent('createTaskGraph withSuperseding', () => {
   const supersedingLeaf: Leaf = {
     appliesTo: pkg => pkg.capabilities.has(skills),

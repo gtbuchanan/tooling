@@ -24,6 +24,18 @@ export type Need =
   | { readonly kind: 'task'; readonly name: string; readonly scope: NeedScope };
 
 /**
+ * What a task reading its own package's sources and its dependencies' needs.
+ * Generated files are usually gitignored, so an import of a dependency's
+ * generated module races the codegen writing it unless ordered, and an edit
+ * to any dependency's sources makes the task stale.
+ */
+export const sourceNeeds: readonly Need[] = [
+  { kind: 'codegen', scope: 'self' },
+  { kind: 'codegen', scope: 'dependencies' },
+  { kind: 'dependency-sources' },
+];
+
+/**
  * Where a leaf runs: in a package, or at a monorepo root as a task of its own.
  */
 export type LeafSite = 'package' | 'root';

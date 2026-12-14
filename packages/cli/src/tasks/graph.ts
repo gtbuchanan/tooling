@@ -36,6 +36,10 @@ export const createTaskGraph = (
         ...members.filter(isApplied).map(leaf => leaf.name),
       ];
     },
+    membersAt: (aggregate, site) => leaves
+      .filter(leaf => leaf.aggregate === aggregate)
+      .filter(site === 'package' ? isApplied : isAppliedAtRoot)
+      .map(leaf => leaf.name),
     withSuperseding: (name) => {
       const leaf = leafNamed(name);
 
