@@ -26,6 +26,10 @@ const taskCmd = (cli: CliSource, name: string): string =>
 const rootCmd = (cli: CliSource, name: string): string =>
   `${gtbPrefix(cli)} ${name}`;
 
+// The alias `gtb sync` writes for an aggregate: `gtb turbo run <name>`
+const aliasCmd = (cli: CliSource, name: string): string =>
+  `${rootCmd(cli, rootNames.turbo)} run ${name}`;
+
 const packageScripts = (
   caps: WorkspacePackage,
   cli: CliSource,
@@ -114,8 +118,7 @@ const rootAggregateNames = (discovery: WorkspaceDiscovery): readonly string[] =>
  * covers every alias.
  */
 const aliasRootScripts = (discovery: WorkspaceDiscovery): Record<string, string> => {
-  const cmd = (name: string): string =>
-    `${rootCmd(discovery.cli, rootNames.turbo)} run ${name}`;
+  const cmd = (name: string): string => aliasCmd(discovery.cli, name);
   const declared = new Set(workspaceTasks(discovery).map(([key]) => key));
   const rootCarried = new Set(rootAggregateNames(discovery));
   const isDeclared = (name: string): boolean => declared.has(name) && !rootCarried.has(name);
@@ -171,8 +174,9 @@ const aliasRootScripts = (discovery: WorkspaceDiscovery): Record<string, string>
  * therefore dispatch these aggregates directly (`gtb turbo run check`); only
  * the leaf scripts, which call `gtb task` and never turbo, are generated.
  *
- * `gtb verify` reports these so a repo synced before the aliases were gated
- * learns which scripts to delete.
+ * `gtb sync` deletes the ones still holding the alias it once wrote
+ * ({@link staleAliasScripts}), and `gtb verify` reports any other script
+ * under these names for the author to delete.
  */
 export const forbiddenRootScripts = (
   discovery: WorkspaceDiscovery,
@@ -186,6 +190,18 @@ export const forbiddenRootScripts = (
     .filter(name => aggregates.has(name))
     .toSorted(localeComparer);
 };
+
+/**
+ * The {@link forbiddenRootScripts} in a root manifest that still hold the
+ * alias `gtb sync` once wrote for them, sorted. Sync wrote these, so sync can
+ * delete them; any other value under a forbidden name is the author's.
+ */
+export const staleAliasScripts = (
+  discovery: WorkspaceDiscovery,
+  scripts: Readonly<Record<string, string>>,
+): readonly string[] =>
+  forbiddenRootScripts(discovery)
+    .filter(name => scripts[name] === aliasCmd(discovery.cli, name));
 
 /**
  * Generates all root-level scripts (required + optional aliases).

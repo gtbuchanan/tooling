@@ -15,6 +15,7 @@ package's build. The root's tasks now roll up through `//#lint`,
 A root carrying one of these aggregates can't keep a script of the same name,
 since turbo would run it as the aggregate's command and an alias would re-enter
 turbo. `gtb sync` stops generating the `check`, `build:ci` and `build` aliases
-there, and `gtb verify` fails while one remains. After upgrading, run
-`gtb sync`, delete the scripts `gtb verify` names, and run
-`gtb turbo run check` (or `build`, `build:ci`) in place of `pnpm check`.
+there and deletes the ones it generated before, and `gtb verify` fails while a
+hand-written script under one of these names remains. After upgrading, run
+`gtb sync`, then `gtb turbo run check` (or `build`, `build:ci`) in place of
+`pnpm check`.

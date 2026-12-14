@@ -43,15 +43,16 @@ const syncScripts = async (root: string): Promise<void> => {
 };
 
 /**
- * Adds a check script shadowing the turbo task of the same name, leaving
- * the rest of the manifest (and so discovery) intact.
+ * Adds a hand-written check script shadowing the turbo task of the same
+ * name, leaving the rest of the manifest (and so discovery) intact. Sync
+ * removes only the alias it wrote itself, so this one stays for verify.
  */
 const addShadowingCheckScript = (root: string): void => {
   const filePath = path.join(root, 'package.json');
   const manifest = readJsonFile(filePath);
   writeJsonFile(filePath, {
     ...manifest,
-    scripts: { ...readScripts(root), check: 'gtb turbo run check' },
+    scripts: { ...readScripts(root), check: 'turbo run check' },
   });
 };
 

@@ -165,5 +165,6 @@ export {
   generatePackageScripts,
   generateRequiredRootScripts,
   generateRootScripts,
+  staleAliasScripts,
   staleLeafScripts,
 } from '#src/codegen/turbo-scripts.js';
