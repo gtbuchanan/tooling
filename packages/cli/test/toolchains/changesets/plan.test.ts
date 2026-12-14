@@ -2,6 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import * as build from '@gtbuchanan/test-utils/builders';
 import { describe, it } from 'vitest';
+import { createPlanContext } from '#src/codegen/plan-context.js';
 import { discoverWorkspace } from '#src/core/discovery.js';
 import type { Finding } from '#src/tasks/toolchain.js';
 import { planChangesetsConfig } from '#src/toolchains/changesets/plan.js';
@@ -33,11 +34,11 @@ const createRepo = (config?: string): Repo => {
   return { configPath, root };
 };
 
-const plan = async (root: string): Promise<readonly Finding[]> => planChangesetsConfig({
-  discovery: await discoverWorkspace({ capabilities, cwd: root }),
-  force: false,
-  ignored: new Set(),
-});
+const plan = async (root: string): Promise<readonly Finding[]> => {
+  const discovery = await discoverWorkspace({ capabilities, cwd: root });
+
+  return planChangesetsConfig(createPlanContext(discovery));
+};
 
 const parseJson = (text: string): unknown => JSON.parse(text);
 

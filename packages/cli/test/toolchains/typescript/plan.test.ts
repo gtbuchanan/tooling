@@ -2,6 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import * as build from '@gtbuchanan/test-utils/builders';
 import { describe, it } from 'vitest';
+import { createPlanContext } from '#src/codegen/plan-context.js';
 import { discoverWorkspace } from '#src/core/discovery.js';
 import { readJsonFile } from '#src/core/file-writer.js';
 import type { Finding } from '#src/tasks/toolchain.js';
@@ -9,11 +10,11 @@ import { capabilities } from '#src/toolchains/index.js';
 import { planTsconfigFiles } from '#src/toolchains/typescript/plan.js';
 import { createTempDir, writeJson } from '#test/helpers.js';
 
-const plan = async (root: string): Promise<readonly Finding[]> => planTsconfigFiles({
-  discovery: await discoverWorkspace({ capabilities, cwd: root }),
-  force: false,
-  ignored: new Set(),
-});
+const plan = async (root: string): Promise<readonly Finding[]> => {
+  const discovery = await discoverWorkspace({ capabilities, cwd: root });
+
+  return planTsconfigFiles(createPlanContext(discovery));
+};
 
 /*
 Writes what the plan finds, as one sync pass would.

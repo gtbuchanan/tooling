@@ -2,6 +2,7 @@ import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import * as build from '@gtbuchanan/test-utils/builders';
 import { describe, it } from 'vitest';
+import { createPlanContext } from '#src/codegen/plan-context.js';
 import type { CliSource, WorkspaceDiscovery } from '#src/core/discovery.js';
 import type { Finding, PlanContext } from '#src/tasks/toolchain.js';
 import { cargoWorkspace } from '#src/toolchains/rust/capabilities.js';
@@ -46,7 +47,7 @@ const rootWith = (options: RootOptions): PlanContext => {
     rootDir,
   };
 
-  return { discovery, force: false, ignored: new Set() };
+  return createPlanContext(discovery);
 };
 
 const namedWorkspace = (): string =>

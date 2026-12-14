@@ -2,17 +2,18 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import * as build from '@gtbuchanan/test-utils/builders';
 import { describe, it } from 'vitest';
+import { createPlanContext } from '#src/codegen/plan-context.js';
 import { discoverWorkspace } from '#src/core/discovery.js';
 import type { Finding } from '#src/tasks/toolchain.js';
 import { capabilities } from '#src/toolchains/index.js';
 import { planPklProjects } from '#src/toolchains/pkl/plan.js';
 import { createPklWorkspace, createTempDir, pklProjectSource, writeJson } from '#test/helpers.js';
 
-const plan = async (root: string): Promise<readonly Finding[]> => planPklProjects({
-  discovery: await discoverWorkspace({ capabilities, cwd: root }),
-  force: false,
-  ignored: new Set(),
-});
+const plan = async (root: string): Promise<readonly Finding[]> => {
+  const discovery = await discoverWorkspace({ capabilities, cwd: root });
+
+  return planPklProjects(createPlanContext(discovery));
+};
 
 /*
  * The content of the single write planned for `root`, failing on any other

@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { defineCommand } from 'citty';
 import { describe, it, vi } from 'vitest';
+import { createPlanContext } from '#src/codegen/plan-context.js';
 import type { Capability } from '#src/core/capability.js';
 import { discoverWorkspace } from '#src/core/discovery.js';
 import type { Leaf, PublishingLeaf, Report } from '#src/tasks/leaf.js';
@@ -285,11 +286,7 @@ describe.concurrent(taskSubCommands, () => {
 const makeContext = async (): Promise<PlanContext> => {
   const root = createTempDir();
   writeJson(root, 'package.json', { name: 'root' });
-  return {
-    discovery: await discoverWorkspace({ capabilities, cwd: root }),
-    force: false,
-    ignored: new Set(),
-  };
+  return createPlanContext(await discoverWorkspace({ capabilities, cwd: root }));
 };
 
 const firstPlan: Plan = () => [];

@@ -3,6 +3,7 @@ import path from 'node:path';
 import * as build from '@gtbuchanan/test-utils/builders';
 import * as v from 'valibot';
 import { describe, it } from 'vitest';
+import { createPlanContext } from '#src/codegen/plan-context.js';
 import { planTurbo } from '#src/codegen/plan-turbo.js';
 import { type WorkspaceDiscovery, discoverWorkspace } from '#src/core/discovery.js';
 import { jsonContent, sortKeysDeep } from '#src/core/file-writer.js';
@@ -50,14 +51,9 @@ const discoverWithoutCargo = async (root: string): Promise<WorkspaceDiscovery> =
 
 const plan = async (
   root: string,
-  options: Partial<PlanContext> = {},
+  options: Partial<Pick<PlanContext, 'force' | 'ignored'>> = {},
 ): Promise<readonly Finding[]> =>
-  planTurbo({
-    discovery: await discoverWithoutCargo(root),
-    force: false,
-    ignored: new Set(),
-    ...options,
-  });
+  planTurbo(createPlanContext(await discoverWithoutCargo(root), options));
 
 const TurboSchema = v.looseObject({ tasks: UnknownRecord });
 

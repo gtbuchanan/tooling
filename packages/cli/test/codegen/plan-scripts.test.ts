@@ -3,6 +3,7 @@ import path from 'node:path';
 import * as build from '@gtbuchanan/test-utils/builders';
 import * as v from 'valibot';
 import { describe, it } from 'vitest';
+import { createPlanContext } from '#src/codegen/plan-context.js';
 import { planScripts } from '#src/codegen/plan-scripts.js';
 import { discoverWorkspace } from '#src/core/discovery.js';
 import { StringRecord } from '#src/core/schemas.js';
@@ -72,14 +73,9 @@ const createMonorepo = (
 
 const plan = async (
   root: string,
-  options: Partial<PlanContext> = {},
+  options: Partial<Pick<PlanContext, 'force' | 'ignored'>> = {},
 ): Promise<readonly Finding[]> =>
-  planScripts({
-    discovery: await discoverWorkspace({ capabilities, cwd: root }),
-    force: false,
-    ignored: new Set(),
-    ...options,
-  });
+  planScripts(createPlanContext(await discoverWorkspace({ capabilities, cwd: root }), options));
 
 const ManifestSchema = v.looseObject({ name: v.string(), scripts: StringRecord });
 

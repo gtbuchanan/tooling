@@ -2,6 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import * as build from '@gtbuchanan/test-utils/builders';
 import { describe, it } from 'vitest';
+import { createPlanContext } from '#src/codegen/plan-context.js';
 import { discoverWorkspace } from '#src/core/discovery.js';
 import { capabilities } from '#src/toolchains/index.js';
 import { planPublishableDependencies } from '#src/toolchains/npm/checks.js';
@@ -12,16 +13,16 @@ import { createWorkspaceDepProject } from '#test/toolchains/npm/fixtures.js';
  * Every rule here is drift only a hand edit fixes, so the plan finds problems
  * and never a write.
  */
-const check = async (root: string): Promise<readonly string[]> => planPublishableDependencies({
-  discovery: await discoverWorkspace({ capabilities, cwd: root }),
-  force: false,
-  ignored: new Set(),
-}).map((finding) => {
-  if (finding.kind === 'write') {
-    throw new Error(`planned a write to ${finding.path}`);
-  }
-  return finding.message;
-});
+const check = async (root: string): Promise<readonly string[]> => {
+  const discovery = await discoverWorkspace({ capabilities, cwd: root });
+
+  return planPublishableDependencies(createPlanContext(discovery)).map((finding) => {
+    if (finding.kind === 'write') {
+      throw new Error(`planned a write to ${finding.path}`);
+    }
+    return finding.message;
+  });
+};
 
 describe.concurrent(planPublishableDependencies, () => {
   it('reports a published package that depends on a private one', async ({ expect }) => {
