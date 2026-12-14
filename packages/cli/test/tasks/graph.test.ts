@@ -1,3 +1,4 @@
+import { faker } from '@faker-js/faker';
 import { describe, it } from 'vitest';
 import { createTaskGraph, leafTasks } from '#src/tasks/graph.js';
 import type { Leaf } from '#src/tasks/leaf.js';
@@ -34,7 +35,7 @@ const skillsLeaf: Leaf = {
 
 const leaves = [pklLeaf, eslintLeaf, skillsLeaf];
 
-const turboEdges: TurboTask = { dependsOn: ['^compile'] };
+const turboEdges: TurboTask = { dependsOn: [] };
 
 export const leafWritingTurboEdges: Leaf = {
   ...pklLeaf,
@@ -204,15 +205,16 @@ describe.concurrent('leafTasks', () => {
   });
 
   it('renders a package leaf\'s needs as its dependsOn', ({ expect }) => {
+    const name = faker.lorem.word();
     const leaf: Leaf = {
       ...pklLeaf,
-      needs: () => [{ kind: 'task', name: 'compile', scope: 'dependencies' }],
+      needs: () => [{ kind: 'task', name, scope: 'dependencies' }],
     };
     const discovery = makeDiscovery([makePackage({ capabilities: new Set([pklSource]) })]);
 
     const tasks = leafTasks([leaf], createTaskGraph([leaf], discovery));
 
-    expect(tasks).toStrictEqual([['check:pkl', { dependsOn: ['^compile'], outputs: ['package'] }]]);
+    expect(tasks).toStrictEqual([['check:pkl', { dependsOn: [`^${name}`], outputs: ['package'] }]]);
   });
 
   it('renders a root leaf\'s needs at the root', ({ expect }) => {
