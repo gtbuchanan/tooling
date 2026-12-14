@@ -3,11 +3,10 @@ import path from 'node:path';
 import * as v from 'valibot';
 import { checkGenerateConfigs } from '#src/codegen/generate-tasks.js';
 import { type TurboJson, generateTurboJson } from '#src/codegen/turbo-config.js';
-import { type WorkspaceDiscovery, isGtbBuild } from '#src/core/discovery.js';
+import { isGtbBuild } from '#src/core/discovery.js';
 import { jsonContent, sortKeysDeep } from '#src/core/file-writer.js';
 import { UnknownRecord } from '#src/core/schemas.js';
 import { type Finding, type PlanContext, monorepoFlags } from '#src/tasks/toolchain.js';
-import { leaves } from '#src/toolchains/index.js';
 
 const TurboJsonSchema = v.looseObject({
   tasks: v.optional(UnknownRecord),
@@ -102,7 +101,7 @@ const planTurboJson = (
  * Cargo package's coverage pulls in, isn't the root's.
  */
 const checkMonorepoFlags = (
-  discovery: WorkspaceDiscovery,
+  { discovery, graph: { leaves } }: PlanContext,
   { expected, generated: { futureFlags = {} } }: TurboState,
 ): readonly Finding[] => {
   const flagged = monorepoFlags.filter(flag => Object.hasOwn(futureFlags, flag));
@@ -137,6 +136,6 @@ export const planTurbo = (context: PlanContext): readonly Finding[] => {
     ...planTurboJson(state, context.ignored),
     ...checkGenerateConfigs(context.discovery, context.ignored)
       .map((message): Finding => ({ kind: 'problem', message })),
-    ...checkMonorepoFlags(context.discovery, state),
+    ...checkMonorepoFlags(context, state),
   ];
 };
