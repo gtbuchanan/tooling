@@ -1,4 +1,5 @@
 import type { WorkspaceDiscovery } from '#src/core/discovery.js';
+import type { AggregateName } from '#src/tasks/aggregates.js';
 import type { Leaf, LeafTask, TaskGraph } from '#src/tasks/leaf.js';
 import type { LeafSite, Need } from '#src/tasks/needs.js';
 import { turboDependsOn } from '#src/tasks/turbo-needs.js';
@@ -24,22 +25,20 @@ export const createTaskGraph = (
   const isAppliedAtRoot = (leaf: Leaf): boolean =>
     discovery.isMonorepo && (leaf.root?.appliesTo(discovery) ?? false);
 
+  const membersAt = (aggregate: AggregateName, site: LeafSite): readonly string[] => leaves
+    .filter(leaf => leaf.aggregate === aggregate)
+    .filter(site === 'package' ? isApplied : isAppliedAtRoot)
+    .map(leaf => leaf.name);
+
   return {
     discovery,
     applies: name => isApplied(leafNamed(name)),
     appliesAtRoot: name => isAppliedAtRoot(leafNamed(name)),
-    membersOf: (aggregate) => {
-      const members = leaves.filter(leaf => leaf.aggregate === aggregate);
-
-      return [
-        ...members.filter(isAppliedAtRoot).map(leaf => rootTaskKey(leaf.name)),
-        ...members.filter(isApplied).map(leaf => leaf.name),
-      ];
-    },
-    membersAt: (aggregate, site) => leaves
-      .filter(leaf => leaf.aggregate === aggregate)
-      .filter(site === 'package' ? isApplied : isAppliedAtRoot)
-      .map(leaf => leaf.name),
+    membersOf: aggregate => [
+      ...membersAt(aggregate, 'root').map(rootTaskKey),
+      ...membersAt(aggregate, 'package'),
+    ],
+    membersAt,
     withSuperseding: (name) => {
       const leaf = leafNamed(name);
 
