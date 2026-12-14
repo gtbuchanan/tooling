@@ -81,6 +81,7 @@ const createBundledPackage = async (): Promise<BundledPackage> => {
       '@gtbuchanan/cli': build.semverRange(),
       [helper]: '0.0.0',
       'tsdown': build.semverRange(),
+      'turbo': build.semverRange(),
     },
     name: build.packageName(),
     packageManager: 'npm@11.0.0',

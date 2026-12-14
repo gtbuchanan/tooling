@@ -59,6 +59,7 @@ const createConsumerProject = (): ConsumerProject => {
       '@gtbuchanan/eslint-config': build.semverRange(),
       '@gtbuchanan/tsconfig': build.semverRange(),
       '@gtbuchanan/vitest-config': build.semverRange(),
+      'turbo': build.semverRange(),
     },
     name: build.packageName(),
     private: true,

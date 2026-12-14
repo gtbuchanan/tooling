@@ -1,4 +1,5 @@
 import type { Toolchain } from '#src/tasks/toolchain.js';
+import { turboDependency } from '#src/toolchains/turbo/capabilities.js';
 import { turboContextOf } from '#src/toolchains/turbo/context.js';
 import { planTurbo } from '#src/toolchains/turbo/plan-config.js';
 import { planScripts } from '#src/toolchains/turbo/plan-scripts.js';
@@ -10,6 +11,7 @@ import { planScripts } from '#src/toolchains/turbo/plan-scripts.js';
  * subcommands; `gtb turbo` is a root command.
  */
 export const turboToolchain: Toolchain = {
+  detects: [turboDependency],
   plan: (context) => {
     const turbo = turboContextOf(context);
 

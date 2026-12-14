@@ -22,7 +22,7 @@ interface Root {
  * A single-package root that lints with eslint-config, so its `turbo.json`
  * holds `lint:eslint`.
  */
-const createRoot = (hasCliDependency = true): Root => {
+const createRoot = (hasCliDependency = true, hasTurboDependency = true): Root => {
   const root = createTempDir();
   writeFileSync(path.join(root, 'pnpm-workspace.yaml'), 'linkWorkspacePackages: true\n');
   mkdirSync(path.join(root, 'src'));
@@ -30,6 +30,7 @@ const createRoot = (hasCliDependency = true): Root => {
     devDependencies: {
       ...(hasCliDependency && { '@gtbuchanan/cli': build.semverRange() }),
       '@gtbuchanan/eslint-config': build.semverRange(),
+      ...(hasTurboDependency && { turbo: build.semverRange() }),
     },
     name: build.scopedPackageName(),
   });
@@ -131,7 +132,7 @@ describe.concurrent(planTurbo, () => {
     const root = createTempDir();
     writeFileSync(path.join(root, 'pnpm-workspace.yaml'), "packages:\n  - 'packages/*'\n");
     writeJson(root, 'package.json', {
-      devDependencies: { '@gtbuchanan/cli': build.semverRange() },
+      devDependencies: { '@gtbuchanan/cli': build.semverRange(), 'turbo': build.semverRange() },
       name: build.packageName(),
       private: true,
     });
@@ -153,6 +154,12 @@ describe.concurrent(planTurbo, () => {
 
   it('plans nothing in a repo that does not build with gtb', async ({ expect }) => {
     const { root } = createRoot(false);
+
+    await expect(plan(root)).resolves.toStrictEqual([]);
+  });
+
+  it('plans nothing in a gtb build that does not depend on turbo', async ({ expect }) => {
+    const { root } = createRoot(true, false);
 
     await expect(plan(root)).resolves.toStrictEqual([]);
   });
@@ -197,7 +204,7 @@ describe.concurrent('planTurbo (monorepo future flags)', () => {
   it('reports nothing for a single-package root with no tasks of its own', async ({ expect }) => {
     const root = createTempDir();
     writeJson(root, 'package.json', {
-      devDependencies: { '@gtbuchanan/cli': build.semverRange() },
+      devDependencies: { '@gtbuchanan/cli': build.semverRange(), 'turbo': build.semverRange() },
       name: build.scopedPackageName(),
     });
     writeCargoWorkspace(root);

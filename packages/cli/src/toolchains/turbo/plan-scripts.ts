@@ -1,9 +1,9 @@
 import path from 'node:path';
 import * as v from 'valibot';
-import { isGtbBuild } from '#src/core/discovery.js';
 import { jsonContent, readJsonFile, sortKeysDeep } from '#src/core/file-writer.js';
 import { ManifestSchema } from '#src/core/manifest.js';
 import type { Finding, PlanContext } from '#src/tasks/toolchain.js';
+import { isTurboBuild } from '#src/toolchains/turbo/capabilities.js';
 import {
   forbiddenRootScripts,
   generatePackageScripts,
@@ -126,7 +126,7 @@ export const planScripts = (
   turbo: TurboContext = turboContextOf(context),
 ): readonly Finding[] => {
   const { discovery, graph, ignored } = context;
-  if (!isGtbBuild(discovery)) {
+  if (!isTurboBuild(discovery)) {
     return [];
   }
   const targets: readonly ScriptTarget[] = [

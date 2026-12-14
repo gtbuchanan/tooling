@@ -66,7 +66,7 @@ const writeCargoWorkspace = (dir: string, hasEslintPackage: boolean): CargoWorks
    */
   writeText(dir, '.gitignore', '/.turbo\n/dist\n/target\n');
   writeJson(dir, 'package.json', {
-    devDependencies: { '@gtbuchanan/cli': build.semverRange() },
+    devDependencies: { '@gtbuchanan/cli': build.semverRange(), 'turbo': build.semverRange() },
     name: build.packageName(),
     packageManager: 'npm@11.0.0',
     private: true,

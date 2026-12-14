@@ -16,7 +16,7 @@ describe.concurrent(runSync, () => {
     mkdirSync(path.join(root, 'src'));
     writeFileSync(path.join(root, 'src', 'index.ts'), '');
     writeJson(root, 'package.json', {
-      devDependencies: { '@gtbuchanan/cli': build.semverRange() },
+      devDependencies: { '@gtbuchanan/cli': build.semverRange(), 'turbo': build.semverRange() },
       name: build.packageName(),
       version: build.semverVersion(),
     });

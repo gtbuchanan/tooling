@@ -1,10 +1,10 @@
 import { readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import * as v from 'valibot';
-import { isGtbBuild } from '#src/core/discovery.js';
 import { jsonContent, sortKeysDeep } from '#src/core/file-writer.js';
 import { UnknownRecord } from '#src/core/schemas.js';
 import { type Finding, type PlanContext, monorepoFlags } from '#src/tasks/toolchain.js';
+import { isTurboBuild } from '#src/toolchains/turbo/capabilities.js';
 import { type TurboJson, generateTurboJson } from '#src/toolchains/turbo/config.js';
 import { type TurboContext, turboContextOf } from '#src/toolchains/turbo/context.js';
 import { checkGenerateConfigs } from '#src/toolchains/turbo/generate-tasks.js';
@@ -134,7 +134,7 @@ export const planTurbo = (
   context: PlanContext,
   turbo: TurboContext = turboContextOf(context),
 ): readonly Finding[] => {
-  if (!isGtbBuild(context.discovery)) {
+  if (!isTurboBuild(context.discovery)) {
     return [];
   }
 

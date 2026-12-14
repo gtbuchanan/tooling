@@ -65,6 +65,7 @@ const createConsumerProject = (): ConsumerProject => {
       '@gtbuchanan/eslint-config': build.semverRange(),
       '@gtbuchanan/tsconfig': build.semverRange(),
       '@gtbuchanan/vitest-config': build.semverRange(),
+      'turbo': build.semverRange(),
     },
     name: build.packageName(),
     private: true,
@@ -225,7 +226,7 @@ describe.concurrent(runSync, () => {
       "packages:\n  - 'packages/*'\n  - 'tools/*'\n",
     );
     writeJson(root, 'package.json', {
-      devDependencies: { '@gtbuchanan/cli': 'workspace:*' },
+      devDependencies: { '@gtbuchanan/cli': 'workspace:*', 'turbo': build.semverRange() },
     });
     const appDir = path.join(root, 'packages', 'app');
     const cliDir = path.join(root, 'tools', 'gtb');
