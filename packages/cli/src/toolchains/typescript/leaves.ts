@@ -5,10 +5,9 @@ import {
   skillsOutDirEntry,
 } from '#src/core/dist-source.js';
 import { Aggregate } from '#src/tasks/aggregates.js';
-import type { Leaf, TaskGraph } from '#src/tasks/leaf.js';
+import type { Leaf, LeafTask, TaskGraph } from '#src/tasks/leaf.js';
 import { type Need, sourceNeeds } from '#src/tasks/needs.js';
 import { toTurboGlobs } from '#src/tasks/turbo-globs.js';
-import type { TurboTask } from '#src/tasks/turbo-task.js';
 import { published } from '#src/toolchains/npm/capabilities.js';
 import { deploySkillsLeaf } from '#src/toolchains/skills/leaves.js';
 import { typescript, typescriptSources } from '#src/toolchains/typescript/capabilities.js';
@@ -97,7 +96,7 @@ export const compileNeeds: readonly Need[] = [
  * Shared by `compile:ts` and every leaf superseding it, so whichever applies
  * hashes the same sources and owns the same outputs.
  */
-export const compileTask = (graph: TaskGraph, configInputs: readonly string[]): TurboTask => ({
+export const compileTask = (graph: TaskGraph, configInputs: readonly string[]): LeafTask => ({
   inputs: [
     '$TURBO_ROOT$/tsconfig.base.json',
     '$TURBO_ROOT$/tsconfig.build.json',

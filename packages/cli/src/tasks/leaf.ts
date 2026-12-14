@@ -9,6 +9,12 @@ import type { TurboTask } from '#src/tasks/turbo-task.js';
 export const taskCommandName = 'task';
 
 /**
+ * The turbo task a leaf runs, short of its edges: its needs carry those, so
+ * every runner renders the same ones.
+ */
+export type LeafTask = Omit<TurboTask, 'dependsOn'>;
+
+/**
  * What a leaf's task may ask of the workspace, in place of a flag per leaf.
  *
  * Asked by leaf name, so a task depending on another leaf names that leaf
@@ -58,7 +64,7 @@ export interface RootLeaf {
    * own edges.
    */
   readonly needs?: (graph: TaskGraph) => readonly Need[];
-  readonly task: (graph: TaskGraph) => TurboTask;
+  readonly task: (graph: TaskGraph) => LeafTask;
 }
 
 /**
@@ -113,7 +119,7 @@ export interface Leaf {
    * never back. A root variant is not narrowed.
    */
   readonly supersedes?: readonly string[];
-  readonly task: (graph: TaskGraph) => TurboTask;
+  readonly task: (graph: TaskGraph) => LeafTask;
 }
 
 /**

@@ -1,5 +1,5 @@
 import type { WorkspaceDiscovery } from '#src/core/discovery.js';
-import type { Leaf, TaskGraph } from '#src/tasks/leaf.js';
+import type { Leaf, LeafTask, TaskGraph } from '#src/tasks/leaf.js';
 import type { LeafSite, Need } from '#src/tasks/needs.js';
 import { turboDependsOn } from '#src/tasks/turbo-needs.js';
 import { type TurboTask, rootTaskKey } from '#src/tasks/turbo-task.js';
@@ -57,7 +57,7 @@ export const createTaskGraph = (
  * as it did when leaves wrote their edges themselves.
  */
 const withNeeds = (
-  task: TurboTask,
+  task: LeafTask,
   needs: ((graph: TaskGraph) => readonly Need[]) | undefined,
   site: LeafSite,
   graph: TaskGraph,
