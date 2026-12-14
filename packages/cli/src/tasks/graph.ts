@@ -34,6 +34,7 @@ export const createTaskGraph = (
     discovery,
     applies: name => isApplied(leafNamed(name)),
     appliesAtRoot: name => isAppliedAtRoot(leafNamed(name)),
+    leaves,
     membersOf: aggregate => [
       ...membersAt(aggregate, 'root').map(rootTaskKey),
       ...membersAt(aggregate, 'package'),

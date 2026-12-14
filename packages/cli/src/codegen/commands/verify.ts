@@ -1,4 +1,5 @@
 import { defineCommand } from 'citty';
+import { createPlanContext } from '#src/codegen/plan-context.js';
 import { reportFindings } from '#src/codegen/plans.js';
 import { rejectPositionals } from '#src/codegen/positionals.js';
 import { workspacePlans } from '#src/codegen/workspace-plans.js';
@@ -45,11 +46,9 @@ export const runVerify = async (options: RunVerifyOptions = {}): Promise<readonl
     probes,
   });
 
-  return reportFindings(planFindings(workspacePlans, {
-    discovery,
-    force: false,
-    ignored: options.ignored ?? new Set<string>(),
-  }));
+  const context = createPlanContext(discovery, { ignored: options.ignored });
+
+  return reportFindings(planFindings(workspacePlans, context));
 };
 
 /**

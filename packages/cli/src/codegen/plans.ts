@@ -1,5 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import nodePath from 'node:path';
+import { createPlanContext } from '#src/codegen/plan-context.js';
 import type { WorkspaceDiscovery } from '#src/core/discovery.js';
 import type { Logger } from '#src/core/logger.js';
 import {
@@ -74,11 +75,7 @@ const syncPass = async (
   discovery: WorkspaceDiscovery,
   pass: number,
 ): Promise<readonly string[]> => {
-  const findings = planFindings(plans, {
-    discovery,
-    force: options.force,
-    ignored: new Set(),
-  });
+  const findings = planFindings(plans, createPlanContext(discovery, { force: options.force }));
   const writes = findings.filter(finding => finding.kind === 'write');
   if (writes.length === 0) {
     return reportFindings(findings);

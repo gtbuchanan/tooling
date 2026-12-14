@@ -1,5 +1,6 @@
 import * as build from '@gtbuchanan/test-utils/builders';
 import { describe, it } from 'vitest';
+import { createPlanContext } from '#src/codegen/plan-context.js';
 import type {
   CliSource,
   WorkspaceDiscovery,
@@ -11,7 +12,7 @@ import { planTestScripts } from '#src/toolchains/rust/plan.js';
 import { makeDiscovery, makePackage } from '#test/helpers.js';
 
 const contextOf = (discovery: WorkspaceDiscovery): PlanContext =>
-  ({ discovery, force: false, ignored: new Set() });
+  createPlanContext(discovery);
 
 // A package whose manifest holds a `test` script
 const testingPackage = (): WorkspacePackage => {

@@ -4,6 +4,7 @@ import * as build from '@gtbuchanan/test-utils/builders';
 import { parse as parseToml } from 'smol-toml';
 import * as v from 'valibot';
 import { describe, it } from 'vitest';
+import { createPlanContext } from '#src/codegen/plan-context.js';
 import { discoverWorkspace } from '#src/core/discovery.js';
 import type { Finding } from '#src/tasks/toolchain.js';
 import { capabilities } from '#src/toolchains/index.js';
@@ -43,11 +44,11 @@ const createRepo = (
   return { fragmentPath: path.join(root, '.config', 'mise', 'conf.d', 'gtb.toml'), root };
 };
 
-const plan = async (root: string): Promise<readonly Finding[]> => planMiseFragment({
-  discovery: await discoverWorkspace({ capabilities, cwd: root }),
-  force: false,
-  ignored: new Set(),
-});
+const plan = async (root: string): Promise<readonly Finding[]> => {
+  const discovery = await discoverWorkspace({ capabilities, cwd: root });
+
+  return planMiseFragment(createPlanContext(discovery));
+};
 
 const TaskSchema = v.looseObject({ run: v.string() });
 

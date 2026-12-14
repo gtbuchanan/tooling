@@ -51,6 +51,11 @@ export interface TaskGraph {
    */
   readonly appliesAtRoot: (leaf: string) => boolean;
   /**
+   * The leaves the graph was built over, whether or not they apply, in the
+   * order given: every registered leaf for a graph a plan receives.
+   */
+  readonly leaves: readonly Leaf[];
+  /**
    * The task keys that are members of an aggregate, ready for its dependsOn:
    * the root's first, as //# keys, then the packages', each in registry order.
    */

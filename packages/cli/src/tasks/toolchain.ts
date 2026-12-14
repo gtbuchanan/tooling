@@ -9,6 +9,7 @@ import type {
   PublishingLeaf,
   Report,
   ReportKind,
+  TaskGraph,
 } from '#src/tasks/leaf.js';
 import { publishingCommands } from '#src/tasks/publishing.js';
 
@@ -54,6 +55,13 @@ export interface PlanContext {
    * Overwrite what a plan would otherwise preserve, such as existing scripts.
    */
   readonly force: boolean;
+  /**
+   * The task graph over every registered leaf and the pass's discovery,
+   * built once per planning pass so a plan can read the whole graph without
+   * importing the registry, which imports every toolchain and with it the
+   * plan. Sync re-plans against fresh discovery, so a graph lasts one pass.
+   */
+  readonly graph: TaskGraph;
   /**
    * Task and script names `--ignore` removes from planning.
    */
