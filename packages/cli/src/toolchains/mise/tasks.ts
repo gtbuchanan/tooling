@@ -95,9 +95,14 @@ export const interpretMiseTasks = (run: MiseRun, rootDir: string): MiseTasks => 
     return { kind: 'failed', message: `mise tasks could not run: ${run.message}` };
   }
 
-  return run.code === 0
-    ? readTasks(run.stdout, rootDir)
-    : { kind: 'failed', message: `mise tasks failed: ${run.stderr.trim()}` };
+  if (run.code === 0) {
+    return readTasks(run.stdout, rootDir);
+  }
+  // mise killed by a signal or failing silently prints nothing, so the code carries the cause
+  const stderr = run.stderr.trim();
+  const failure = `mise tasks failed (exit ${String(run.code)})`;
+
+  return { kind: 'failed', message: stderr === '' ? failure : `${failure}: ${stderr}` };
 };
 
 /**

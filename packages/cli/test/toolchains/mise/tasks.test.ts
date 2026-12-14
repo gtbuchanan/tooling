@@ -37,12 +37,25 @@ describe.concurrent(interpretMiseTasks, () => {
       .toStrictEqual({ kind: 'failed', message: `mise tasks could not run: ${message}` });
   });
 
-  it('reports a failed run with what mise printed', ({ expect }) => {
+  it('reports a failed run with its exit code and what mise printed', ({ expect }) => {
+    const code = faker.number.int({ max: 255, min: 1 });
     const stderr = faker.lorem.sentence();
 
-    const result = interpretMiseTasks({ code: 1, kind: 'exited', stderr, stdout: '' }, rootDir());
+    const result = interpretMiseTasks({ code, kind: 'exited', stderr, stdout: '' }, rootDir());
 
-    expect(result).toStrictEqual({ kind: 'failed', message: `mise tasks failed: ${stderr}` });
+    expect(result).toStrictEqual({
+      kind: 'failed',
+      message: `mise tasks failed (exit ${String(code)}): ${stderr}`,
+    });
+  });
+
+  it('reports a silent failed run by its exit code alone', ({ expect }) => {
+    const code = faker.number.int({ max: 255, min: 1 });
+
+    const result = interpretMiseTasks({ code, kind: 'exited', stderr: '', stdout: '' }, rootDir());
+
+    expect(result)
+      .toStrictEqual({ kind: 'failed', message: `mise tasks failed (exit ${String(code)})` });
   });
 
   it('reports output it cannot read', ({ expect }) => {
