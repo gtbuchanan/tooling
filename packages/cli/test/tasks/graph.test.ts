@@ -166,4 +166,46 @@ describe.concurrent('leafTasks', () => {
       ['//#lint:eslint', { outputs: ['root'] }],
     ]);
   });
+
+  it('renders a package leaf\'s needs as its dependsOn', ({ expect }) => {
+    const leaf: Leaf = {
+      ...pklLeaf,
+      needs: () => [{ kind: 'task', name: 'compile', scope: 'dependencies' }],
+    };
+    const discovery = makeDiscovery([makePackage({ capabilities: new Set([pklSource]) })]);
+
+    const tasks = leafTasks([leaf], createTaskGraph([leaf], discovery));
+
+    expect(tasks).toStrictEqual([['check:pkl', { dependsOn: ['^compile'], outputs: ['package'] }]]);
+  });
+
+  it('renders a root leaf\'s needs at the root', ({ expect }) => {
+    const leaf: Leaf = {
+      ...eslintLeaf,
+      root: {
+        appliesTo: discovery => discovery.root.capabilities.has(eslint),
+        needs: () => [{ kind: 'dependency-sources' }],
+        task: () => ({ outputs: ['root'] }),
+      },
+    };
+    const discovery = makeDiscovery(
+      [makePackage()],
+      { capabilities: new Set([eslint]), isMonorepo: true },
+    );
+
+    const tasks = leafTasks([leaf], createTaskGraph([leaf], discovery));
+
+    expect(tasks).toStrictEqual([
+      ['//#lint:eslint', { dependsOn: ['^transit'], outputs: ['root'] }],
+    ]);
+  });
+
+  it('declares an empty dependsOn for needs that render to nothing', ({ expect }) => {
+    const leaf: Leaf = { ...pklLeaf, needs: () => [{ kind: 'codegen', scope: 'self' }] };
+    const discovery = makeDiscovery([makePackage({ capabilities: new Set([pklSource]) })]);
+
+    const tasks = leafTasks([leaf], createTaskGraph([leaf], discovery));
+
+    expect(tasks).toStrictEqual([['check:pkl', { dependsOn: [], outputs: ['package'] }]]);
+  });
 });

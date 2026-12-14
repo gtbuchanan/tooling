@@ -1,5 +1,6 @@
 import type { WorkspaceDiscovery, WorkspacePackage } from '#src/core/discovery.js';
 import type { AggregateName } from '#src/tasks/aggregates.js';
+import type { Need } from '#src/tasks/needs.js';
 import type { TurboTask } from '#src/tasks/turbo-task.js';
 
 /**
@@ -47,6 +48,11 @@ export interface RootLeaf {
    */
   readonly args?: (discovery: WorkspaceDiscovery) => readonly string[];
   readonly appliesTo: (discovery: WorkspaceDiscovery) => boolean;
+  /**
+   * What the root task needs before it runs, which each runner renders as its
+   * own edges.
+   */
+  readonly needs?: (graph: TaskGraph) => readonly Need[];
   readonly task: (graph: TaskGraph) => TurboTask;
 }
 
@@ -84,6 +90,11 @@ export interface Leaf {
    * The `gtb task` argument, the script name and the task name at once.
    */
   readonly name: string;
+  /**
+   * What the leaf needs before it runs, which each runner renders as its own
+   * edges.
+   */
+  readonly needs?: (graph: TaskGraph) => readonly Need[];
   /**
    * The reports the leaf writes, which a leaf publishing their kind uploads.
    */
