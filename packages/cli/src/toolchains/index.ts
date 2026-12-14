@@ -16,6 +16,7 @@ import { pklToolchain } from '#src/toolchains/pkl/index.js';
 import { rustToolchain } from '#src/toolchains/rust/index.js';
 import { skillsToolchain } from '#src/toolchains/skills/index.js';
 import { tsdownToolchain } from '#src/toolchains/tsdown/index.js';
+import { turboToolchain } from '#src/toolchains/turbo/index.js';
 import { typescriptToolchain } from '#src/toolchains/typescript/index.js';
 import { vitestToolchain } from '#src/toolchains/vitest/index.js';
 
@@ -34,6 +35,7 @@ export const toolchains: readonly Toolchain[] = [
   rustToolchain,
   skillsToolchain,
   tsdownToolchain,
+  turboToolchain,
   typescriptToolchain,
   vitestToolchain,
 ];

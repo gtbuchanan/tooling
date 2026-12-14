@@ -1,8 +1,8 @@
 import { describe, it } from 'vitest';
-import { generatePackageScripts, generateTurboJson } from '#src/codegen/turbo-config.js';
 import { leaves } from '#src/toolchains/index.js';
 import { published } from '#src/toolchains/npm/capabilities.js';
 import { tsdownConfig } from '#src/toolchains/tsdown/capabilities.js';
+import { generatePackageScripts, generateTurboJson } from '#src/toolchains/turbo/turbo-config.js';
 import { makeDiscovery, makePackage } from '#test/helpers.js';
 import { turboContext } from '#test/turbo-context.js';
 

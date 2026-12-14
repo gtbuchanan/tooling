@@ -1,12 +1,12 @@
 import { readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import * as v from 'valibot';
-import { checkGenerateConfigs } from '#src/codegen/generate-tasks.js';
-import { type TurboJson, generateTurboJson } from '#src/codegen/turbo-config.js';
 import { isGtbBuild } from '#src/core/discovery.js';
 import { jsonContent, sortKeysDeep } from '#src/core/file-writer.js';
 import { UnknownRecord } from '#src/core/schemas.js';
 import { type Finding, type PlanContext, monorepoFlags } from '#src/tasks/toolchain.js';
+import { checkGenerateConfigs } from '#src/toolchains/turbo/generate-tasks.js';
+import { type TurboJson, generateTurboJson } from '#src/toolchains/turbo/turbo-config.js';
 import { turboContextOf } from '#src/toolchains/turbo/turbo-context.js';
 
 const TurboJsonSchema = v.looseObject({

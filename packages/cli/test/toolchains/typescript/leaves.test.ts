@@ -1,11 +1,11 @@
 import { describe, it } from 'vitest';
+import { leaves } from '#src/toolchains/index.js';
+import { published } from '#src/toolchains/npm/capabilities.js';
 import {
   generatePackageScripts,
   generateRequiredRootScripts,
   generateTurboJson,
-} from '#src/codegen/turbo-config.js';
-import { leaves } from '#src/toolchains/index.js';
-import { published } from '#src/toolchains/npm/capabilities.js';
+} from '#src/toolchains/turbo/turbo-config.js';
 import { typescript, typescriptSources } from '#src/toolchains/typescript/capabilities.js';
 import { makeDiscovery, makePackage, monorepoOf } from '#test/helpers.js';
 import { turboContext } from '#test/turbo-context.js';

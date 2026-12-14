@@ -1,6 +1,4 @@
 import path from 'node:path';
-import { rootAggregateTasks } from '#src/codegen/turbo-aggregates.js';
-import { workspaceTasks } from '#src/codegen/turbo-config.js';
 import { rootNames } from '#src/core/command-names.js';
 import type { CliSource, WorkspacePackage } from '#src/core/discovery.js';
 import { toPosixRelative } from '#src/core/paths.js';
@@ -8,6 +6,8 @@ import { localeComparer } from '#src/core/sort.js';
 import { Aggregate } from '#src/tasks/aggregates.js';
 import { type Leaf, taskCommandName } from '#src/tasks/leaf.js';
 import { deploySkillsLeaf } from '#src/toolchains/skills/leaves.js';
+import { rootAggregateTasks } from '#src/toolchains/turbo/turbo-aggregates.js';
+import { workspaceTasks } from '#src/toolchains/turbo/turbo-config.js';
 import type { TurboContext } from '#src/toolchains/turbo/turbo-context.js';
 import { rootTaskKey } from '#src/toolchains/turbo/turbo-task.js';
 

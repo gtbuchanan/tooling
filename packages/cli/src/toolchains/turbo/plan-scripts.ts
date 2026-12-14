@@ -1,16 +1,16 @@
 import path from 'node:path';
 import * as v from 'valibot';
+import { isGtbBuild } from '#src/core/discovery.js';
+import { jsonContent, readJsonFile, sortKeysDeep } from '#src/core/file-writer.js';
+import { ManifestSchema } from '#src/core/manifest.js';
+import type { Finding, PlanContext } from '#src/tasks/toolchain.js';
 import {
   forbiddenRootScripts,
   generatePackageScripts,
   generateRootScripts,
   staleAliasScripts,
   staleLeafScripts,
-} from '#src/codegen/turbo-config.js';
-import { isGtbBuild } from '#src/core/discovery.js';
-import { jsonContent, readJsonFile, sortKeysDeep } from '#src/core/file-writer.js';
-import { ManifestSchema } from '#src/core/manifest.js';
-import type { Finding, PlanContext } from '#src/tasks/toolchain.js';
+} from '#src/toolchains/turbo/turbo-config.js';
 import { type TurboContext, turboContextOf } from '#src/toolchains/turbo/turbo-context.js';
 
 /*

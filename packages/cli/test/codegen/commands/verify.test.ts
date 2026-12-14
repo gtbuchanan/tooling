@@ -5,13 +5,13 @@ import * as build from '@gtbuchanan/test-utils/builders';
 import { describe, it } from 'vitest';
 import { runSync } from '#src/codegen/commands/sync.js';
 import { parseIgnoreArgs, runVerify, verifyCommand } from '#src/codegen/commands/verify.js';
-import {
-  generatePackageScripts,
-  generateTurboJson,
-} from '#src/codegen/turbo-config.js';
 import { discoverWorkspace } from '#src/core/discovery.js';
 import { readJsonFile, sortKeysDeep, writeJsonFile } from '#src/core/file-writer.js';
 import { capabilities, leaves } from '#src/toolchains/index.js';
+import {
+  generatePackageScripts,
+  generateTurboJson,
+} from '#src/toolchains/turbo/turbo-config.js';
 import {
   captureLogger,
   createHkOnlyProject,

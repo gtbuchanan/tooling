@@ -1,16 +1,16 @@
 import { describe, it } from 'vitest';
-import {
-  forbiddenRootScripts,
-  generatePackageScripts,
-  generateRequiredRootScripts,
-  generateRootScripts,
-} from '#src/codegen/turbo-config.js';
 import type { CliSource } from '#src/core/discovery.js';
 import { eslint } from '#src/toolchains/eslint/capabilities.js';
 import { leaves } from '#src/toolchains/index.js';
 import { published } from '#src/toolchains/npm/capabilities.js';
 import { pklPackage, pklSource } from '#src/toolchains/pkl/capabilities.js';
 import { skills } from '#src/toolchains/skills/capabilities.js';
+import {
+  forbiddenRootScripts,
+  generatePackageScripts,
+  generateRequiredRootScripts,
+  generateRootScripts,
+} from '#src/toolchains/turbo/turbo-config.js';
 import { typescript } from '#src/toolchains/typescript/capabilities.js';
 import { vitestE2e, vitestTests } from '#src/toolchains/vitest/capabilities.js';
 import { cargoRoot, makeDiscovery, makePackage, monorepoOf } from '#test/helpers.js';

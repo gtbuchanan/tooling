@@ -4,11 +4,11 @@ import * as build from '@gtbuchanan/test-utils/builders';
 import * as v from 'valibot';
 import { describe, it } from 'vitest';
 import { createPlanContext } from '#src/codegen/plan-context.js';
-import { planScripts } from '#src/codegen/plan-scripts.js';
 import { discoverWorkspace } from '#src/core/discovery.js';
 import { StringRecord } from '#src/core/schemas.js';
 import type { Finding, PlanContext } from '#src/tasks/toolchain.js';
 import { capabilities } from '#src/toolchains/index.js';
+import { planScripts } from '#src/toolchains/turbo/plan-scripts.js';
 import { createTempDir, writeJson } from '#test/helpers.js';
 
 interface Root {

@@ -5,16 +5,16 @@ import * as build from '@gtbuchanan/test-utils/builders';
 import * as v from 'valibot';
 import { describe, it } from 'vitest';
 import { runSync, syncCommand } from '#src/codegen/commands/sync.js';
-import {
-  generatePackageScripts,
-  generateRootScripts,
-  generateTurboJson,
-} from '#src/codegen/turbo-config.js';
 import { discoverWorkspace } from '#src/core/discovery.js';
 import { mergePackageScripts, readJsonFile, writeJsonFile } from '#src/core/file-writer.js';
 import { createLogger } from '#src/core/logger.js';
 import { ManifestSchema } from '#src/core/manifest.js';
 import { capabilities, leaves } from '#src/toolchains/index.js';
+import {
+  generatePackageScripts,
+  generateRootScripts,
+  generateTurboJson,
+} from '#src/toolchains/turbo/turbo-config.js';
 import {
   captureLogger,
   createHkOnlyProject,

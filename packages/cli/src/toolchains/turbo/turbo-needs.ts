@@ -11,7 +11,7 @@ const hasGenerate = (discovery: WorkspaceDiscovery): boolean =>
  * The root defines neither `generate` nor `transit`, and turbo resolves a bare
  * name in a root task against the root, so a root leaf reaches those nodes
  * only through their `^` forms. `transit` is turbo's scriptless node for
- * folding a dependency's files into a task's hash (`codegen/turbo-aggregates.ts`).
+ * folding a dependency's files into a task's hash (`toolchains/turbo/turbo-aggregates.ts`).
  */
 const renderNeed = (
   need: Need,

@@ -1,8 +1,11 @@
 import { describe, it } from 'vitest';
-import { generateRequiredRootScripts, generateTurboJson } from '#src/codegen/turbo-config.js';
 import { eslint } from '#src/toolchains/eslint/capabilities.js';
 import { published } from '#src/toolchains/npm/capabilities.js';
 import { skills } from '#src/toolchains/skills/capabilities.js';
+import {
+  generateRequiredRootScripts,
+  generateTurboJson,
+} from '#src/toolchains/turbo/turbo-config.js';
 import { makeDiscovery, makePackage, monorepoOf } from '#test/helpers.js';
 import { turboContext } from '#test/turbo-context.js';
 

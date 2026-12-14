@@ -1,10 +1,5 @@
 import * as build from '@gtbuchanan/test-utils/builders';
 import { describe, it } from 'vitest';
-import {
-  generatePackageScripts,
-  generateRequiredRootScripts,
-  generateTurboJson,
-} from '#src/codegen/turbo-config.js';
 import type { Capability } from '#src/core/capability.js';
 import { createTaskGraph } from '#src/tasks/graph.js';
 import type { Leaf } from '#src/tasks/leaf.js';
@@ -12,6 +7,11 @@ import { eslint } from '#src/toolchains/eslint/capabilities.js';
 import { lintEslintLeaf } from '#src/toolchains/eslint/leaves.js';
 import { leaves } from '#src/toolchains/index.js';
 import { leafTurboTask } from '#src/toolchains/turbo/leaf-tasks.js';
+import {
+  generatePackageScripts,
+  generateRequiredRootScripts,
+  generateTurboJson,
+} from '#src/toolchains/turbo/turbo-config.js';
 import { typescript } from '#src/toolchains/typescript/capabilities.js';
 import { makeDiscovery, makePackage } from '#test/helpers.js';
 import { turboContext } from '#test/turbo-context.js';

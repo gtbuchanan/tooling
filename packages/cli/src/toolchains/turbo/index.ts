@@ -1,0 +1,14 @@
+import type { Toolchain } from '#src/tasks/toolchain.js';
+import { planScripts } from '#src/toolchains/turbo/plan-scripts.js';
+import { planTurbo } from '#src/toolchains/turbo/plan-turbo.js';
+
+/**
+ * What the turbo toolchain keeps in the workspace: the root `turbo.json` and
+ * the `package.json` scripts turbo runs each task through, both rendered from
+ * the task graph and every toolchain's turbo settings. It has no `gtb task`
+ * subcommands; `gtb turbo` is a root command.
+ */
+export const turboToolchain: Toolchain = {
+  plan: context => [...planScripts(context), ...planTurbo(context)],
+  registrations: [],
+};

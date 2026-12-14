@@ -5,11 +5,6 @@ import { Writable } from 'node:stream';
 import { faker } from '@faker-js/faker';
 import * as build from '@gtbuchanan/test-utils/builders';
 import * as v from 'valibot';
-import {
-  generatePackageScripts,
-  generateRootScripts,
-  generateTurboJson,
-} from '#src/codegen/turbo-config.js';
 import type { Capability } from '#src/core/capability.js';
 import {
   type CliSource,
@@ -26,6 +21,11 @@ import type { GithubReleaseDeps } from '#src/release/github-release.js';
 import { capabilities, leaves } from '#src/toolchains/index.js';
 import { cargoWorkspace } from '#src/toolchains/rust/capabilities.js';
 import { type CargoMetadata, cargoMetadata } from '#src/toolchains/rust/metadata.js';
+import {
+  generatePackageScripts,
+  generateRootScripts,
+  generateTurboJson,
+} from '#src/toolchains/turbo/turbo-config.js';
 import {
   generateTsconfigBase,
   planTsconfigs,

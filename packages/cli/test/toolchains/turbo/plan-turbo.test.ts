@@ -4,13 +4,13 @@ import * as build from '@gtbuchanan/test-utils/builders';
 import * as v from 'valibot';
 import { describe, it } from 'vitest';
 import { createPlanContext } from '#src/codegen/plan-context.js';
-import { planTurbo } from '#src/codegen/plan-turbo.js';
 import { type WorkspaceDiscovery, discoverWorkspace } from '#src/core/discovery.js';
 import { jsonContent, sortKeysDeep } from '#src/core/file-writer.js';
 import { UnknownRecord } from '#src/core/schemas.js';
 import type { Finding, PlanContext } from '#src/tasks/toolchain.js';
 import { capabilities } from '#src/toolchains/index.js';
 import { type CargoMetadata, cargoMetadata } from '#src/toolchains/rust/metadata.js';
+import { planTurbo } from '#src/toolchains/turbo/plan-turbo.js';
 import { createTempDir, writeJson } from '#test/helpers.js';
 
 interface Root {

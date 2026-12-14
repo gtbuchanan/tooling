@@ -1,7 +1,7 @@
 import { describe, it } from 'vitest';
-import { generatePackageScripts, generateTurboJson } from '#src/codegen/turbo-config.js';
 import { leaves } from '#src/toolchains/index.js';
 import { pklPackage, pklSource } from '#src/toolchains/pkl/capabilities.js';
+import { generatePackageScripts, generateTurboJson } from '#src/toolchains/turbo/turbo-config.js';
 import { makeDiscovery, makePackage } from '#test/helpers.js';
 import { turboContext } from '#test/turbo-context.js';
 
