@@ -251,6 +251,7 @@ export const discoverWorkspace = async (
   const presentAtRoot = (candidates: readonly string[]): readonly string[] =>
     candidates.filter(file => isFile(path.join(ctx.rootDir, file)));
   const rootCapabilities = detectCapabilities(ctx.rootDir, rootManifest, capabilities);
+  const miseFiles = presentAtRoot(miseFileCandidates);
 
   return {
     cli: locateCli(rootManifest, packages, await detectPackageManager(ctx.rootDir)),
@@ -260,9 +261,13 @@ export const discoverWorkspace = async (
     root: {
       capabilities: rootCapabilities,
       hkFiles: presentAtRoot(hkFileCandidates),
-      miseFiles: presentAtRoot(miseFileCandidates),
+      miseFiles,
       name: rootManifest.name ?? path.basename(ctx.rootDir),
-      probes: await collectProbes(probes, { capabilities: rootCapabilities, dir: ctx.rootDir }),
+      probes: await collectProbes(probes, {
+        capabilities: rootCapabilities,
+        dir: ctx.rootDir,
+        miseFiles,
+      }),
     },
     rootDir: ctx.rootDir,
   };

@@ -13,7 +13,7 @@ const probeOf = (value: string): Probe<string> => ({
   schema: v.string(),
 });
 
-const sourceOf = (dir: string): ProbeSource => ({ capabilities: new Set(), dir });
+const sourceOf = (dir: string): ProbeSource => ({ capabilities: new Set(), dir, miseFiles: [] });
 
 describe.concurrent(collectProbes, () => {
   it('records each probe\'s result under the probe', async ({ expect }) => {
@@ -30,7 +30,11 @@ describe.concurrent(collectProbes, () => {
   });
 
   it('collects from the root directory and capabilities given', async ({ expect }) => {
-    const source = { capabilities: new Set([makeCapability('held')]), dir: build.packageName() };
+    const source = {
+      capabilities: new Set([makeCapability('held')]),
+      dir: build.packageName(),
+      miseFiles: [],
+    };
     const probe: Probe<ProbeSource> = {
       collect: received => received,
       name: build.packageName(),

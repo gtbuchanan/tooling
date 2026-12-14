@@ -8,6 +8,11 @@ import type { Capability } from '#src/core/capability.js';
 export interface ProbeSource {
   readonly capabilities: ReadonlySet<Capability>;
   readonly dir: string;
+  /**
+   * The mise config and lockfiles present at the root, as discovery lists
+   * them, so a probe running mise can skip a root without its config.
+   */
+  readonly miseFiles: readonly string[];
 }
 
 /**
