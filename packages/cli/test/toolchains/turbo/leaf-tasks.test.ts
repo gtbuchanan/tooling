@@ -37,18 +37,26 @@ export const leafWritingTurboEdges: Leaf = {
 };
 
 describe.concurrent('leafTasks', () => {
-  it('keys package tasks by name and root tasks by their root key', ({ expect }) => {
+  it('keys a package task by the leaf name', ({ expect }) => {
     const discovery = makeDiscovery(
       [makePackage({ capabilities: new Set([eslint]) })],
+      { isMonorepo: true },
+    );
+
+    const tasks = leafTasks(leaves, createTaskGraph(leaves, discovery));
+
+    expect(tasks).toStrictEqual([['lint:eslint', { outputs: ['package'] }]]);
+  });
+
+  it('keys a root task by its root key', ({ expect }) => {
+    const discovery = makeDiscovery(
+      [makePackage()],
       { capabilities: new Set([eslint]), isMonorepo: true },
     );
 
     const tasks = leafTasks(leaves, createTaskGraph(leaves, discovery));
 
-    expect(tasks).toStrictEqual([
-      ['lint:eslint', { outputs: ['package'] }],
-      ['//#lint:eslint', { outputs: ['root'] }],
-    ]);
+    expect(tasks).toStrictEqual([['//#lint:eslint', { outputs: ['root'] }]]);
   });
 
   it('renders a package leaf\'s needs as its dependsOn', ({ expect }) => {
