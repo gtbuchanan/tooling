@@ -5,7 +5,7 @@ import { mergeConfig } from 'vitest/config';
 /*
  * Each test builds a real ESLint config and lints with it, loading the whole
  * bundled plugin set and starting a TypeScript project service. Alone that is
- * ~0.7s at worst; under a full `pnpm check` — turbo across packages, vitest
+ * ~0.7s at worst; under a full `gtb turbo run check` — turbo across packages, vitest
  * across files, `concurrent` tests within a file — it lands past vitest's 5s
  * default, so the suite passes in isolation and times out under load.
  *

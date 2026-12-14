@@ -865,7 +865,7 @@ Where a single test already does seconds of real work — building an
 ESLint config, starting a TypeScript project service, spawning a child
 process — that stacks up until tests exceed vitest's 5s default and the
 whole batch fails together, passing in isolation and failing under
-`pnpm check`. Raise the limit with `configurePackage({ testTimeout:
+`gtb turbo run check`. Raise the limit with `configurePackage({ testTimeout:
 20_000 })`, as `eslint-config` and `test-utils` do.
 
 Reach for the timeout rather than the alternatives. Capping
@@ -880,7 +880,7 @@ one catches a genuine regression later. It buys reliability in return:
 a wall-clock limit can't distinguish a slower test from a busier
 machine, and these suites have been measured at roughly 30x
 amplification between running alone and running under a full
-`pnpm check`, so the tight default reports load rather than cost. Size
+`gtb turbo run check`, so the tight default reports load rather than cost. Size
 it to the worst contention the suite runs under. If you want a
 trustworthy performance signal, measure in isolation instead — that is
 what removes the load variable, and it is why a benchmark is a
@@ -927,7 +927,7 @@ JSDoc on exports, two-plugin Markdown lint split) live in the
 
 ## Operational notes
 
-- **Termux** — run `pnpm build`, `pnpm test:slow`, and `pnpm test:e2e`
+- **Termux** — run `pnpm gtb turbo run build`, `pnpm test:slow`, and `pnpm test:e2e`
   with `--concurrency=1` to avoid OOM. See the `gtb-build-pipeline`
   skill for why.
 

@@ -10,7 +10,8 @@ Turborepo-based build pipeline orchestrated by the `gtb` CLI. Each package defin
 ## Orchestration
 
 In a **monorepo**, root `package.json` scripts are thin aliases that
-route through the `gtb turbo` wrapper:
+route through the `gtb turbo` wrapper, except where the root carries the
+aggregate itself ([below](#roots-with-leaves-carry-their-own-aggregates)):
 
 - `pnpm check` → `gtb turbo run check`
 - `pnpm build` → `gtb turbo run build`
@@ -32,19 +33,18 @@ gtb turbo run check
 gtb turbo run build
 ```
 
-Turbo runs these as root tasks and, finding no command for them, just
-resolves their `dependsOn` chain down to the leaf scripts. Adding an
-alias back breaks the repo: turbo resolves the aggregate to the root
-script, the script re-invokes turbo, and turbo aborts the run with its
-[`recursive_turbo_invocations`](https://turborepo.dev/messages/recursive-turbo-invocations)
-guard. The loop is real, not a heuristic false positive, so no rewrite
-of the alias escapes it — dispatching to the leaf tasks (`gtb turbo run
-typecheck:ts lint:eslint`) trips the same guard, and a turbo-free alias
-would run _in addition to_ the aggregate's dependencies. The leaf
-scripts are unaffected: they call `gtb task <name>` and never turbo.
+An alias would become the root task's command and re-enter turbo
+([why no alias works](references/root-aggregates.md#aliases-re-enter-turbo)).
+`gtb verify` reports any root script that shadows an aggregate.
 
-`gtb verify` reports any root script that shadows an aggregate, so a
-repo synced before this rule landed is told which scripts to delete.
+### Roots with leaves carry their own aggregates
+
+A monorepo root's own leaves roll up through `//#lint`, `//#typecheck`,
+`//#check`, `//#build:ci` and `//#build`, which only an unfiltered run
+reaches; package aggregates list package leaves alone
+([why](references/root-aggregates.md#root-leaves-stay-out-of-package-aggregates)).
+Such a root gets no alias for these, so run `gtb turbo run check`
+directly, and `gtb verify` reports a root script named for any of them.
 
 `gtb turbo` runs `turbo` with every PATH entry rewritten to an absolute
 path first. Turbo resolves the package manager once from the invoking
@@ -93,11 +93,11 @@ Vitest tasks don't hash `CI`, so local and CI runs share cache entries. In excha
 
 ### Root tasks
 
-Work owned by the workspace root rather than any package is emitted as a turbo root task (`//#<name>`), backed by a root `package.json` script of the same name and wired into the aggregate its per-package counterpart feeds:
+Work owned by the workspace root rather than any package is emitted as a turbo root task (`//#<name>`), backed by a root `package.json` script of the same name and wired into the root's own copy of the aggregate its per-package counterpart feeds ([why](#roots-with-leaves-carry-their-own-aggregates)):
 
-- `//#lint:eslint` — root has its own `eslint.config.*`. Lints root files per-package lint never sees; `lint` depends on it.
-- `//#deploy:skills` — root has its own `skills/`. Skills consumed as `<root>/skills/<name>/SKILL.md` — the `skills` CLI reading a repo tarball, a dotfiles script symlinking a clone — can't move into a package, so a workspace can package everything else and still author skills at the root; `build` depends on it.
-- `//#typecheck:ts` — root has TypeScript of its own, typically the `eslint.config.ts` / `vitest.config.ts` that per-package `typecheck:ts` never sees; `typecheck` depends on it.
+- `//#lint:eslint` — root has its own `eslint.config.*`. Lints root files per-package lint never sees; `//#lint` depends on it.
+- `//#deploy:skills` — root has its own `skills/`. Skills consumed as `<root>/skills/<name>/SKILL.md` — the `skills` CLI reading a repo tarball, a dotfiles script symlinking a clone — can't move into a package, so a workspace can package everything else and still author skills at the root; `//#build` depends on it.
+- `//#typecheck:ts` — root has TypeScript of its own, typically the `eslint.config.ts` / `vitest.config.ts` that per-package `typecheck:ts` never sees; `//#typecheck` depends on it.
 
 All are monorepo-only: where the root _is_ the lone package, its per-package task already covers those files.
 
@@ -105,7 +105,7 @@ All are monorepo-only: where the root _is_ the lone package, its per-package tas
 
 **`//#lint:eslint` and `//#typecheck:ts` depend on `^transit`.** Turbo resolves `^transit` from the root through the root manifest's workspace dependencies, so an edit to a workspace package the root consumes — its ESLint config, a shared tsconfig — reaches the root task's hash. A bare `transit` or `generate` would resolve against the root itself and dangle. Nothing is lost on the artifact side: workspace packages export TypeScript source in-workspace, so the root type-checks and lints against sources without waiting on a compile.
 
-A root task's script _is_ its command, so a root owning one gets no `gtb turbo run <name>` alias for it — the alias would re-enter turbo and trip the recursion guard above. At such a root `pnpm deploy:skills` deploys the root's own skills; `pnpm build` (or `gtb turbo run deploy:skills`) reaches every package's copy.
+A root task's script _is_ its command, so a root owning one gets no `gtb turbo run <name>` alias for it — the alias would re-enter turbo and trip the recursion guard above. At such a root `pnpm deploy:skills` deploys the root's own skills; `gtb turbo run build` (or `gtb turbo run deploy:skills`) reaches every package's copy.
 
 ### Codegen tasks (`generate:*`)
 

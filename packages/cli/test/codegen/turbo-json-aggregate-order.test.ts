@@ -7,7 +7,7 @@ import { typescript, typescriptSources } from '#src/toolchains/typescript/capabi
 import { makeDiscovery, makePackage } from '#test/helpers.js';
 
 describe.concurrent('generateTurboJson — aggregate member order', () => {
-  it('lists root members first, then package members by name', ({ expect }) => {
+  it('lists package members by name', ({ expect }) => {
     const discovery = makeDiscovery(
       [makePackage({
         capabilities: new Set([pklPackage, pklSource, typescript, published, skills]),
@@ -17,11 +17,7 @@ describe.concurrent('generateTurboJson — aggregate member order', () => {
 
     const { tasks } = generateTurboJson(discovery);
 
-    expect(tasks['typecheck']?.dependsOn)
-      .toStrictEqual(['//#typecheck:ts', 'typecheck:pkl', 'typecheck:ts']);
+    expect(tasks['typecheck']?.dependsOn).toStrictEqual(['typecheck:pkl', 'typecheck:ts']);
     expect(tasks['compile']?.dependsOn).toStrictEqual(['compile:skills', 'compile:ts']);
-    expect(tasks['build']?.dependsOn).toContain('//#deploy:skills');
-    expect(tasks['build']?.dependsOn?.indexOf('//#deploy:skills'))
-      .toBeLessThan(tasks['build']?.dependsOn?.indexOf('deploy:skills') ?? -1);
   });
 });

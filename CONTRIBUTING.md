@@ -37,16 +37,18 @@ fails loudly on any drift between the two files (analogous to pnpm's
 Verify your setup with a full build:
 
 ```sh
-pnpm build
+pnpm gtb turbo run build
 ```
 
 ## Scripts
 
-Top-level scripts delegate to Turborepo:
+Aggregates run through Turborepo. The root lints and type-checks files of
+its own, so `check`, `build` and `build:ci` have no root script; run them
+through `gtb turbo`:
 
-- `pnpm check` — Typecheck, lint, and test:fast (use during development)
-- `pnpm build` — Full pipeline: check + test:slow + pack + test:e2e
-- `pnpm build:ci` — CI pipeline: check + pack (slow/e2e run as separate jobs)
+- `pnpm gtb turbo run check` — Typecheck, lint, and test:fast (use during development)
+- `pnpm gtb turbo run build` — Full pipeline: check + test:slow + pack + test:e2e
+- `pnpm gtb turbo run build:ci` — CI pipeline: check + pack (slow/e2e run as separate jobs)
 
 Turbo tasks can also be run individually:
 

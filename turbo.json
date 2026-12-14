@@ -10,6 +10,27 @@
     "pnpm-lock.yaml"
   ],
   "tasks": {
+    "//#build": {
+      "dependsOn": [
+        "//#check"
+      ]
+    },
+    "//#build:ci": {
+      "dependsOn": [
+        "//#check"
+      ]
+    },
+    "//#check": {
+      "dependsOn": [
+        "//#typecheck",
+        "//#lint"
+      ]
+    },
+    "//#lint": {
+      "dependsOn": [
+        "//#lint:eslint"
+      ]
+    },
     "//#lint:eslint": {
       "dependsOn": [
         "^transit"
@@ -21,6 +42,11 @@
       "outputs": [
         "dist/.eslintcache",
         "dist/findings/eslint.sarif"
+      ]
+    },
+    "//#typecheck": {
+      "dependsOn": [
+        "//#typecheck:ts"
       ]
     },
     "//#typecheck:ts": {
@@ -149,7 +175,6 @@
     },
     "lint": {
       "dependsOn": [
-        "//#lint:eslint",
         "lint:eslint"
       ]
     },
@@ -279,7 +304,6 @@
     },
     "typecheck": {
       "dependsOn": [
-        "//#typecheck:ts",
         "typecheck:pkl",
         "typecheck:ts"
       ]

@@ -69,8 +69,9 @@ const planManifestScripts = (
 };
 
 /**
- * Flags root scripts that shadow a turbo aggregate. Only single-package repos
- * can hit this, as `forbiddenRootScripts` explains. The fix is deleting the
+ * Flags root scripts that shadow a turbo aggregate: in a single-package repo
+ * any aggregate, in a monorepo those the root carries as `//#` tasks, as
+ * `forbiddenRootScripts` explains. The fix is deleting the
  * script, which no sync does, so each is a problem rather than a write.
  */
 const planShadowedAggregates = (

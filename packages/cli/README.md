@@ -32,10 +32,12 @@ pnpm exec gtb turbo run build   # full pipeline
 pnpm exec gtb turbo run test:fast
 ```
 
-Monorepos also get `pnpm check` / `pnpm build` aliases for these. A
-single-package repo (where the root _is_ the package) gets none: a root
-script named after an aggregate makes turbo re-enter itself, so the
-`gtb turbo run` form above is the entry point there.
+Monorepos also get `pnpm check` / `pnpm build` aliases for these, except
+for an aggregate the root carries itself because it lints, type-checks or
+deploys skills of its own. A single-package repo (where the root _is_ the
+package) gets none. In both cases a root script named after the aggregate
+would make turbo re-enter itself, so the `gtb turbo run` form above is the
+entry point there.
 
 `gtb turbo` runs `turbo` with every PATH entry made absolute and, on
 Termux/Android, a `pnpm` turbo can spawn first on PATH. The rest of the

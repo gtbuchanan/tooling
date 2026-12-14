@@ -166,12 +166,9 @@ describe.concurrent('sync helpers', () => {
     const scripts = generateRootScripts(discovery);
 
     expect(scripts).toMatchObject({
-      'build': 'gtb turbo run build',
-      'build:ci': 'gtb turbo run build:ci',
-      'check': 'gtb turbo run check',
-      'pack': 'gtb turbo run pack',
-      'prepare': 'gtb prepare',
-      'verify': 'gtb verify',
+      pack: 'gtb turbo run pack',
+      prepare: 'gtb prepare',
+      verify: 'gtb verify',
     });
   });
 
@@ -202,7 +199,7 @@ describe.concurrent('sync helpers', () => {
     );
 
     expect(result.skipped).toContain('prepare');
-    expect(result.added).toContain('check');
+    expect(result.added).toContain('pack');
   });
 });
 

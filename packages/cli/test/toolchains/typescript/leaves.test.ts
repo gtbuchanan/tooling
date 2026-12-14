@@ -65,17 +65,17 @@ describe.concurrent('generateTurboJson — root typecheck', () => {
     expect(result.tasks['//#typecheck:ts']?.outputs).toStrictEqual([]);
   });
 
-  it('typecheck aggregate depends on //#typecheck:ts', ({ expect }) => {
+  it('root typecheck aggregate depends on //#typecheck:ts', ({ expect }) => {
     const result = generateTurboJson(monorepoWithRootTypeScript());
 
-    expect(result.tasks['typecheck']?.dependsOn).toContain('//#typecheck:ts');
+    expect(result.tasks['//#typecheck']?.dependsOn).toStrictEqual(['//#typecheck:ts']);
   });
 
   /*
    * The root can carry TypeScript when no package does — a workspace of
    * plain-JS packages whose root still holds `eslint.config.ts`.
    */
-  it('emits the typecheck aggregate for a root-only TypeScript workspace', ({ expect }) => {
+  it('emits the root typecheck aggregate for a root-only TypeScript workspace', ({ expect }) => {
     const discovery = makeDiscovery(
       [makePackage(), makePackage()],
       { capabilities: new Set([typescript, typescriptSources]) },
@@ -83,7 +83,17 @@ describe.concurrent('generateTurboJson — root typecheck', () => {
 
     const result = generateTurboJson(discovery);
 
-    expect(result.tasks['typecheck']?.dependsOn).toStrictEqual(['//#typecheck:ts']);
+    expect(result.tasks['//#typecheck']?.dependsOn).toStrictEqual(['//#typecheck:ts']);
+  });
+
+  it('emits no package typecheck:ts for a root-only TypeScript workspace', ({ expect }) => {
+    const discovery = makeDiscovery(
+      [makePackage(), makePackage()],
+      { capabilities: new Set([typescript, typescriptSources]) },
+    );
+
+    const result = generateTurboJson(discovery);
+
     expect(result.tasks).not.toHaveProperty('typecheck:ts');
   });
 });

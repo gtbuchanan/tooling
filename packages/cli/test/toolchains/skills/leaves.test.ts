@@ -76,13 +76,13 @@ describe.concurrent('generateTurboJson — root skills', () => {
     expect(result.tasks['//#deploy:skills']?.dependsOn).toStrictEqual([]);
   });
 
-  it('build depends on //#deploy:skills when the root has skills', ({ expect }) => {
+  it('root build depends on //#deploy:skills when the root has skills', ({ expect }) => {
     const result = generateTurboJson(monorepoWithRootSkills());
 
-    expect(result.tasks['build']?.dependsOn).toContain('//#deploy:skills');
+    expect(result.tasks['//#build']?.dependsOn).toContain('//#deploy:skills');
   });
 
-  it('build depends on both copies when root and packages have skills', ({ expect }) => {
+  it('package build depends on deploy:skills alone when both have skills', ({ expect }) => {
     const discovery = makeDiscovery(
       [makePackage({ capabilities: new Set([skills]) }), makePackage()],
       { capabilities: new Set([skills]) },
@@ -90,8 +90,7 @@ describe.concurrent('generateTurboJson — root skills', () => {
 
     const result = generateTurboJson(discovery);
 
-    expect(result.tasks['build']?.dependsOn)
-      .toStrictEqual(expect.arrayContaining(['deploy:skills', '//#deploy:skills']));
+    expect(result.tasks['build']?.dependsOn).toStrictEqual(['deploy:skills']);
   });
 });
 

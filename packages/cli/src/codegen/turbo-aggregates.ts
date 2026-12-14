@@ -2,7 +2,7 @@ import { Aggregate, type AggregateName } from '#src/tasks/aggregates.js';
 import { workspaceGenerateScripts } from '#src/tasks/edges.js';
 import type { TaskGraph } from '#src/tasks/leaf.js';
 import type { TurboSettings } from '#src/tasks/toolchain.js';
-import { type TurboTask, topo } from '#src/tasks/turbo-task.js';
+import { type TurboTask, isRootTaskKey, rootTaskKey, topo } from '#src/tasks/turbo-task.js';
 
 /**
  * A turbo.json task entry: its key and its definition.
@@ -79,50 +79,44 @@ const transitNode = (leafEntries: readonly TaskEntry[]): readonly TaskEntry[] =>
   return isReferenced ? [[Aggregate.transit, { dependsOn: [topo(Aggregate.transit)] }]] : [];
 };
 
-/*
- * An aggregate is declared only where it has members, since a dependsOn
- * naming a task the graph does not declare fails the run, or where a
- * toolchain's own tool runs under it, since turbo supplies that task's
- * command in place of a member. Root tasks are members in their own right:
- * turbo does not roll them into the bare task name when resolving deps.
- */
-const aggregateOf = (runsUnder: readonly AggregateName[]) =>
-  (name: AggregateName, members: readonly string[]): readonly TaskEntry[] => {
-    if (members.length > 0) {
-      return [[name, { dependsOn: members }]];
-    }
-
-    return runsUnder.includes(name) ? [[name, {}]] : [];
-  };
-
-const aggregate = (name: string, members: readonly string[]): readonly TaskEntry[] =>
-  members.length > 0 ? [[name, { dependsOn: members }]] : [];
-
-const declared = (entries: readonly TaskEntry[], names: readonly string[]): readonly string[] =>
-  names.filter(name => entries.some(([key]) => key === name));
-
 /**
  * What the toolchains' own tools add to the aggregates: those they run
  * under, and the tasks turbo runs for them under names of their own.
  */
 export type ToolSettings = Pick<TurboSettings, 'runsUnder' | 'tasks'>;
 
-/**
- * The aggregate tasks, and the `generate` and `transit` nodes, for the
- * leaf tasks the workspace declares and the toolchains' own tools.
+/*
+ * One set of aggregates: the packages' or the root's. `keyOf` names an
+ * aggregate in that scope, `membersOf` lists its leaves there, and
+ * `runsUnder` the aggregates a toolchain's own tool supplies the command for.
  */
-export const aggregateTasks = (
-  graph: TaskGraph,
-  leafEntries: readonly TaskEntry[],
-  { runsUnder, tasks }: ToolSettings,
-): readonly TaskEntry[] => {
-  const leafAggregate = aggregateOf(runsUnder);
-  const membersOf = (name: AggregateName): readonly string[] => [
-    ...graph.membersOf(name),
-    ...tasks.filter(task => task.aggregates.includes(name)).map(task => task.name),
-  ];
+interface AggregateScope {
+  readonly keyOf: (name: string) => string;
+  readonly membersOf: (name: AggregateName) => readonly string[];
+  readonly runsUnder: readonly AggregateName[];
+}
+
+/*
+ * An aggregate is declared only where it has members, since a dependsOn
+ * naming a task the graph does not declare fails the run, or where a
+ * toolchain's own tool runs under it, since turbo supplies that task's
+ * command in place of a member.
+ */
+const scopeAggregates = ({ keyOf, membersOf, runsUnder }: AggregateScope): readonly TaskEntry[] => {
+  const aggregate = (name: string, members: readonly string[]): readonly TaskEntry[] =>
+    members.length > 0 ? [[keyOf(name), { dependsOn: members }]] : [];
+  const leafAggregate = (name: AggregateName, members: readonly string[]): readonly TaskEntry[] => {
+    if (members.length > 0) {
+      return aggregate(name, members);
+    }
+
+    return runsUnder.includes(name) ? [[keyOf(name), {}]] : [];
+  };
   const leafAggregates = (names: readonly AggregateName[]): readonly TaskEntry[] =>
     names.flatMap(name => leafAggregate(name, membersOf(name)));
+  const declared = (entries: readonly TaskEntry[], names: readonly string[]): readonly string[] =>
+    names.map(keyOf).filter(key => entries.some(([entryKey]) => entryKey === key));
+
   const kinds = leafAggregates([
     Aggregate.typecheck,
     Aggregate.compile,
@@ -144,8 +138,6 @@ export const aggregateTasks = (
   );
 
   return [
-    ...generateTasks(graph),
-    ...transitNode(leafEntries),
     ...kinds,
     ...check,
     ...tests,
@@ -157,3 +149,52 @@ export const aggregateTasks = (
     ]),
   ];
 };
+
+/*
+ * Turbo applies an aggregate's definition to every package, so a root task
+ * listed in one would become a dependency of each package's copy. Every root
+ * file would then salt the hash of every package's `lint`, `check` and
+ * `build`, and a root lint failure would fail each package's build. The
+ * root's leaves therefore roll up through `//#` aggregates of their own,
+ * which `turbo run <aggregate>` reaches beside the packages' copies but a
+ * filtered run or a package's own task never does.
+ *
+ * Toolchains' own tools run only in packages, so they join the packages'
+ * scope alone.
+ */
+const packageScope = (graph: TaskGraph, { runsUnder, tasks }: ToolSettings): AggregateScope => ({
+  keyOf: name => name,
+  membersOf: name => [
+    ...graph.membersOf(name).filter(key => !isRootTaskKey(key)),
+    ...tasks.filter(task => task.aggregates.includes(name)).map(task => task.name),
+  ],
+  runsUnder,
+});
+
+const rootScope = (graph: TaskGraph): AggregateScope => ({
+  keyOf: rootTaskKey,
+  membersOf: name => graph.membersOf(name).filter(isRootTaskKey),
+  runsUnder: [],
+});
+
+/**
+ * The root's own aggregate tasks, keyed `//#<aggregate>`. Empty where the
+ * root runs no leaves, as in a single-package repo, whose root is the package.
+ */
+export const rootAggregateTasks = (graph: TaskGraph): readonly TaskEntry[] =>
+  scopeAggregates(rootScope(graph));
+
+/**
+ * The aggregate tasks, and the `generate` and `transit` nodes, for the
+ * leaf tasks the workspace declares and the toolchains' own tools.
+ */
+export const aggregateTasks = (
+  graph: TaskGraph,
+  leafEntries: readonly TaskEntry[],
+  tools: ToolSettings,
+): readonly TaskEntry[] => [
+  ...generateTasks(graph),
+  ...transitNode(leafEntries),
+  ...scopeAggregates(packageScope(graph, tools)),
+  ...rootAggregateTasks(graph),
+];

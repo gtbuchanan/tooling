@@ -3,7 +3,6 @@ import { describe, it } from 'vitest';
 import {
   generatePackageScripts,
   generateRequiredRootScripts,
-  generateRootScripts,
   generateTurboJson,
 } from '#src/codegen/turbo-config.js';
 import type { Capability } from '#src/core/capability.js';
@@ -118,10 +117,16 @@ describe.concurrent('generateTurboJson — root lint', () => {
       .toBe(`gtb task lint:eslint . --ignore-pattern "${linted}/**"`);
   });
 
-  it('lint aggregate depends on //#lint:eslint when root has ESLint', ({ expect }) => {
+  it('root lint aggregate depends on //#lint:eslint when root has ESLint', ({ expect }) => {
     const result = generateTurboJson(monorepoWithRootEslint());
 
-    expect(result.tasks['lint']?.dependsOn).toContain('//#lint:eslint');
+    expect(result.tasks['//#lint']?.dependsOn).toStrictEqual(['//#lint:eslint']);
+  });
+
+  it('package lint aggregate omits //#lint:eslint when root has ESLint', ({ expect }) => {
+    const result = generateTurboJson(monorepoWithRootEslint());
+
+    expect(result.tasks['lint']?.dependsOn).toStrictEqual(['lint:eslint']);
   });
 
   it('checks //#lint:eslint when only the monorepo root has ESLint', ({ expect }) => {
@@ -132,9 +137,18 @@ describe.concurrent('generateTurboJson — root lint', () => {
 
     const result = generateTurboJson(discovery);
 
-    expect(result.tasks['lint']?.dependsOn).toStrictEqual(['//#lint:eslint']);
-    expect(result.tasks['check']?.dependsOn).toStrictEqual(['lint']);
-    expect(generateRootScripts(discovery)).toHaveProperty('check');
+    expect(result.tasks['//#check']?.dependsOn).toStrictEqual(['//#lint']);
+  });
+
+  it('declares no package lint when only the monorepo root has ESLint', ({ expect }) => {
+    const discovery = makeDiscovery(
+      [makePackage(), makePackage()],
+      { capabilities: new Set([eslint]) },
+    );
+
+    const result = generateTurboJson(discovery);
+
+    expect(result.tasks).not.toHaveProperty(['lint']);
   });
 });
 
