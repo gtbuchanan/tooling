@@ -100,11 +100,26 @@ export const interpretMiseTasks = (run: MiseRun, rootDir: string): MiseTasks => 
     : { kind: 'failed', message: `mise tasks failed: ${run.stderr.trim()}` };
 };
 
+/**
+ * The config paths mise ignores for the probe: any the environment already
+ * ignores, and gtb's fragment.
+ */
+export const ignoredConfigPaths = (existing: string | undefined, fragment: string): string =>
+  (existing === undefined || existing === ''
+    ? fragment
+    : `${existing}${path.delimiter}${fragment}`);
+
 const runMiseTasks = (dir: string): MiseRun => {
   const result = spawnSync('mise', ['tasks', '--json', '--hidden'], {
     cwd: dir,
     encoding: 'utf8',
-    env: { ...process.env, MISE_IGNORED_CONFIG_PATHS: path.join(dir, miseFragmentFileName) },
+    env: {
+      ...process.env,
+      MISE_IGNORED_CONFIG_PATHS: ignoredConfigPaths(
+        process.env['MISE_IGNORED_CONFIG_PATHS'],
+        path.join(dir, miseFragmentFileName),
+      ),
+    },
   });
 
   if (result.error !== undefined) {

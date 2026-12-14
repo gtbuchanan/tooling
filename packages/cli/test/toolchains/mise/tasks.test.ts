@@ -5,7 +5,12 @@ import { describe, it } from 'vitest';
 import type { Capability } from '#src/core/capability.js';
 import type { ProbeSource } from '#src/core/probe.js';
 import { miseFragmentFileName } from '#src/toolchains/mise/fragment.js';
-import { type MiseRun, interpretMiseTasks, miseTasks } from '#src/toolchains/mise/tasks.js';
+import {
+  type MiseRun,
+  ignoredConfigPaths,
+  interpretMiseTasks,
+  miseTasks,
+} from '#src/toolchains/mise/tasks.js';
 import { createTempDir } from '#test/helpers.js';
 
 const rootDir = (): string => `/${faker.lorem.word()}/${faker.lorem.word()}`;
@@ -91,6 +96,22 @@ describe.concurrent(interpretMiseTasks, () => {
       { name: 'check', source: 'mise-tasks/build' },
       { name: 'test:fast', source: 'mise-tasks/build' },
     ]);
+  });
+});
+
+describe.concurrent(ignoredConfigPaths, () => {
+  it('ignores the fragment alone where nothing else is ignored', ({ expect }) => {
+    const fragment = path.join(rootDir(), miseFragmentFileName);
+
+    expect(ignoredConfigPaths(undefined, fragment)).toBe(fragment);
+  });
+
+  it('keeps the paths the environment already ignores', ({ expect }) => {
+    const existing = path.join(rootDir(), 'mise.toml');
+    const fragment = path.join(rootDir(), miseFragmentFileName);
+
+    expect(ignoredConfigPaths(existing, fragment))
+      .toBe(`${existing}${path.delimiter}${fragment}`);
   });
 });
 
