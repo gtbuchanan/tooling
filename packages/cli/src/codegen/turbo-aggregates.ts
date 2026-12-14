@@ -1,5 +1,5 @@
 import { Aggregate, type AggregateName } from '#src/tasks/aggregates.js';
-import { workspaceGenerateScripts } from '#src/tasks/edges.js';
+import { workspaceGenerateScripts } from '#src/tasks/generate-scripts.js';
 import type { TaskGraph } from '#src/tasks/leaf.js';
 import type { TurboSettings } from '#src/tasks/toolchain.js';
 import { type TurboTask, isRootTaskKey, rootTaskKey, topo } from '#src/tasks/turbo-task.js';
