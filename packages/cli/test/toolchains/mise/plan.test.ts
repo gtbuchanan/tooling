@@ -206,7 +206,7 @@ describe.concurrent(planMiseFragment, () => {
 
     await expect(plan(root)).resolves.toStrictEqual([{
       kind: 'problem',
-      message: `${fragmentPath}: not a file — remove it so gtb sync can write the hk tasks`,
+      message: `${fragmentPath}: not a file — remove it so gtb sync can write the mise fragment`,
     }]);
   });
 

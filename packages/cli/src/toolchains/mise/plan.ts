@@ -22,7 +22,7 @@ const planFragment = (filePath: string, content: string): readonly Finding[] => 
   if (!stats.isFile()) {
     return [{
       kind: 'problem',
-      message: `${filePath}: not a file — remove it so gtb sync can write the hk tasks`,
+      message: `${filePath}: not a file — remove it so gtb sync can write the mise fragment`,
     }];
   }
 
