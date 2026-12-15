@@ -26,7 +26,7 @@ export interface MiseTask {
  * - `absent`: the root holds no mise config, so mise never ran.
  * - `failed`: mise ran but couldn't list the tasks, with why.
  * - `resolved`: the tasks the repository defines, sorted by name.
- * - `unavailable`: mise couldn't start, as on a machine without it.
+ * - `unavailable`: no mise to run, as on a machine without it.
  */
 export type MiseTasks =
   | { readonly kind: 'absent' }
@@ -35,10 +35,11 @@ export type MiseTasks =
   | { readonly kind: 'unavailable'; readonly message: string };
 
 /**
- * How a `mise tasks` run ended: never started, or exited with a code.
+ * How a `mise tasks` run ended: never started or cut short, with the error's
+ * code where it has one, or exited with a code.
  */
 export type MiseRun =
-  | { readonly kind: 'unspawned'; readonly message: string }
+  | { readonly code: string | undefined; readonly kind: 'unspawned'; readonly message: string }
   | {
     readonly code: number;
     readonly kind: 'exited';
@@ -95,8 +96,11 @@ const readTasks = (stdout: string, rootDir: string): MiseTasks => {
  * What a `mise tasks` run at `rootDir` says about the repository's tasks.
  */
 export const interpretMiseTasks = (run: MiseRun, rootDir: string): MiseTasks => {
+  // Only a missing mise means it can't run here; any other error cut short one that started
   if (run.kind === 'unspawned') {
-    return { kind: 'unavailable', message: `mise could not start: ${run.message}` };
+    return run.code === 'ENOENT'
+      ? { kind: 'unavailable', message: `mise could not start: ${run.message}` }
+      : { kind: 'failed', message: `mise tasks failed: ${run.message}` };
   }
 
   if (run.code === 0) {
@@ -142,7 +146,10 @@ const runMiseTasks = (dir: string): MiseRun => {
   });
 
   if (result.error !== undefined) {
-    return { kind: 'unspawned', message: result.error.message };
+    const { error } = result;
+    const code = 'code' in error && typeof error.code === 'string' ? error.code : undefined;
+
+    return { code, kind: 'unspawned', message: error.message };
   }
 
   return {

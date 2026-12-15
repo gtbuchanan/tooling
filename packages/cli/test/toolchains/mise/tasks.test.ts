@@ -33,10 +33,19 @@ describe.concurrent(interpretMiseTasks, () => {
   it('reports mise that could not start as unavailable', ({ expect }) => {
     const message = faker.lorem.sentence();
 
-    const result = interpretMiseTasks({ kind: 'unspawned', message }, rootDir());
+    const result = interpretMiseTasks({ code: 'ENOENT', kind: 'unspawned', message }, rootDir());
 
     expect(result)
       .toStrictEqual({ kind: 'unavailable', message: `mise could not start: ${message}` });
+  });
+
+  // ENOBUFS, say, cuts short a mise that started, so the listing failed
+  it('reports a run cut short as failed', ({ expect }) => {
+    const message = faker.lorem.sentence();
+
+    const result = interpretMiseTasks({ code: 'ENOBUFS', kind: 'unspawned', message }, rootDir());
+
+    expect(result).toStrictEqual({ kind: 'failed', message: `mise tasks failed: ${message}` });
   });
 
   it('reports a failed run with its exit code and what mise printed', ({ expect }) => {
