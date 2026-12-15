@@ -76,15 +76,27 @@ const plan = async (
   return planMiseFragment(createPlanContext({ ...discovery, root: { ...discovery.root, probes } }));
 };
 
-const TaskSchema = v.looseObject({ run: v.string() });
+const NamesSchema = v.array(v.string());
+
+const TaskSchema = v.looseObject({
+  depends: v.optional(NamesSchema),
+  run: v.optional(v.string()),
+});
 
 const FragmentSchema = v.object({ tasks: v.record(v.string(), TaskSchema) });
 
 // Each task's command, keyed by task name
-const runsOf = (content: string): Record<string, string> => {
+const runsOf = (content: string): Record<string, string | undefined> => {
   const { tasks } = v.parse(FragmentSchema, parseToml(content));
   return Object.fromEntries(Object.entries(tasks).map(([name, { run }]) => [name, run]));
 };
+
+// Each task's depends, keyed by task name, from the fragment the findings write
+const dependsOf = (findings: readonly Finding[]): Record<string, readonly string[] | undefined> =>
+  Object.fromEntries(findings.flatMap(finding => (finding.kind === 'write'
+    ? Object.entries(v.parse(FragmentSchema, parseToml(finding.content)).tasks)
+        .map(([name, { depends }]) => [name, depends])
+    : [])));
 
 const parsedWrites = (findings: readonly Finding[]) =>
   findings.map(finding => (finding.kind === 'write'
@@ -167,9 +179,38 @@ describe.concurrent(planMiseFragment, () => {
     expect(write).not.toHaveProperty(['runs', 'check']);
   });
 
-  // Nothing here can compute the fragment CI writes, so this machine checks none of it
-  it('plans nothing in a turbo build where mise is unavailable', async ({ expect }) => {
+  it('runs the repository\'s tasks first in a turbo build', async ({ expect }) => {
     const { root } = createRepo({ isTurboBuild: true });
+
+    const findings = await plan(root, resolvedTasks('test:bats:fast'));
+
+    expect(dependsOf(findings)).toHaveProperty('check', ['test:*:fast']);
+  });
+
+  // A repository without turbo gets the aggregates its own tasks fill
+  it('generates the aggregates the repository fills without turbo', async ({ expect }) => {
+    const { root } = createRepo();
+
+    const findings = await plan(root, resolvedTasks('test:bats:slow'));
+
+    expect(dependsOf(findings)).toHaveProperty('test:slow', ['test:*:slow']);
+  });
+
+  // A glob matching no task fails the run, so verify reports the fragment stale
+  it('rewrites the fragment once a member task is gone', async ({ expect }) => {
+    const { fragmentPath, root } = createRepo();
+    const [write] = await plan(root, resolvedTasks('lint:x'));
+    mkdirSync(path.dirname(fragmentPath), { recursive: true });
+    writeFileSync(fragmentPath, write?.kind === 'write' ? write.content : '');
+
+    const findings = await plan(root);
+
+    expect(findings).toStrictEqual([expect.objectContaining({ changes: ['out of date'] })]);
+  });
+
+  // Nothing here can compute the fragment CI writes, so this machine checks none of it
+  it('plans nothing where mise is unavailable', async ({ expect }) => {
+    const { root } = createRepo();
     const unavailable: MiseTasks = { kind: 'unavailable', message: build.packageName() };
 
     await expect(plan(root, unavailable)).resolves.toStrictEqual([]);

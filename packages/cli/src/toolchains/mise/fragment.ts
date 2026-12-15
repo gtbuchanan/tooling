@@ -77,8 +77,11 @@ const settings: readonly MiseEntry[] = [
  * formatter rewrites to `["a", "b"]`, so drop the padding before it can fight
  * `gtb sync` over the file.
  */
+const renderToml = (value: Record<string, unknown>): string =>
+  stringify(value).trimEnd().replaceAll(/= \[ (?<items>.*) \]$/gmv, '= [$<items>]');
+
 const renderValue = (key: string, value: MiseEntry['value']): string =>
-  stringify({ [key]: value }).trimEnd().replace(/= \[ (?<items>.*) \]$/v, '= [$<items>]');
+  renderToml({ [key]: value });
 
 const renderEntry = ({ comment, key, value }: MiseEntry): string =>
   [...comment.map(line => `# ${line}`), renderValue(key, value)].join('\n');
@@ -105,7 +108,7 @@ export const generateMiseFragment = (
     ...renderTable('env', [...env, ...(hk?.env ?? [])]),
     ...renderTable('hooks', hk?.hooks ?? []),
     ...renderTable('settings', settings),
-    ...(Object.keys(allTasks).length === 0 ? [] : [stringify({ tasks: allTasks }).trimEnd()]),
+    ...(Object.keys(allTasks).length === 0 ? [] : [renderToml({ tasks: allTasks })]),
   ];
 
   /*

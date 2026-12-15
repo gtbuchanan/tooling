@@ -22,8 +22,15 @@ export interface MiseEntry {
  * One mise task, as the generated fragment writes it.
  */
 export interface MiseTask {
+  /**
+   * The tasks, or task globs, mise runs first.
+   */
+  readonly depends?: readonly string[];
   readonly description: string;
-  readonly run: string;
+  /**
+   * The command, where the task runs one of its own.
+   */
+  readonly run?: string;
 }
 
 /**

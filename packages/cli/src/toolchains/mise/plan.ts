@@ -59,19 +59,14 @@ type Aggregates =
   }
   | { readonly kind: 'unknowable' };
 
-const noAggregates: Aggregates = { kind: 'known', problems: [], tasks: {} };
-
 /*
- * The aggregates turbo declares, as mise tasks running them, in a turbo build.
- * Until mise lists the repository's own tasks, any of them might share a name
- * with one, which a generated task would silently replace, so a failed listing
- * generates none.
+ * The mise aggregates: the repository's own tasks each collects, and in a
+ * turbo build the turbo namesake it runs. Until mise lists the repository's
+ * tasks, any aggregate might share a name with one, which a generated task
+ * would silently replace, so a failed listing generates none.
  */
 const aggregatesOf = (context: PlanContext): Aggregates => {
   const { discovery } = context;
-  if (!isTurboBuild(discovery)) {
-    return noAggregates;
-  }
   const listed = readProbe(discovery.root.probes, miseTasks);
   if (listed.kind === 'unavailable') {
     return { kind: 'unknowable' };
@@ -87,11 +82,10 @@ const aggregatesOf = (context: PlanContext): Aggregates => {
       tasks: {},
     };
   }
-  // mise runs a task by an alias too, so a generated task would take that name over
-  const repositoryTasks = listed.kind === 'resolved'
-    ? listed.tasks.flatMap(({ aliases, name }) => [name, ...aliases])
-    : [];
-  const declared = new Set(workspaceTasks(turboContextOf(context)).map(([key]) => key));
+  const repositoryTasks = listed.kind === 'resolved' ? listed.tasks : [];
+  const declared = isTurboBuild(discovery)
+    ? new Set(workspaceTasks(turboContextOf(context)).map(([key]) => key))
+    : new Set<string>();
 
   return {
     kind: 'known',

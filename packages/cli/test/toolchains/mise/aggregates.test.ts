@@ -1,8 +1,23 @@
 import { faker } from '@faker-js/faker';
 import { describe, it } from 'vitest';
-import { miseAggregateTasks } from '#src/toolchains/mise/aggregates.js';
+import { type RepositoryTask, miseAggregateTasks } from '#src/toolchains/mise/aggregates.js';
 
 const gtbCommand = (): string => `${faker.lorem.word()} ${faker.lorem.word()}`;
+
+// The repository's tasks, as the probe lists them, without aliases
+const named = (...names: readonly string[]): readonly RepositoryTask[] =>
+  names.map(name => ({ aliases: [], name }));
+
+// A task in each category
+const inEveryCategory = named(
+  'compile:a',
+  'lint:b',
+  'pack:c',
+  'test:d:e2e',
+  'test:e:fast',
+  'test:f:slow',
+  'typecheck:g',
+);
 
 describe.concurrent(miseAggregateTasks, () => {
   it('runs an aggregate turbo declares through its turbo namesake', ({ expect }) => {
@@ -26,7 +41,7 @@ describe.concurrent(miseAggregateTasks, () => {
   });
 
   it('leaves out an aggregate the repository defines itself', ({ expect }) => {
-    const tasks = miseAggregateTasks(new Set(['build', 'check']), ['check'], gtbCommand());
+    const tasks = miseAggregateTasks(new Set(['build', 'check']), named('check'), gtbCommand());
 
     expect(Object.keys(tasks)).toStrictEqual(['build']);
   });
@@ -38,5 +53,86 @@ describe.concurrent(miseAggregateTasks, () => {
 
     expect(Object.keys(tasks))
       .toStrictEqual(['build', 'build:ci', 'check', 'test:e2e', 'test:slow']);
+  });
+
+  // A repository's own task joins its aggregate by name, as turbo's leaves do
+  it('runs first the repository\'s tasks each category names', ({ expect }) => {
+    const repositoryTasks = named('lint:x', 'test:y:fast');
+
+    const tasks = miseAggregateTasks(new Set(['check']), repositoryTasks, gtbCommand());
+
+    expect(tasks).toHaveProperty(['check', 'depends'], ['lint:*', 'test:*:fast']);
+  });
+
+  it('leaves out an aggregate the repository runs by an alias', ({ expect }) => {
+    const repositoryTasks = [{ aliases: ['check'], name: faker.lorem.word() }];
+
+    const tasks = miseAggregateTasks(new Set(['build', 'check']), repositoryTasks, gtbCommand());
+
+    expect(Object.keys(tasks)).toStrictEqual(['build']);
+  });
+
+  // mise's glob reaches an alias without running the task behind it
+  it('leaves out a category only an alias fills', ({ expect }) => {
+    const repositoryTasks = [{ aliases: ['lint:x'], name: faker.lorem.word() }];
+
+    const tasks = miseAggregateTasks(new Set(['check']), repositoryTasks, gtbCommand());
+
+    expect(tasks).not.toHaveProperty(['check', 'depends']);
+  });
+
+  // mise fails a run whose depends glob matches no task
+  it('leaves out a category no task fills', ({ expect }) => {
+    const tasks = miseAggregateTasks(new Set(['check']), named('typecheck:x'), gtbCommand());
+
+    expect(tasks).toHaveProperty(['check', 'depends'], ['typecheck:*']);
+  });
+
+  it('gives an aggregate without members no depends', ({ expect }) => {
+    const tasks = miseAggregateTasks(new Set(['check']), [], gtbCommand());
+
+    expect(tasks).not.toHaveProperty(['check', 'depends']);
+  });
+
+  // A glob's * matches one segment of a task's name
+  it('leaves out a task with more segments than the category', ({ expect }) => {
+    const tasks = miseAggregateTasks(new Set(['check']), named('lint:x:y'), gtbCommand());
+
+    expect(tasks).not.toHaveProperty(['check', 'depends']);
+  });
+
+  it('generates an aggregate turbo lacks where the repository fills it', ({ expect }) => {
+    const tasks = miseAggregateTasks(new Set(), named('test:x:slow'), gtbCommand());
+
+    expect(tasks).toStrictEqual({
+      'build': { depends: ['test:*:slow'], description: 'Run the repository\'s build tasks' },
+      'test:slow': {
+        depends: ['test:*:slow'],
+        description: 'Run the repository\'s test:slow tasks',
+      },
+    });
+  });
+
+  it('gives build:ci the categories of check, compile and pack', ({ expect }) => {
+    const tasks = miseAggregateTasks(new Set(), inEveryCategory, gtbCommand());
+
+    expect(tasks).toHaveProperty(
+      ['build:ci', 'depends'],
+      ['compile:*', 'lint:*', 'pack:*', 'test:*:fast', 'typecheck:*'],
+    );
+  });
+
+  it('gives build every category', ({ expect }) => {
+    const tasks = miseAggregateTasks(new Set(), inEveryCategory, gtbCommand());
+
+    expect(tasks).toHaveProperty(['build', 'depends'], [
+      'compile:*',
+      'lint:*',
+      'pack:*',
+      'test:*:e2e',
+      'test:*:fast',
+      'test:*:slow',
+      'typecheck:*',
+    ]);
   });
 });
