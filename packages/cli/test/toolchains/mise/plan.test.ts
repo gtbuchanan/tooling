@@ -80,6 +80,7 @@ const NamesSchema = v.array(v.string());
 
 const TaskSchema = v.looseObject({
   depends: v.optional(NamesSchema),
+  depends_post: v.optional(NamesSchema),
   run: v.optional(v.string()),
 });
 
@@ -91,11 +92,14 @@ const runsOf = (content: string): Record<string, string | undefined> => {
   return Object.fromEntries(Object.entries(tasks).map(([name, { run }]) => [name, run]));
 };
 
-// Each task's depends, keyed by task name, from the fragment the findings write
-const dependsOf = (findings: readonly Finding[]): Record<string, readonly string[] | undefined> =>
+// Each task's `key` dependencies, keyed by task name, from the fragment the findings write
+const dependsOf = (
+  findings: readonly Finding[],
+  key: 'depends' | 'depends_post' = 'depends',
+): Record<string, readonly string[] | undefined> =>
   Object.fromEntries(findings.flatMap(finding => (finding.kind === 'write'
     ? Object.entries(v.parse(FragmentSchema, parseToml(finding.content)).tasks)
-        .map(([name, { depends }]) => [name, depends])
+        .map(([name, task]) => [name, task[key]])
     : [])));
 
 const parsedWrites = (findings: readonly Finding[]) =>
@@ -179,12 +183,12 @@ describe.concurrent(planMiseFragment, () => {
     expect(write).not.toHaveProperty(['runs', 'check']);
   });
 
-  it('runs the repository\'s tasks first in a turbo build', async ({ expect }) => {
+  it('runs the repository\'s tasks after turbo in a turbo build', async ({ expect }) => {
     const { root } = createRepo({ isTurboBuild: true });
 
     const findings = await plan(root, resolvedTasks('test:bats:fast'));
 
-    expect(dependsOf(findings)).toHaveProperty('check', ['test:*:fast']);
+    expect(dependsOf(findings, 'depends_post')).toHaveProperty('check', ['test:*:fast']);
   });
 
   // A repository without turbo gets the aggregates its own tasks fill

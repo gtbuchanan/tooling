@@ -59,13 +59,16 @@ describe.concurrent(miseAggregateTasks, () => {
       .toStrictEqual(['build', 'build:ci', 'check', 'test:e2e', 'test:slow']);
   });
 
-  // A repository's own task joins its aggregate by name, as turbo's leaves do
-  it('runs first the repository\'s tasks each category names', ({ expect }) => {
+  /*
+   * A repository's own task joins its aggregate by name, as turbo's leaves do,
+   * and runs once turbo has built what it might test
+   */
+  it('runs the repository\'s tasks each category names after turbo', ({ expect }) => {
     const repositoryTasks = named('lint:x', 'test:y:fast');
 
     const tasks = miseAggregateTasks(new Set(['check']), repositoryTasks, gtbCommand());
 
-    expect(tasks).toHaveProperty(['check', 'depends'], ['lint:*', 'test:*:fast']);
+    expect(tasks).toHaveProperty(['check', 'depends_post'], ['lint:*', 'test:*:fast']);
   });
 
   it('leaves out an aggregate the repository runs by an alias', ({ expect }) => {
@@ -82,27 +85,27 @@ describe.concurrent(miseAggregateTasks, () => {
 
     const tasks = miseAggregateTasks(new Set(['check']), repositoryTasks, gtbCommand());
 
-    expect(tasks).not.toHaveProperty(['check', 'depends']);
+    expect(tasks).not.toHaveProperty(['check', 'depends_post']);
   });
 
   // mise fails a run whose depends glob matches no task
   it('leaves out a category no task fills', ({ expect }) => {
     const tasks = miseAggregateTasks(new Set(['check']), named('typecheck:x'), gtbCommand());
 
-    expect(tasks).toHaveProperty(['check', 'depends'], ['typecheck:*']);
+    expect(tasks).toHaveProperty(['check', 'depends_post'], ['typecheck:*']);
   });
 
   it('gives an aggregate without members no depends', ({ expect }) => {
     const tasks = miseAggregateTasks(new Set(['check']), [], gtbCommand());
 
-    expect(tasks).not.toHaveProperty(['check', 'depends']);
+    expect(tasks).not.toHaveProperty(['check', 'depends_post']);
   });
 
   // A glob's * matches one segment of a task's name
   it('leaves out a task with more segments than the category', ({ expect }) => {
     const tasks = miseAggregateTasks(new Set(['check']), named('lint:x:y'), gtbCommand());
 
-    expect(tasks).not.toHaveProperty(['check', 'depends']);
+    expect(tasks).not.toHaveProperty(['check', 'depends_post']);
   });
 
   it('generates an aggregate turbo lacks where the repository fills it', ({ expect }) => {

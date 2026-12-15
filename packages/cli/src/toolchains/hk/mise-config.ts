@@ -26,6 +26,10 @@ export interface MiseTask {
    * The tasks, or task globs, mise runs first.
    */
   readonly depends?: readonly string[];
+  /**
+   * The tasks, or task globs, mise runs once the task's own `run` is done.
+   */
+  readonly depends_post?: readonly string[];
   readonly description: string;
   /**
    * The command, where the task runs one of its own.

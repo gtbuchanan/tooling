@@ -51,9 +51,17 @@ const aggregateTask = (
     return { depends, description: `Run the repository's ${name} tasks` };
   }
 
+  /*
+   * After turbo, since a repository's task may test what turbo builds: a
+   * tarball turbo packs, or a dist it compiles.
+   */
   return depends.length === 0
     ? { description: `Run turbo's ${name}`, run }
-    : { depends, description: `Run the repository's ${name} tasks, then turbo's`, run };
+    : {
+        depends_post: depends,
+        description: `Run turbo's ${name}, then the repository's ${name} tasks`,
+        run,
+      };
 };
 
 /**
