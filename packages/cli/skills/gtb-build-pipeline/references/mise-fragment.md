@@ -31,3 +31,26 @@ sync generates no aggregates and verify reports why, since any of them might
 shadow a task it couldn't see. On a machine without mise, sync and verify leave
 the fragment alone: nothing there can compute it, and CI, which installs mise,
 checks it.
+
+## The repository's own tasks in the mise aggregates
+
+Each aggregate also runs the repo's own mise tasks named into its categories,
+the way turbo's leaves are named: `check` takes `typecheck:*`, `lint:*` and
+`test:*:fast`, `test:slow` and `test:e2e` take `test:*:slow` and `test:*:e2e`,
+`build:ci` takes check's plus `compile:*` and `pack:*`, and `build` takes them
+all. A `test:bats:fast` task joins `check` with no registration. In a turbo
+build it runs after turbo's namesake, so it can test what turbo built, and
+without turbo an aggregate exists wherever the repo's tasks fill it.
+
+Sync emits a category only where a task matches it, since mise fails a run on a
+glob matching nothing, so deleting the last task in one is drift that verify
+reports. An `*` stands for one segment: `test:*:fast` doesn't reach
+`test:a:b:fast`. Verify also reports a repo task named like one turbo runs, such
+as its own `typecheck:ts`, which `check` would otherwise run twice.
+
+The fragment holds globs, which mise expands when the aggregate runs, so a task
+named into a category joins wherever mise can see it: a user's global config, a
+config above the repo, or a `*.local.toml`. A developer's own `lint:wip` joins
+their local `check` wherever a shared `lint:` task has the fragment carry
+`lint:*`; sync never emits a glob for a local task alone. CI has none of those
+configs, so it runs the repo's shared tasks alone.

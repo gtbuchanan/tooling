@@ -34,6 +34,13 @@ describe.concurrent(generateMiseFragment, () => {
     );
   });
 
+  it('writes a task\'s depends with no padding inside its brackets', ({ expect }) => {
+    const tasks = { check: { depends: ['lint:*', 'test:*:fast'], description: 'Check' } };
+
+    expect(generateMiseFragment(withoutHk, tasks))
+      .toContain('depends = ["lint:*", "test:*:fast"]\n');
+  });
+
   it('wires hk into mise in a repo with an hk config', ({ expect }) => {
     const parsed = parseToml(generateMiseFragment(withHk));
 

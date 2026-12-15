@@ -4,7 +4,7 @@ import { gtbCommand } from '#src/core/gtb-command.js';
 import { readProbe } from '#src/core/probe.js';
 import type { Finding, PlanContext } from '#src/tasks/toolchain.js';
 import type { MiseTask } from '#src/toolchains/hk/mise-config.js';
-import { turboAggregateTasks } from '#src/toolchains/mise/aggregates.js';
+import { miseAggregateTasks, sharedWithTurbo } from '#src/toolchains/mise/aggregates.js';
 import { generateMiseFragment, miseFragmentFileName } from '#src/toolchains/mise/fragment.js';
 import { miseTasks } from '#src/toolchains/mise/tasks.js';
 import { isTurboBuild } from '#src/toolchains/turbo/capabilities.js';
@@ -59,19 +59,14 @@ type Aggregates =
   }
   | { readonly kind: 'unknowable' };
 
-const noAggregates: Aggregates = { kind: 'known', problems: [], tasks: {} };
-
 /*
- * The aggregates turbo declares, as mise tasks running them, in a turbo build.
- * Until mise lists the repository's own tasks, any of them might share a name
- * with one, which a generated task would silently replace, so a failed listing
- * generates none.
+ * The mise aggregates: the repository's own tasks each collects, and in a
+ * turbo build the turbo namesake it runs. Until mise lists the repository's
+ * tasks, any aggregate might share a name with one, which a generated task
+ * would silently replace, so a failed listing generates none.
  */
 const aggregatesOf = (context: PlanContext): Aggregates => {
   const { discovery } = context;
-  if (!isTurboBuild(discovery)) {
-    return noAggregates;
-  }
   const listed = readProbe(discovery.root.probes, miseTasks);
   if (listed.kind === 'unavailable') {
     return { kind: 'unknowable' };
@@ -87,16 +82,21 @@ const aggregatesOf = (context: PlanContext): Aggregates => {
       tasks: {},
     };
   }
-  // mise runs a task by an alias too, so a generated task would take that name over
-  const repositoryTasks = listed.kind === 'resolved'
-    ? listed.tasks.flatMap(({ aliases, name }) => [name, ...aliases])
-    : [];
-  const declared = new Set(workspaceTasks(turboContextOf(context)).map(([key]) => key));
+  const repositoryTasks = listed.kind === 'resolved' ? listed.tasks : [];
+  const declared = isTurboBuild(discovery)
+    ? new Set(workspaceTasks(turboContextOf(context)).map(([key]) => key))
+    : new Set<string>();
+
+  const tasks = miseAggregateTasks(declared, repositoryTasks, gtbCommand(discovery.cli).join(' '));
 
   return {
     kind: 'known',
-    problems: [],
-    tasks: turboAggregateTasks(declared, repositoryTasks, gtbCommand(discovery.cli).join(' ')),
+    problems: sharedWithTurbo(declared, repositoryTasks, tasks).map(name => ({
+      kind: 'problem',
+      message: `${discovery.rootDir}: the mise task ${name} shares its name with a turbo task, ` +
+        'so the mise aggregates would run both — rename the mise task',
+    })),
+    tasks,
   };
 };
 
