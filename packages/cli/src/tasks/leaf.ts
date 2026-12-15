@@ -8,6 +8,18 @@ import type { LeafSite, Need } from '#src/tasks/needs.js';
 export const taskCommandName = 'task';
 
 /**
+ * A path a task reads or writes: relative to the directory the task runs in,
+ * or, as `{ root }`, relative to the workspace root, which each runner
+ * addresses its own way.
+ */
+export type TaskPath = string | { readonly root: string };
+
+/**
+ * A path relative to the workspace root, wherever the task runs.
+ */
+export const fromRoot = (rootPath: string): TaskPath => ({ root: rootPath });
+
+/**
  * The task a leaf runs, short of its edges: its needs carry those, so every
  * runner renders the same ones.
  */
@@ -28,8 +40,8 @@ export interface LeafTask {
    */
   readonly dependsOn?: never;
   readonly env?: readonly string[];
-  readonly inputs?: readonly string[];
-  readonly outputs?: readonly string[];
+  readonly inputs?: readonly TaskPath[];
+  readonly outputs?: readonly TaskPath[];
 }
 
 /**

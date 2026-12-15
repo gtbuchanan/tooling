@@ -1,6 +1,6 @@
 import { outDirGlob, skillsOutDirEntry } from '#src/core/dist-source.js';
 import { Aggregate } from '#src/tasks/aggregates.js';
-import type { Leaf } from '#src/tasks/leaf.js';
+import { type Leaf, fromRoot } from '#src/tasks/leaf.js';
 import { published } from '#src/toolchains/npm/capabilities.js';
 import { skills } from '#src/toolchains/skills/capabilities.js';
 import { skillsConfigFilename } from '#src/toolchains/skills/skills-config.js';
@@ -40,7 +40,7 @@ export const deploySkillsLeaf: Leaf = {
   /*
    * The root's own copy, for skills that can't move into a package: consumers
    * that read `<root>/skills/<name>/SKILL.md` never see a package's copy. Its
-   * inputs need no `$TURBO_ROOT$` prefix (a root task already runs there) and
+   * inputs need no `fromRoot` (a root task already runs there) and
    * no package-glob subtraction the way `//#lint:eslint` does — both globs are
    * rooted, so neither can reach a package's `skills/`.
    */
@@ -54,7 +54,7 @@ export const deploySkillsLeaf: Leaf = {
     }),
   },
   task: () => ({
-    inputs: [`$TURBO_ROOT$/${skillsConfigFilename}`, 'skills/**'],
+    inputs: [fromRoot(skillsConfigFilename), 'skills/**'],
     outputs: [],
   }),
 };

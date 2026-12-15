@@ -1,7 +1,14 @@
 import type { Leaf, LeafTask, TaskGraph } from '#src/tasks/leaf.js';
 import type { LeafSite, Need } from '#src/tasks/needs.js';
 import { turboDependsOn } from '#src/toolchains/turbo/needs.js';
-import { type TurboTask, rootTaskKey } from '#src/toolchains/turbo/task.js';
+import { type TurboTask, rootTaskKey, turboPath } from '#src/toolchains/turbo/task.js';
+
+// The leaf's task with its paths as turbo writes them
+const turboPaths = ({ inputs, outputs, ...task }: LeafTask): TurboTask => ({
+  ...task,
+  ...(inputs !== undefined && { inputs: inputs.map(turboPath) }),
+  ...(outputs !== undefined && { outputs: outputs.map(turboPath) }),
+});
 
 /*
  * A leaf declaring needs gets a dependsOn even where they render to nothing,
@@ -13,8 +20,8 @@ const withNeeds = (
   site: LeafSite,
   graph: TaskGraph,
 ): TurboTask => (needs === undefined
-  ? task
-  : { ...task, dependsOn: turboDependsOn(needs(graph), site, graph.discovery) });
+  ? turboPaths(task)
+  : { ...turboPaths(task), dependsOn: turboDependsOn(needs(graph), site, graph.discovery) });
 
 /**
  * The turbo task a leaf runs in a package, its needs rendered as its dependsOn.
