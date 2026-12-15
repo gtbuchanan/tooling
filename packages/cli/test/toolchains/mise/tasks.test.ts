@@ -19,8 +19,12 @@ const rootDir = (): string => `/${faker.lorem.word()}/${faker.lorem.word()}`;
 const taskName = (): string => `${faker.lorem.word()}:${faker.lorem.word()}`;
 
 // One task as `mise tasks --json` prints it, less the fields gtb never reads
-const taskJson = (name: string, source: string, isGlobal = false): Record<string, unknown> =>
-  ({ depends: [], global: isGlobal, hide: false, name, run: ['true'], source });
+const taskJson = (
+  name: string,
+  source: string,
+  { aliases = [], isGlobal = false }: { aliases?: readonly string[]; isGlobal?: boolean } = {},
+): Record<string, unknown> =>
+  ({ aliases, depends: [], global: isGlobal, hide: false, name, run: ['true'], source });
 
 const sourceAt = (dir: string, miseFiles: readonly string[]): ProbeSource =>
   ({ capabilities: new Set<Capability>(), dir, miseFiles });
@@ -86,12 +90,26 @@ describe.concurrent(interpretMiseTasks, () => {
 
     const result = interpretMiseTasks(exitedWith([taskJson(name, `${root}/mise.toml`)]), root);
 
-    expect(result).toStrictEqual({ kind: 'resolved', tasks: [{ name, source: 'mise.toml' }] });
+    expect(result).toStrictEqual({
+      kind: 'resolved',
+      tasks: [{ aliases: [], name, source: 'mise.toml' }],
+    });
+  });
+
+  // mise runs a task by any of its aliases, which a generated task would take over
+  it('lists a task with its aliases', ({ expect }) => {
+    const root = rootDir();
+    const aliases = [taskName(), taskName()];
+    const run = exitedWith([taskJson(taskName(), `${root}/mise.toml`, { aliases })]);
+
+    const result = interpretMiseTasks(run, root);
+
+    expect(result).toHaveProperty(['tasks', 0, 'aliases'], aliases);
   });
 
   it('leaves out a global task', ({ expect }) => {
     const root = rootDir();
-    const run = exitedWith([taskJson(taskName(), `${root}/mise.toml`, true)]);
+    const run = exitedWith([taskJson(taskName(), `${root}/mise.toml`, { isGlobal: true })]);
 
     const result = interpretMiseTasks(run, root);
 
@@ -127,8 +145,8 @@ describe.concurrent(interpretMiseTasks, () => {
     );
 
     expect(result).toHaveProperty('tasks', [
-      { name: 'check', source: 'mise-tasks/build' },
-      { name: 'test:fast', source: 'mise-tasks/build' },
+      { aliases: [], name: 'check', source: 'mise-tasks/build' },
+      { aliases: [], name: 'test:fast', source: 'mise-tasks/build' },
     ]);
   });
 });
@@ -186,7 +204,7 @@ describe.concurrent('miseTasks probe', () => {
 
     expect(miseTasks.collect(sourceAt(dir, ['mise.toml']))).toStrictEqual({
       kind: 'resolved',
-      tasks: [{ name: own, source: 'mise.toml' }],
+      tasks: [{ aliases: [], name: own, source: 'mise.toml' }],
     });
   });
 
@@ -199,7 +217,7 @@ describe.concurrent('miseTasks probe', () => {
 
     expect(miseTasks.collect(sourceAt(dir, ['mise.toml']))).toStrictEqual({
       kind: 'resolved',
-      tasks: [{ name: own, source: 'mise.toml' }],
+      tasks: [{ aliases: [], name: own, source: 'mise.toml' }],
     });
   });
 
@@ -213,7 +231,7 @@ describe.concurrent('miseTasks probe', () => {
 
     expect(miseTasks.collect(sourceAt(link, ['mise.toml']))).toStrictEqual({
       kind: 'resolved',
-      tasks: [{ name: own, source: 'mise.toml' }],
+      tasks: [{ aliases: [], name: own, source: 'mise.toml' }],
     });
   });
 });

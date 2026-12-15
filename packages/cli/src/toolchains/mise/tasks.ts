@@ -12,6 +12,10 @@ import { miseFragmentFileName } from '#src/toolchains/mise/fragment.js';
  * One task the repository defines for mise itself, wherever it does.
  */
 export interface MiseTask {
+  /**
+   * The other names mise runs it by.
+   */
+  readonly aliases: readonly string[];
   readonly name: string;
   /**
    * The file defining it, as a POSIX path relative to the root: a config
@@ -47,7 +51,10 @@ export type MiseRun =
     readonly stdout: string;
   };
 
+const NamesSchema = v.array(v.string());
+
 const TaskOutputSchema = v.array(v.looseObject({
+  aliases: NamesSchema,
   global: v.boolean(),
   name: v.string(),
   source: v.string(),
@@ -85,7 +92,11 @@ const readTasks = (stdout: string, rootDir: string): MiseTasks => {
 
   const tasks = result.output
     .filter(({ global }) => !global)
-    .map(({ name, source }) => ({ name, source: toPosixRelative(rootDir, source) }))
+    .map(({ aliases, name, source }) => ({
+      aliases,
+      name,
+      source: toPosixRelative(rootDir, source),
+    }))
     .filter(({ source }) => isWithin(source) && !source.endsWith('.local.toml'))
     .toSorted((left, right) => localeComparer(left.name, right.name));
 
@@ -175,7 +186,11 @@ const collectMiseTasks = ({ dir, miseFiles }: ProbeSource): MiseTasks => {
   return interpretMiseTasks(runMiseTasks(root), root);
 };
 
-const MiseTaskSchema = v.object({ name: v.string(), source: v.string() });
+const MiseTaskSchema = v.object({
+  aliases: NamesSchema,
+  name: v.string(),
+  source: v.string(),
+});
 
 const MiseTasksSchema = v.variant('kind', [
   v.object({ kind: v.literal('absent') }),

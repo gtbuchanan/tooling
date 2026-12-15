@@ -87,7 +87,10 @@ const aggregatesOf = (context: PlanContext): Aggregates => {
       tasks: {},
     };
   }
-  const repositoryTasks = listed.kind === 'resolved' ? listed.tasks.map(({ name }) => name) : [];
+  // mise runs a task by an alias too, so a generated task would take that name over
+  const repositoryTasks = listed.kind === 'resolved'
+    ? listed.tasks.flatMap(({ aliases, name }) => [name, ...aliases])
+    : [];
   const declared = new Set(workspaceTasks(turboContextOf(context)).map(([key]) => key));
 
   return {

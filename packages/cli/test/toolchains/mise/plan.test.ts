@@ -60,7 +60,7 @@ const createRepo = (
 };
 
 const resolvedTasks = (...names: readonly string[]): MiseTasks =>
-  ({ kind: 'resolved', tasks: names.map(name => ({ name, source: 'mise.toml' })) });
+  ({ kind: 'resolved', tasks: names.map(name => ({ aliases: [], name, source: 'mise.toml' })) });
 
 /*
  * Plans `root` with the mise task probe reporting `tasks`, since running mise
@@ -153,6 +153,18 @@ describe.concurrent(planMiseFragment, () => {
 
     expect(write).not.toHaveProperty(['runs', 'check']);
     expect(write).toHaveProperty(['runs', 'build'], 'pnpm exec gtb turbo run build');
+  });
+
+  it('leaves out an aggregate the repository runs by an alias', async ({ expect }) => {
+    const { root } = createRepo({ isTurboBuild: true });
+    const aliased: MiseTasks = {
+      kind: 'resolved',
+      tasks: [{ aliases: ['check'], name: build.packageName(), source: 'mise.toml' }],
+    };
+
+    const [write] = parsedWrites(await plan(root, aliased));
+
+    expect(write).not.toHaveProperty(['runs', 'check']);
   });
 
   // Nothing here can compute the fragment CI writes, so this machine checks none of it
