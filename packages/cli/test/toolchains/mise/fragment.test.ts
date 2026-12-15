@@ -47,6 +47,23 @@ describe.concurrent(generateMiseFragment, () => {
     });
   });
 
+  it('writes the tasks it is given', ({ expect }) => {
+    const tasks = { check: { description: 'Run turbo\'s check', run: 'gtb turbo run check' } };
+
+    const parsed = structuredClone(parseToml(generateMiseFragment(withoutHk, tasks)));
+
+    expect(parsed).toHaveProperty('tasks', tasks);
+  });
+
+  it('lists every task in name order', ({ expect }) => {
+    const task = { description: 'Run turbo\'s aggregate', run: 'gtb turbo run' };
+
+    const parsed = parseToml(generateMiseFragment(withHk, { 'build': task, 'test:slow': task }));
+
+    expect(Object.keys(parsed['tasks'] ?? {}))
+      .toStrictEqual(['build', 'hk:all', 'hk:base', 'test:slow']);
+  });
+
   it('leaves hk out of a repo without an hk config', ({ expect }) => {
     // Cloned into plain objects: smol-toml builds null-prototype tables
     const parsed = structuredClone(parseToml(generateMiseFragment(withoutHk)));

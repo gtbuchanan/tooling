@@ -1,5 +1,11 @@
 import { stringify } from 'smol-toml';
-import { type HkMiseInput, type MiseEntry, hkMiseConfig } from '#src/toolchains/hk/mise-config.js';
+import { localeComparer } from '#src/core/sort.js';
+import {
+  type HkMiseInput,
+  type MiseEntry,
+  type MiseTask,
+  hkMiseConfig,
+} from '#src/toolchains/hk/mise-config.js';
 
 /**
  * Where the generated mise fragment is written, as a POSIX path relative to
@@ -82,20 +88,24 @@ const renderTable = (name: string, entries: readonly MiseEntry[]): readonly stri
 
 /**
  * Generates the fully-owned mise fragment: the settings every repository using
- * gtb shares, and hk's where the repository configures hk. sync overwrites it
- * wholesale, so it never round-trips the hand-authored mise config.
+ * gtb shares, hk's where the repository configures hk, and the `tasks` other
+ * toolchains contribute. sync overwrites it wholesale, so it never round-trips
+ * the hand-authored mise config.
  */
 export const generateMiseFragment = (
   discovery: HkMiseInput,
+  tasks: Readonly<Record<string, MiseTask>> = {},
 ): string => {
   const hk = hkMiseConfig(discovery);
+  const allTasks = Object.fromEntries(Object.entries({ ...tasks, ...hk?.tasks })
+    .toSorted(([left], [right]) => localeComparer(left, right)));
   const sections = [
     header,
     renderEntry(minVersion),
     ...renderTable('env', [...env, ...(hk?.env ?? [])]),
     ...renderTable('hooks', hk?.hooks ?? []),
     ...renderTable('settings', settings),
-    ...(hk === undefined ? [] : [stringify({ tasks: hk.tasks }).trimEnd()]),
+    ...(Object.keys(allTasks).length === 0 ? [] : [stringify({ tasks: allTasks }).trimEnd()]),
   ];
 
   /*

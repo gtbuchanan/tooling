@@ -1,7 +1,15 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
+import { gtbCommand } from '#src/core/gtb-command.js';
+import { readProbe } from '#src/core/probe.js';
 import type { Finding, PlanContext } from '#src/tasks/toolchain.js';
+import type { MiseTask } from '#src/toolchains/hk/mise-config.js';
+import { turboAggregateTasks } from '#src/toolchains/mise/aggregates.js';
 import { generateMiseFragment, miseFragmentFileName } from '#src/toolchains/mise/fragment.js';
+import { miseTasks } from '#src/toolchains/mise/tasks.js';
+import { isTurboBuild } from '#src/toolchains/turbo/capabilities.js';
+import { workspaceTasks } from '#src/toolchains/turbo/config.js';
+import { turboContextOf } from '#src/toolchains/turbo/context.js';
 
 // Where gtb wrote the hk tasks before conf.d, loaded through an `includes` entry
 const legacyTasksFileName = 'mise.tasks.toml';
@@ -14,7 +22,7 @@ const planFragment = (filePath: string, content: string): readonly Finding[] => 
   if (!stats.isFile()) {
     return [{
       kind: 'problem',
-      message: `${filePath}: not a file — remove it so gtb sync can write the hk tasks`,
+      message: `${filePath}: not a file — remove it so gtb sync can write the mise fragment`,
     }];
   }
 
@@ -38,22 +46,82 @@ const planLegacyTasks = (filePath: string): readonly Finding[] =>
       }]
     : []);
 
+/*
+ * The aggregates the fragment carries, or `unknowable` on a machine without
+ * mise, which can't list the repository's tasks however the repository is
+ * fixed, so it can't compute the fragment CI writes either.
+ */
+type Aggregates =
+  | {
+    readonly kind: 'known';
+    readonly problems: readonly Finding[];
+    readonly tasks: Readonly<Record<string, MiseTask>>;
+  }
+  | { readonly kind: 'unknowable' };
+
+const noAggregates: Aggregates = { kind: 'known', problems: [], tasks: {} };
+
+/*
+ * The aggregates turbo declares, as mise tasks running them, in a turbo build.
+ * Until mise lists the repository's own tasks, any of them might share a name
+ * with one, which a generated task would silently replace, so a failed listing
+ * generates none.
+ */
+const aggregatesOf = (context: PlanContext): Aggregates => {
+  const { discovery } = context;
+  if (!isTurboBuild(discovery)) {
+    return noAggregates;
+  }
+  const listed = readProbe(discovery.root.probes, miseTasks);
+  if (listed.kind === 'unavailable') {
+    return { kind: 'unknowable' };
+  }
+  if (listed.kind === 'failed') {
+    return {
+      kind: 'known',
+      problems: [{
+        kind: 'problem',
+        message: `${discovery.rootDir}: gtb generates no mise aggregates until it can read the ` +
+          `repository's own mise tasks — ${listed.message}`,
+      }],
+      tasks: {},
+    };
+  }
+  // mise runs a task by an alias too, so a generated task would take that name over
+  const repositoryTasks = listed.kind === 'resolved'
+    ? listed.tasks.flatMap(({ aliases, name }) => [name, ...aliases])
+    : [];
+  const declared = new Set(workspaceTasks(turboContextOf(context)).map(([key]) => key));
+
+  return {
+    kind: 'known',
+    problems: [],
+    tasks: turboAggregateTasks(declared, repositoryTasks, gtbCommand(discovery.cli).join(' ')),
+  };
+};
+
 /**
  * Generates gtb's conf.d fragment. Only a repo configuring mise gets it,
  * whether or not it builds with gtb: an hk-only adopter runs gtb from mise's
  * `npm:` backend. mise loads conf.d without being asked, so a fragment in a
  * repo with no mise config would start configuring one.
  */
-export const planMiseFragment = ({ discovery }: PlanContext): readonly Finding[] => {
+export const planMiseFragment = (context: PlanContext): readonly Finding[] => {
+  const { discovery } = context;
   if (discovery.root.miseFiles.every(file => !file.endsWith('.toml'))) {
+    return [];
+  }
+  const aggregates = aggregatesOf(context);
+  if (aggregates.kind === 'unknowable') {
     return [];
   }
 
   return [
     ...planFragment(
       path.join(discovery.rootDir, miseFragmentFileName),
-      generateMiseFragment(discovery),
+      generateMiseFragment(discovery, aggregates.tasks),
     ),
+    ...aggregates.problems,
     ...planLegacyTasks(path.join(discovery.rootDir, legacyTasksFileName)),
   ];
 };
