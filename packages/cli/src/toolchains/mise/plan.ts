@@ -4,7 +4,7 @@ import { gtbCommand } from '#src/core/gtb-command.js';
 import { readProbe } from '#src/core/probe.js';
 import type { Finding, PlanContext } from '#src/tasks/toolchain.js';
 import type { MiseTask } from '#src/toolchains/hk/mise-config.js';
-import { turboAggregateTasks } from '#src/toolchains/mise/aggregates.js';
+import { miseAggregateTasks } from '#src/toolchains/mise/aggregates.js';
 import { generateMiseFragment, miseFragmentFileName } from '#src/toolchains/mise/fragment.js';
 import { miseTasks } from '#src/toolchains/mise/tasks.js';
 import { isTurboBuild } from '#src/toolchains/turbo/capabilities.js';
@@ -96,7 +96,7 @@ const aggregatesOf = (context: PlanContext): Aggregates => {
   return {
     kind: 'known',
     problems: [],
-    tasks: turboAggregateTasks(declared, repositoryTasks, gtbCommand(discovery.cli).join(' ')),
+    tasks: miseAggregateTasks(declared, repositoryTasks, gtbCommand(discovery.cli).join(' ')),
   };
 };
 

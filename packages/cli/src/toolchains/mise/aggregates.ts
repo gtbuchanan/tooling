@@ -22,7 +22,7 @@ const entryAggregates = [
  * fragment above the repository's file tasks, so a generated task of the
  * same name would silently replace the repository's.
  */
-export const turboAggregateTasks = (
+export const miseAggregateTasks = (
   declared: ReadonlySet<string>,
   repositoryTasks: readonly string[],
   gtb: string,
