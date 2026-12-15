@@ -1,4 +1,4 @@
-import { realpathSync } from 'node:fs';
+import { readdirSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'cross-spawn';
 import * as v from 'valibot';
@@ -80,9 +80,6 @@ const isWithin = (relative: string): boolean =>
 /*
  * mise lists every task the directory can run, so a user's global tasks and
  * tasks from a config above the root come along with the repository's own.
- * A machine's own overrides, which mise names `*.local.toml`, come along too
- * and never reach CI. Only the repository's shared tasks can collide with
- * what gtb generates for every machine.
  */
 const readTasks = (stdout: string, rootDir: string): MiseTasks => {
   const result = v.safeParse(TaskOutputSchema, parseJson(stdout));
@@ -97,7 +94,7 @@ const readTasks = (stdout: string, rootDir: string): MiseTasks => {
       name,
       source: toPosixRelative(rootDir, source),
     }))
-    .filter(({ source }) => isWithin(source) && !source.endsWith('.local.toml'))
+    .filter(({ source }) => isWithin(source))
     .toSorted((left, right) => localeComparer(left.name, right.name));
 
   return { kind: 'resolved', tasks };
@@ -126,34 +123,67 @@ export const interpretMiseTasks = (run: MiseRun, rootDir: string): MiseTasks => 
 
 /**
  * The config paths mise ignores for the probe: any the environment already
- * ignores, and gtb's fragment.
+ * ignores, and `paths`.
  */
-export const ignoredConfigPaths = (existing: string | undefined, fragment: string): string =>
-  (existing === undefined || existing === ''
-    ? fragment
-    : `${existing}${path.delimiter}${fragment}`);
+export const ignoredConfigPaths = (
+  existing: string | undefined,
+  paths: readonly string[],
+): string =>
+  [...(existing === undefined || existing === '' ? [] : [existing]), ...paths]
+    .join(path.delimiter);
 
 /**
- * The environment mise lists the tasks in: `env` with gtb's fragment ignored,
- * and without `MISE_ENV`, which loads one developer's or job's env-specific
- * config into a listing that decides a committed file.
+ * The environment mise lists the tasks in: `env` with `ignored` config paths
+ * ignored, and without `MISE_ENV`, which loads one developer's or job's
+ * env-specific config into a listing that decides a committed file.
  */
 export const miseProbeEnvironment = (
   { MISE_ENV: _env, ...env }: NodeJS.ProcessEnv,
-  dir: string,
+  ignored: readonly string[],
 ): NodeJS.ProcessEnv => ({
   ...env,
-  MISE_IGNORED_CONFIG_PATHS: ignoredConfigPaths(
-    env['MISE_IGNORED_CONFIG_PATHS'],
-    path.join(dir, miseFragmentFileName),
-  ),
+  MISE_IGNORED_CONFIG_PATHS: ignoredConfigPaths(env['MISE_IGNORED_CONFIG_PATHS'], ignored),
 });
 
-const runMiseTasks = (dir: string): MiseRun => {
+// The local configs mise reads by name, relative to the root
+const localConfigNames = [
+  '.config/mise.local.toml',
+  '.config/mise/config.local.toml',
+  '.mise.local.toml',
+  '.mise/config.local.toml',
+  'mise.local.toml',
+  'mise/config.local.toml',
+] as const;
+
+// The directories mise reads every config in, relative to the root
+const confDirectories = ['.config/mise/conf.d', '.mise/conf.d', 'mise/conf.d'] as const;
+
+const listFiles = (dir: string): readonly string[] => {
+  try {
+    return readdirSync(dir);
+  } catch {
+    return [];
+  }
+};
+
+/**
+ * The machine-local configs mise would read at `dir`, which mise names
+ * `*.local.toml`: each name mise reads, whether or not it exists, and those
+ * in a `conf.d`. They never reach CI, so the probe ignores them, which leaves
+ * the shared task a local one overrides in the listing.
+ */
+export const localMiseConfigs = (dir: string): readonly string[] => [
+  ...localConfigNames.map(name => path.join(dir, name)),
+  ...confDirectories.flatMap(confDir => listFiles(path.join(dir, confDir))
+    .filter(file => file.endsWith('.local.toml'))
+    .map(file => path.join(dir, confDir, file))),
+];
+
+const runMiseTasks = (dir: string, ignored: readonly string[]): MiseRun => {
   const result = spawnSync('mise', ['tasks', '--json', '--hidden'], {
     cwd: dir,
     encoding: 'utf8',
-    env: miseProbeEnvironment(process.env, dir),
+    env: miseProbeEnvironment(process.env, ignored),
   });
 
   if (result.error !== undefined) {
@@ -183,7 +213,9 @@ const collectMiseTasks = ({ dir, miseFiles }: ProbeSource): MiseTasks => {
   }
   const root = realpathSync.native(dir);
 
-  return interpretMiseTasks(runMiseTasks(root), root);
+  const fragment = path.join(root, miseFragmentFileName);
+
+  return interpretMiseTasks(runMiseTasks(root, [fragment, ...localMiseConfigs(root)]), root);
 };
 
 const MiseTaskSchema = v.object({

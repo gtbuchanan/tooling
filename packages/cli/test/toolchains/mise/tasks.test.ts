@@ -9,6 +9,7 @@ import {
   type MiseRun,
   ignoredConfigPaths,
   interpretMiseTasks,
+  localMiseConfigs,
   miseProbeEnvironment,
   miseTasks,
 } from '#src/toolchains/mise/tasks.js';
@@ -125,16 +126,6 @@ describe.concurrent(interpretMiseTasks, () => {
     expect(result).toStrictEqual({ kind: 'resolved', tasks: [] });
   });
 
-  // mise names a machine's own overrides *.local.toml, which never reach CI
-  it('leaves out a task from a local config', ({ expect }) => {
-    const root = rootDir();
-    const run = exitedWith([taskJson(taskName(), `${root}/.config/mise/config.local.toml`)]);
-
-    const result = interpretMiseTasks(run, root);
-
-    expect(result).toStrictEqual({ kind: 'resolved', tasks: [] });
-  });
-
   it('sorts the tasks by name', ({ expect }) => {
     const root = rootDir();
     const source = `${root}/mise-tasks/build`;
@@ -152,17 +143,19 @@ describe.concurrent(interpretMiseTasks, () => {
 });
 
 describe.concurrent(ignoredConfigPaths, () => {
-  it('ignores the fragment alone where nothing else is ignored', ({ expect }) => {
+  it('ignores the paths alone where nothing else is ignored', ({ expect }) => {
     const fragment = path.join(rootDir(), miseFragmentFileName);
+    const local = path.join(rootDir(), 'mise.local.toml');
 
-    expect(ignoredConfigPaths(undefined, fragment)).toBe(fragment);
+    expect(ignoredConfigPaths(undefined, [fragment, local]))
+      .toBe(`${fragment}${path.delimiter}${local}`);
   });
 
   it('keeps the paths the environment already ignores', ({ expect }) => {
     const existing = path.join(rootDir(), 'mise.toml');
     const fragment = path.join(rootDir(), miseFragmentFileName);
 
-    expect(ignoredConfigPaths(existing, fragment))
+    expect(ignoredConfigPaths(existing, [fragment]))
       .toBe(`${existing}${path.delimiter}${fragment}`);
   });
 });
@@ -170,20 +163,45 @@ describe.concurrent(ignoredConfigPaths, () => {
 describe.concurrent(miseProbeEnvironment, () => {
   // MISE_ENV loads one developer's or job's env-specific config
   it('drops MISE_ENV', ({ expect }) => {
-    const env = miseProbeEnvironment({ MISE_ENV: faker.lorem.word() }, rootDir());
+    const env = miseProbeEnvironment({ MISE_ENV: faker.lorem.word() }, []);
 
     expect(env).not.toHaveProperty('MISE_ENV');
   });
 
-  it('ignores gtb\'s fragment', ({ expect }) => {
+  it('ignores the paths it is given', ({ expect }) => {
+    const fragment = path.join(rootDir(), miseFragmentFileName);
+
+    const env = miseProbeEnvironment({}, [fragment]);
+
+    expect(env).toHaveProperty('MISE_IGNORED_CONFIG_PATHS', fragment);
+  });
+});
+
+describe.concurrent(localMiseConfigs, () => {
+  it('lists the local configs mise reads by name', ({ expect }) => {
     const dir = rootDir();
 
-    const env = miseProbeEnvironment({}, dir);
+    expect(localMiseConfigs(dir)).toContain(path.join(dir, 'mise.local.toml'));
+  });
 
-    expect(env).toHaveProperty(
-      'MISE_IGNORED_CONFIG_PATHS',
-      path.join(dir, miseFragmentFileName),
-    );
+  it('lists a local config in conf.d', ({ expect }) => {
+    const dir = createTempDir();
+    const confD = path.join(dir, '.config/mise/conf.d');
+    mkdirSync(confD, { recursive: true });
+    const local = path.join(confD, `${faker.lorem.word()}.local.toml`);
+    writeFileSync(local, '');
+
+    expect(localMiseConfigs(dir)).toContain(local);
+  });
+
+  it('leaves out a shared config in conf.d', ({ expect }) => {
+    const dir = createTempDir();
+    const confD = path.join(dir, '.config/mise/conf.d');
+    mkdirSync(confD, { recursive: true });
+    const shared = path.join(confD, `${faker.lorem.word()}.toml`);
+    writeFileSync(shared, '');
+
+    expect(localMiseConfigs(dir)).not.toContain(shared);
   });
 });
 
@@ -214,6 +232,19 @@ describe.concurrent('miseTasks probe', () => {
     const own = faker.lorem.word();
     writeFileSync(path.join(dir, 'mise.toml'), `[tasks.${own}]\nrun = "true"\n`);
     writeFileSync(path.join(dir, 'mise.local.toml'), `[tasks.${own}-local]\nrun = "true"\n`);
+
+    expect(miseTasks.collect(sourceAt(dir, ['mise.toml']))).toStrictEqual({
+      kind: 'resolved',
+      tasks: [{ aliases: [], name: own, source: 'mise.toml' }],
+    });
+  });
+
+  // mise lists only the local task, which would hide that the repository shares one by that name
+  it('reads a shared task past a local config overriding it', { tags: ['slow'] }, ({ expect }) => {
+    const dir = createTempDir();
+    const own = faker.lorem.word();
+    writeFileSync(path.join(dir, 'mise.toml'), `[tasks.${own}]\nrun = "true"\n`);
+    writeFileSync(path.join(dir, 'mise.local.toml'), `[tasks.${own}]\nrun = "false"\n`);
 
     expect(miseTasks.collect(sourceAt(dir, ['mise.toml']))).toStrictEqual({
       kind: 'resolved',
