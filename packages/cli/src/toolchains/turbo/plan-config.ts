@@ -1,10 +1,11 @@
 import { readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import * as v from 'valibot';
-import { isGtbBuild } from '#src/core/discovery.js';
+import { type WorkspaceDiscovery, isGtbBuild } from '#src/core/discovery.js';
 import { jsonContent, sortKeysDeep } from '#src/core/file-writer.js';
 import { UnknownRecord } from '#src/core/schemas.js';
 import { type Finding, type PlanContext, monorepoFlags } from '#src/tasks/toolchain.js';
+import { isTurboBuild } from '#src/toolchains/turbo/capabilities.js';
 import { type TurboJson, generateTurboJson } from '#src/toolchains/turbo/config.js';
 import { type TurboContext, turboContextOf } from '#src/toolchains/turbo/context.js';
 import { checkGenerateConfigs } from '#src/toolchains/turbo/generate-tasks.js';
@@ -124,18 +125,38 @@ const checkMonorepoFlags = (
       }];
 };
 
+/*
+ * A `turbo.json` at a gtb build's root is sync's own. Once the root stops
+ * depending on turbo, sync stops updating it, which would otherwise go
+ * unexplained while the file drifts from the task graph.
+ */
+const leftoverTurboJson = (discovery: WorkspaceDiscovery): readonly Finding[] => {
+  const { rootDir } = discovery;
+  const isPresent = (): boolean =>
+    statSync(path.join(rootDir, 'turbo.json'), { throwIfNoEntry: false })?.isFile() === true;
+
+  return isGtbBuild(discovery) && isPresent()
+    ? [{
+        kind: 'problem',
+        message: `${rootDir}: turbo.json is gtb's, but the root doesn't depend on turbo — ` +
+          'add turbo to its devDependencies, or delete turbo.json',
+      }]
+    : [];
+};
+
 /**
  * The root `turbo.json`, which gtb generates whole from `turbo` where the
  * caller already built it, and the rules over the package configurations its
  * generate tasks need, which only a hand edit satisfies. A repo that doesn't
- * build with gtb gets neither.
+ * build with gtb and turbo gets neither, and a gtb build still holding a
+ * `turbo.json` without turbo is told why it no longer updates.
  */
 export const planTurbo = (
   context: PlanContext,
   turbo: TurboContext = turboContextOf(context),
 ): readonly Finding[] => {
-  if (!isGtbBuild(context.discovery)) {
-    return [];
+  if (!isTurboBuild(context.discovery)) {
+    return leftoverTurboJson(context.discovery);
   }
 
   const state = readTurboState(context, turbo);

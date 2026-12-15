@@ -8,8 +8,11 @@ Turborepo to call via generated `package.json` scripts.
 ## Install
 
 ```sh
-pnpm add -D @gtbuchanan/cli
+pnpm add -D @gtbuchanan/cli turbo
 ```
+
+`turbo` is an optional peer: `gtb sync` generates `turbo.json` and the
+package scripts only where the root depends on it.
 
 ## Usage
 

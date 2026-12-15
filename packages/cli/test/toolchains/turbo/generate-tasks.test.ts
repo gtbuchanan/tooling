@@ -47,7 +47,7 @@ const createGenerateProject = async (options: GenerateProjectOptions): Promise<G
 
   if (options.singlePackage === true) {
     writeJson(root, 'package.json', {
-      devDependencies: { '@gtbuchanan/cli': build.semverRange() },
+      devDependencies: { '@gtbuchanan/cli': build.semverRange(), 'turbo': build.semverRange() },
       name: build.packageName(),
       scripts,
       version: '0.0.0',
@@ -64,7 +64,7 @@ const createGenerateProject = async (options: GenerateProjectOptions): Promise<G
 
   writeFileSync(path.join(root, 'pnpm-workspace.yaml'), "packages:\n  - 'packages/*'\n");
   writeJson(root, 'package.json', {
-    devDependencies: { '@gtbuchanan/cli': build.semverRange() },
+    devDependencies: { '@gtbuchanan/cli': build.semverRange(), 'turbo': build.semverRange() },
     name: build.packageName(),
     private: true,
   });

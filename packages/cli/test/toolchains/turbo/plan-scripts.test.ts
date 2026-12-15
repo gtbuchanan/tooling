@@ -24,6 +24,7 @@ interface Root {
 const createRoot = (
   scripts: Record<string, string> = {},
   hasCliDependency = true,
+  hasTurboDependency = true,
 ): Root => {
   const root = createTempDir();
   writeFileSync(path.join(root, 'pnpm-workspace.yaml'), 'linkWorkspacePackages: true\n');
@@ -33,6 +34,7 @@ const createRoot = (
     devDependencies: {
       ...(hasCliDependency && { '@gtbuchanan/cli': build.semverRange() }),
       '@gtbuchanan/eslint-config': build.semverRange(),
+      ...(hasTurboDependency && { turbo: build.semverRange() }),
     },
     name,
     scripts,
@@ -56,6 +58,7 @@ const createMonorepo = (
     devDependencies: {
       '@gtbuchanan/cli': build.semverRange(),
       ...(isRootLinted && { '@gtbuchanan/eslint-config': build.semverRange() }),
+      'turbo': build.semverRange(),
     },
     name,
     private: true,
@@ -282,6 +285,12 @@ describe.concurrent(planScripts, () => {
 
   it('plans nothing in a repo that does not build with gtb', async ({ expect }) => {
     const { root } = createRoot({}, false);
+
+    await expect(plan(root)).resolves.toStrictEqual([]);
+  });
+
+  it('plans nothing in a gtb build that does not depend on turbo', async ({ expect }) => {
+    const { root } = createRoot({}, true, false);
 
     await expect(plan(root)).resolves.toStrictEqual([]);
   });

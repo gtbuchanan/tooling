@@ -1,6 +1,6 @@
 import { statSync } from 'node:fs';
 import path from 'node:path';
-import { type WorkspaceDiscovery, isGtbBuild } from '#src/core/discovery.js';
+import type { WorkspaceDiscovery } from '#src/core/discovery.js';
 import { readProbe } from '#src/core/probe.js';
 import type { Finding, PlanContext } from '#src/tasks/toolchain.js';
 import { cargoWorkspace } from '#src/toolchains/rust/capabilities.js';
@@ -10,6 +10,7 @@ import {
   readCargoManifest,
 } from '#src/toolchains/rust/manifest.js';
 import { type CargoMetadata, cargoMetadata } from '#src/toolchains/rust/metadata.js';
+import { isTurboBuild } from '#src/toolchains/turbo/capabilities.js';
 
 const problem = (message: string): Finding => ({ kind: 'problem', message });
 
@@ -73,11 +74,11 @@ const virtualWorkspace = ({ root, rootDir }: WorkspaceDiscovery): readonly Findi
 
 /**
  * Flags a root Cargo workspace turbo can't run, where gtb builds the
- * workspace. Each fix is an edit only the author can make, so each is a
+ * workspace with turbo. Each fix is an edit only the author can make, so each is a
  * problem rather than a write.
  */
 export const planCargoWorkspace = ({ discovery }: PlanContext): readonly Finding[] => {
-  if (!isGtbBuild(discovery)) {
+  if (!isTurboBuild(discovery)) {
     return [];
   }
 

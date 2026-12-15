@@ -9,6 +9,7 @@ import type {
 import type { PlanContext } from '#src/tasks/toolchain.js';
 import { cargoWorkspace } from '#src/toolchains/rust/capabilities.js';
 import { planTestScripts } from '#src/toolchains/rust/plan.js';
+import { turboDependency } from '#src/toolchains/turbo/capabilities.js';
 import { makeDiscovery, makePackage } from '#test/helpers.js';
 
 const contextOf = (discovery: WorkspaceDiscovery): PlanContext =>
@@ -28,7 +29,7 @@ describe.concurrent(planTestScripts, () => {
     const pkg = testingPackage();
     const discovery = makeDiscovery(
       [pkg, makePackage()],
-      { capabilities: new Set([cargoWorkspace]), cli: gtbBuilt },
+      { capabilities: new Set([cargoWorkspace, turboDependency]), cli: gtbBuilt },
     );
     const messages = planTestScripts(contextOf(discovery))
       .map(finding => (finding.kind === 'problem' ? finding.message : finding.path));
@@ -45,11 +46,21 @@ describe.concurrent(planTestScripts, () => {
   it('flags nothing when test is ignored', ({ expect }) => {
     const discovery = makeDiscovery(
       [testingPackage(), makePackage()],
-      { capabilities: new Set([cargoWorkspace]), cli: gtbBuilt },
+      { capabilities: new Set([cargoWorkspace, turboDependency]), cli: gtbBuilt },
     );
 
     expect(planTestScripts({ ...contextOf(discovery), ignored: new Set(['test']) }))
       .toStrictEqual([]);
+  });
+
+  // Without turbo, nothing runs `test` under `check` for the script to clash with
+  it('flags nothing in a gtb build that does not depend on turbo', ({ expect }) => {
+    const discovery = makeDiscovery(
+      [testingPackage(), makePackage()],
+      { capabilities: new Set([cargoWorkspace]), cli: gtbBuilt },
+    );
+
+    expect(planTestScripts(contextOf(discovery))).toStrictEqual([]);
   });
 
   // An hk-only adopter has no generated turbo.json for the script to clash in
