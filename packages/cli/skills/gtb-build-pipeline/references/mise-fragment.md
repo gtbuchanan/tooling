@@ -23,9 +23,9 @@ mise ranks the fragment above a repo's file tasks (`mise-tasks/` and the like)
 and below its `mise.toml`, so a generated task would silently replace a file
 task of the same name. Sync therefore lists the repo's own tasks with
 `mise tasks`, gtb's fragment ignored, and generates no aggregate under a name
-the repo defines anywhere. Only tracked files count, with `MISE_ENV` unset, so
-a `mise.local.toml` or an env-specific config can't make the committed fragment
-differ between machines. A repo wanting its own `check`, one adding `hk:all`
+the repo defines anywhere. A machine's own `*.local.toml` doesn't count, and
+`MISE_ENV` is unset, so neither a local override nor an env-specific config can
+make the committed fragment differ between machines. A repo wanting its own `check`, one adding `hk:all`
 say, defines it and gtb steps aside. Where mise runs but can't list the tasks,
 sync generates no aggregates and verify reports why, since any of them might
 shadow a task it couldn't see. On a machine without mise, sync and verify leave

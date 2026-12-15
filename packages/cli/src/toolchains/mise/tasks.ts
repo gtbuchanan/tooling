@@ -72,7 +72,9 @@ const isWithin = (relative: string): boolean =>
 /*
  * mise lists every task the directory can run, so a user's global tasks and
  * tasks from a config above the root come along with the repository's own.
- * Only the repository's own can collide with what gtb generates there.
+ * A machine's own overrides, which mise names `*.local.toml`, come along too
+ * and never reach CI. Only the repository's shared tasks can collide with
+ * what gtb generates for every machine.
  */
 const readTasks = (stdout: string, rootDir: string): MiseTasks => {
   const result = v.safeParse(TaskOutputSchema, parseJson(stdout));
@@ -83,7 +85,7 @@ const readTasks = (stdout: string, rootDir: string): MiseTasks => {
   const tasks = result.output
     .filter(({ global }) => !global)
     .map(({ name, source }) => ({ name, source: toPosixRelative(rootDir, source) }))
-    .filter(({ source }) => isWithin(source))
+    .filter(({ source }) => isWithin(source) && !source.endsWith('.local.toml'))
     .toSorted((left, right) => localeComparer(left.name, right.name));
 
   return { kind: 'resolved', tasks };
@@ -132,28 +134,6 @@ export const miseProbeEnvironment = (
   ),
 });
 
-/**
- * `tasks` less any defined in a file git doesn't track, where `tracked`
- * lists the root's tracked files, or every task where there is no listing.
- * An untracked config, such as `mise.local.toml`, is one machine's: a task
- * there would make the committed fragment differ from machine to machine.
- */
-export const keepTracked = (
-  tasks: MiseTasks,
-  tracked: ReadonlySet<string> | undefined,
-): MiseTasks => (tracked !== undefined && tasks.kind === 'resolved'
-  ? { ...tasks, tasks: tasks.tasks.filter(({ source }) => tracked.has(source)) }
-  : tasks);
-
-// The root's tracked files as POSIX paths, or nothing where git can't list them
-const listTracked = (dir: string): ReadonlySet<string> | undefined => {
-  const result = spawnSync('git', ['ls-files', '-z'], { cwd: dir, encoding: 'utf8' });
-
-  return result.error === undefined && result.status === 0
-    ? new Set(result.stdout.split('\0').filter(file => file !== ''))
-    : undefined;
-};
-
 const runMiseTasks = (dir: string): MiseRun => {
   const result = spawnSync('mise', ['tasks', '--json', '--hidden'], {
     cwd: dir,
@@ -185,7 +165,7 @@ const collectMiseTasks = ({ dir, miseFiles }: ProbeSource): MiseTasks => {
   }
   const root = realpathSync.native(dir);
 
-  return keepTracked(interpretMiseTasks(runMiseTasks(root), root), listTracked(root));
+  return interpretMiseTasks(runMiseTasks(root), root);
 };
 
 const MiseTaskSchema = v.object({ name: v.string(), source: v.string() });

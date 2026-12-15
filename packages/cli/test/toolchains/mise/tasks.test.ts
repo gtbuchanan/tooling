@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { faker } from '@faker-js/faker';
@@ -8,10 +7,8 @@ import type { ProbeSource } from '#src/core/probe.js';
 import { miseFragmentFileName } from '#src/toolchains/mise/fragment.js';
 import {
   type MiseRun,
-  type MiseTasks,
   ignoredConfigPaths,
   interpretMiseTasks,
-  keepTracked,
   miseProbeEnvironment,
   miseTasks,
 } from '#src/toolchains/mise/tasks.js';
@@ -101,6 +98,16 @@ describe.concurrent(interpretMiseTasks, () => {
     expect(result).toStrictEqual({ kind: 'resolved', tasks: [] });
   });
 
+  // mise names a machine's own overrides *.local.toml, which never reach CI
+  it('leaves out a task from a local config', ({ expect }) => {
+    const root = rootDir();
+    const run = exitedWith([taskJson(taskName(), `${root}/.config/mise/config.local.toml`)]);
+
+    const result = interpretMiseTasks(run, root);
+
+    expect(result).toStrictEqual({ kind: 'resolved', tasks: [] });
+  });
+
   it('sorts the tasks by name', ({ expect }) => {
     const root = rootDir();
     const source = `${root}/mise-tasks/build`;
@@ -153,25 +160,6 @@ describe.concurrent(miseProbeEnvironment, () => {
   });
 });
 
-const resolvedFrom = (...sources: readonly string[]): MiseTasks =>
-  ({ kind: 'resolved', tasks: sources.map(source => ({ name: taskName(), source })) });
-
-describe.concurrent(keepTracked, () => {
-  it('leaves out a task from a file git does not track', ({ expect }) => {
-    const tasks = resolvedFrom('mise.toml', 'mise.local.toml');
-
-    const kept = keepTracked(tasks, new Set(['mise.toml']));
-
-    expect(kept).toHaveProperty(['tasks', 'length'], 1);
-  });
-
-  it('keeps every task where git lists nothing to compare', ({ expect }) => {
-    const tasks = resolvedFrom('mise.toml', 'mise.local.toml');
-
-    expect(keepTracked(tasks, undefined)).toStrictEqual(tasks);
-  });
-});
-
 describe.concurrent('miseTasks probe', () => {
   it('skips mise where the root holds no mise config', ({ expect }) => {
     const source = sourceAt(rootDir(), ['mise.lock']);
@@ -194,13 +182,11 @@ describe.concurrent('miseTasks probe', () => {
   });
 
   // A machine-local config would otherwise change the committed fragment per machine
-  it('leaves out a task from a config git does not track', { tags: ['slow'] }, ({ expect }) => {
+  it('leaves out a task from a local config', { tags: ['slow'] }, ({ expect }) => {
     const dir = createTempDir();
     const own = faker.lorem.word();
     writeFileSync(path.join(dir, 'mise.toml'), `[tasks.${own}]\nrun = "true"\n`);
     writeFileSync(path.join(dir, 'mise.local.toml'), `[tasks.${own}-local]\nrun = "true"\n`);
-    execFileSync('git', ['init', '--quiet'], { cwd: dir });
-    execFileSync('git', ['add', 'mise.toml'], { cwd: dir });
 
     expect(miseTasks.collect(sourceAt(dir, ['mise.toml']))).toStrictEqual({
       kind: 'resolved',
