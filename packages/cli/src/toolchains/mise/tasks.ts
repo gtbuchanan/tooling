@@ -116,17 +116,49 @@ export const ignoredConfigPaths = (existing: string | undefined, fragment: strin
     ? fragment
     : `${existing}${path.delimiter}${fragment}`);
 
+/**
+ * The environment mise lists the tasks in: `env` with gtb's fragment ignored,
+ * and without `MISE_ENV`, which loads one developer's or job's env-specific
+ * config into a listing that decides a committed file.
+ */
+export const miseProbeEnvironment = (
+  { MISE_ENV: _env, ...env }: NodeJS.ProcessEnv,
+  dir: string,
+): NodeJS.ProcessEnv => ({
+  ...env,
+  MISE_IGNORED_CONFIG_PATHS: ignoredConfigPaths(
+    env['MISE_IGNORED_CONFIG_PATHS'],
+    path.join(dir, miseFragmentFileName),
+  ),
+});
+
+/**
+ * `tasks` less any defined in a file git doesn't track, where `tracked`
+ * lists the root's tracked files, or every task where there is no listing.
+ * An untracked config, such as `mise.local.toml`, is one machine's: a task
+ * there would make the committed fragment differ from machine to machine.
+ */
+export const keepTracked = (
+  tasks: MiseTasks,
+  tracked: ReadonlySet<string> | undefined,
+): MiseTasks => (tracked !== undefined && tasks.kind === 'resolved'
+  ? { ...tasks, tasks: tasks.tasks.filter(({ source }) => tracked.has(source)) }
+  : tasks);
+
+// The root's tracked files as POSIX paths, or nothing where git can't list them
+const listTracked = (dir: string): ReadonlySet<string> | undefined => {
+  const result = spawnSync('git', ['ls-files', '-z'], { cwd: dir, encoding: 'utf8' });
+
+  return result.error === undefined && result.status === 0
+    ? new Set(result.stdout.split('\0').filter(file => file !== ''))
+    : undefined;
+};
+
 const runMiseTasks = (dir: string): MiseRun => {
   const result = spawnSync('mise', ['tasks', '--json', '--hidden'], {
     cwd: dir,
     encoding: 'utf8',
-    env: {
-      ...process.env,
-      MISE_IGNORED_CONFIG_PATHS: ignoredConfigPaths(
-        process.env['MISE_IGNORED_CONFIG_PATHS'],
-        path.join(dir, miseFragmentFileName),
-      ),
-    },
+    env: miseProbeEnvironment(process.env, dir),
   });
 
   if (result.error !== undefined) {
@@ -153,7 +185,7 @@ const collectMiseTasks = ({ dir, miseFiles }: ProbeSource): MiseTasks => {
   }
   const root = realpathSync.native(dir);
 
-  return interpretMiseTasks(runMiseTasks(root), root);
+  return keepTracked(interpretMiseTasks(runMiseTasks(root), root), listTracked(root));
 };
 
 const MiseTaskSchema = v.object({ name: v.string(), source: v.string() });
