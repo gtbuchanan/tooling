@@ -208,6 +208,18 @@ describe.concurrent(planMiseFragment, () => {
     expect(findings).toStrictEqual([expect.objectContaining({ changes: ['out of date'] })]);
   });
 
+  it('reports a repository task named like a task turbo declares', async ({ expect }) => {
+    const { root } = createRepo({ isTurboBuild: true });
+
+    const findings = await plan(root, resolvedTasks('lint:eslint'));
+
+    expect(findings).toContainEqual({
+      kind: 'problem',
+      message: `${root}: the mise task lint:eslint shares its name with a turbo task, so ` +
+        'the mise aggregates would run both — rename the mise task',
+    });
+  });
+
   // Nothing here can compute the fragment CI writes, so this machine checks none of it
   it('plans nothing where mise is unavailable', async ({ expect }) => {
     const { root } = createRepo();

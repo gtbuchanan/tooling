@@ -1,6 +1,10 @@
 import { faker } from '@faker-js/faker';
 import { describe, it } from 'vitest';
-import { type RepositoryTask, miseAggregateTasks } from '#src/toolchains/mise/aggregates.js';
+import {
+  type RepositoryTask,
+  miseAggregateTasks,
+  sharedWithTurbo,
+} from '#src/toolchains/mise/aggregates.js';
 
 const gtbCommand = (): string => `${faker.lorem.word()} ${faker.lorem.word()}`;
 
@@ -134,5 +138,22 @@ describe.concurrent(miseAggregateTasks, () => {
       'test:*:slow',
       'typecheck:*',
     ]);
+  });
+});
+
+describe.concurrent(sharedWithTurbo, () => {
+  it('lists a task the repository and turbo both define', ({ expect }) => {
+    expect(sharedWithTurbo(new Set(['typecheck:ts']), named('typecheck:ts')))
+      .toStrictEqual(['typecheck:ts']);
+  });
+
+  it('lists a task turbo declares only at the root', ({ expect }) => {
+    expect(sharedWithTurbo(new Set(['//#lint:eslint']), named('lint:eslint')))
+      .toStrictEqual(['lint:eslint']);
+  });
+
+  // An aggregate never runs it, so nothing runs it twice
+  it('leaves out a task no aggregate collects', ({ expect }) => {
+    expect(sharedWithTurbo(new Set(['generate:x']), named('generate:x'))).toStrictEqual([]);
   });
 });

@@ -15,8 +15,10 @@ import { rootTaskKey } from '#src/toolchains/turbo/task.js';
 const checkCategories = ['lint:*', 'test:*:fast', 'typecheck:*'] as const;
 const buildCiCategories = [...checkCategories, 'compile:*', 'pack:*'] as const;
 
+const everyCategory = [...buildCiCategories, 'test:*:e2e', 'test:*:slow'] as const;
+
 const aggregateCategories: Readonly<Record<string, readonly string[]>> = {
-  [Aggregate.build]: [...buildCiCategories, 'test:*:e2e', 'test:*:slow'],
+  [Aggregate.build]: everyCategory,
   [Aggregate.buildCi]: buildCiCategories,
   [Aggregate.check]: checkCategories,
   [Aggregate.testE2e]: ['test:*:e2e'],
@@ -88,3 +90,16 @@ export const miseAggregateTasks = (
         : [[name, aggregateTask(name, depends, run)] as const];
     }));
 };
+
+/**
+ * The repository's tasks an aggregate collects that turbo declares too, as a
+ * package task or the root's own `//#` task: the aggregate would run each
+ * twice, once through its `depends` and once through turbo.
+ */
+export const sharedWithTurbo = (
+  declared: ReadonlySet<string>,
+  repositoryTasks: readonly RepositoryTask[],
+): readonly string[] => repositoryTasks
+  .map(({ name }) => name)
+  .filter(name => declared.has(name) || declared.has(rootTaskKey(name)))
+  .filter(name => everyCategory.some(glob => isNamedBy(glob, name)));
