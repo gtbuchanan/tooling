@@ -146,12 +146,13 @@ describe.concurrent(planMiseFragment, () => {
     expect(write).toHaveProperty(['runs', 'check'], 'pnpm exec gtb turbo run check');
   });
 
-  it('leaves out an aggregate the repository defines itself', async ({ expect }) => {
+  it('leaves out only the aggregates the repository defines itself', async ({ expect }) => {
     const { root } = createRepo({ isTurboBuild: true });
 
     const [write] = parsedWrites(await plan(root, resolvedTasks('check')));
 
     expect(write).not.toHaveProperty(['runs', 'check']);
+    expect(write).toHaveProperty(['runs', 'build'], 'pnpm exec gtb turbo run build');
   });
 
   it('reports mise tasks it cannot read and mirrors no aggregate', async ({ expect }) => {
