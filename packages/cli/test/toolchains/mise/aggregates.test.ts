@@ -144,19 +144,41 @@ describe.concurrent(miseAggregateTasks, () => {
   });
 });
 
+// The repository's tasks turbo runs too, past the aggregates gtb would generate
+const shared = (
+  declared: ReadonlySet<string>,
+  repositoryTasks: readonly RepositoryTask[],
+): readonly string[] => sharedWithTurbo(
+  declared,
+  repositoryTasks,
+  miseAggregateTasks(declared, repositoryTasks, gtbCommand()),
+);
+
 describe.concurrent(sharedWithTurbo, () => {
   it('lists a task the repository and turbo both define', ({ expect }) => {
-    expect(sharedWithTurbo(new Set(['typecheck:ts']), named('typecheck:ts')))
+    expect(shared(new Set(['check', 'typecheck:ts']), named('typecheck:ts')))
       .toStrictEqual(['typecheck:ts']);
   });
 
   it('lists a task turbo declares only at the root', ({ expect }) => {
-    expect(sharedWithTurbo(new Set(['//#lint:eslint']), named('lint:eslint')))
+    expect(shared(new Set(['//#check', '//#lint:eslint']), named('lint:eslint')))
       .toStrictEqual(['lint:eslint']);
   });
 
   // An aggregate never runs it, so nothing runs it twice
   it('leaves out a task no aggregate collects', ({ expect }) => {
-    expect(sharedWithTurbo(new Set(['generate:x']), named('generate:x'))).toStrictEqual([]);
+    expect(shared(new Set(['check', 'generate:x']), named('generate:x'))).toStrictEqual([]);
+  });
+
+  // Only an aggregate gtb generates with turbo's run would run it twice
+  it('leaves out a task only the repository\'s own aggregates collect', ({ expect }) => {
+    const declared = new Set(['build', 'build:ci', 'check', 'lint:eslint']);
+    const repositoryTasks = named('build', 'build:ci', 'check', 'lint:eslint');
+
+    expect(shared(declared, repositoryTasks)).toStrictEqual([]);
+  });
+
+  it('leaves out a task an aggregate turbo lacks collects', ({ expect }) => {
+    expect(shared(new Set(['lint:eslint']), named('lint:eslint'))).toStrictEqual([]);
   });
 });

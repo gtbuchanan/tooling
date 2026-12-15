@@ -87,14 +87,16 @@ const aggregatesOf = (context: PlanContext): Aggregates => {
     ? new Set(workspaceTasks(turboContextOf(context)).map(([key]) => key))
     : new Set<string>();
 
+  const tasks = miseAggregateTasks(declared, repositoryTasks, gtbCommand(discovery.cli).join(' '));
+
   return {
     kind: 'known',
-    problems: sharedWithTurbo(declared, repositoryTasks).map(name => ({
+    problems: sharedWithTurbo(declared, repositoryTasks, tasks).map(name => ({
       kind: 'problem',
       message: `${discovery.rootDir}: the mise task ${name} shares its name with a turbo task, ` +
         'so the mise aggregates would run both — rename the mise task',
     })),
-    tasks: miseAggregateTasks(declared, repositoryTasks, gtbCommand(discovery.cli).join(' ')),
+    tasks,
   };
 };
 

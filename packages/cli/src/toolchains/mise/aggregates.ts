@@ -100,14 +100,21 @@ export const miseAggregateTasks = (
 };
 
 /**
- * The repository's tasks an aggregate collects that turbo declares too, as a
- * package task or the root's own `//#` task: the aggregate would run each
- * twice, once through its `depends` and once through turbo.
+ * The repository's tasks one of `aggregates` collects that turbo declares
+ * too, as a package task or the root's own `//#` task: the aggregate would
+ * run each twice, once as a member and once through turbo.
  */
 export const sharedWithTurbo = (
   declared: ReadonlySet<string>,
   repositoryTasks: readonly RepositoryTask[],
-): readonly string[] => repositoryTasks
-  .map(({ name }) => name)
-  .filter(name => declared.has(name) || declared.has(rootTaskKey(name)))
-  .filter(name => everyCategory.some(glob => isNamedBy(glob, name)));
+  aggregates: Readonly<Record<string, MiseTask>>,
+): readonly string[] => {
+  // Only an aggregate running turbo runs its members a second time
+  const collected = Object.values(aggregates)
+    .flatMap(({ depends_post: members = [], run }) => (run === undefined ? [] : members));
+
+  return repositoryTasks
+    .map(({ name }) => name)
+    .filter(name => declared.has(name) || declared.has(rootTaskKey(name)))
+    .filter(name => collected.some(glob => isNamedBy(glob, name)));
+};
