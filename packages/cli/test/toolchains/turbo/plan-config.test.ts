@@ -163,6 +163,17 @@ describe.concurrent(planTurbo, () => {
 
     await expect(plan(root)).resolves.toStrictEqual([]);
   });
+
+  it('reports a turbo.json left in a gtb build without turbo', async ({ expect }) => {
+    const { root, turboPath } = createRoot(true, false);
+    writeFileSync(turboPath, '{}\n');
+
+    await expect(plan(root)).resolves.toStrictEqual([{
+      kind: 'problem',
+      message: `${root}: turbo.json is gtb's, but the root doesn't depend on turbo — ` +
+        'add turbo to its devDependencies, or delete turbo.json',
+    }]);
+  });
 });
 
 const writeCargoWorkspace = (root: string): void => {
