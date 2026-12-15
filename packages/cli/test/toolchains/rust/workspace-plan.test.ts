@@ -8,6 +8,7 @@ import type { Finding, PlanContext } from '#src/tasks/toolchain.js';
 import { cargoWorkspace } from '#src/toolchains/rust/capabilities.js';
 import { type CargoMetadata, cargoMetadata } from '#src/toolchains/rust/metadata.js';
 import { planCargoWorkspace } from '#src/toolchains/rust/workspace-plan.js';
+import { turboDependency } from '#src/toolchains/turbo/capabilities.js';
 import { createTempDir, makeDiscovery, monorepoOf } from '#test/helpers.js';
 
 const gtbBuilt: CliSource = { kind: 'dependency', packageManager: 'pnpm' };
@@ -15,6 +16,7 @@ const gtbBuilt: CliSource = { kind: 'dependency', packageManager: 'pnpm' };
 interface RootOptions {
   readonly cli?: CliSource;
   readonly hasLockfile?: boolean;
+  readonly hasTurboDependency?: boolean;
   readonly manifest: string;
   /**
    * What the cargo metadata probe collected (defaults to what cargo reports
@@ -29,7 +31,7 @@ interface RootOptions {
  * detect from it.
  */
 const rootWith = (options: RootOptions): PlanContext => {
-  const { cli = gtbBuilt, hasLockfile = true, manifest } = options;
+  const { cli = gtbBuilt, hasLockfile = true, hasTurboDependency = true, manifest } = options;
   const rootDir = createTempDir();
   writeFileSync(path.join(rootDir, 'Cargo.toml'), manifest);
   if (hasLockfile) {
@@ -40,7 +42,10 @@ const rootWith = (options: RootOptions): PlanContext => {
     (isVirtual ? { crates: [], kind: 'resolved', targetDirectory: rootDir } : { kind: 'absent' });
   const discovery: WorkspaceDiscovery = {
     ...makeDiscovery(monorepoOf(), {
-      capabilities: new Set(isVirtual ? [cargoWorkspace] : []),
+      capabilities: new Set([
+        ...(isVirtual ? [cargoWorkspace] : []),
+        ...(hasTurboDependency ? [turboDependency] : []),
+      ]),
       cli,
       probes: new Map([[cargoMetadata, metadata]]),
     }),
@@ -99,6 +104,17 @@ describe.concurrent(planCargoWorkspace, () => {
     const manifest = `[package]\nname = "${build.packageName()}"\nversion = "0.1.0"\n`;
 
     expect(planCargoWorkspace(rootWith({ manifest }))).toStrictEqual([]);
+  });
+
+  // Without turbo, nothing reads the Cargo layout these findings are about
+  it('flags nothing in a gtb build that does not depend on turbo', ({ expect }) => {
+    const context = rootWith({
+      hasLockfile: false,
+      hasTurboDependency: false,
+      manifest: '[workspace]\nmembers = ["crates/*"]\n',
+    });
+
+    expect(planCargoWorkspace(context)).toStrictEqual([]);
   });
 
   // An hk-only adopter has no generated turbo.json turning turbo's Cargo support on
