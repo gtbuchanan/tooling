@@ -10,6 +10,7 @@ import type {
   Report,
   ReportKind,
   TaskGraph,
+  TaskPath,
 } from '#src/tasks/leaf.js';
 import { publishingCommands } from '#src/tasks/publishing.js';
 
@@ -121,7 +122,7 @@ export interface CommandOverride {
    * The files the command leaves for turbo to cache and restore, replacing
    * the task's own. Without them a cache hit replays the log alone.
    */
-  readonly outputs?: readonly string[];
+  readonly outputs?: readonly TaskPath[];
   /**
    * The package it applies in, as turbo names it in its graph.
    */

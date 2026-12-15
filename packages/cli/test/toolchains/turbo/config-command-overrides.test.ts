@@ -1,6 +1,7 @@
 import * as build from '@gtbuchanan/test-utils/builders';
 import { describe, it } from 'vitest';
 import type { WorkspaceDiscovery } from '#src/core/discovery.js';
+import { fromRoot } from '#src/tasks/leaf.js';
 import type { CommandOverride, TurboSettings } from '#src/tasks/toolchain.js';
 import { coverageCodecovUploadLeaf } from '#src/toolchains/codecov/leaves.js';
 import { generateTurboJson } from '#src/toolchains/turbo/config.js';
@@ -51,12 +52,13 @@ describe.concurrent('generateTurboJson (command overrides)', () => {
   });
 
   it('declares the outputs an override leaves', ({ expect }) => {
-    const outputs = [`$TURBO_ROOT$/target/release/${build.packageName()}`];
-    const override = { ...overrideOf(), outputs };
+    const binary = `target/release/${build.packageName()}`;
+    const override = { ...overrideOf(), outputs: [fromRoot(binary), 'out/**'] };
 
     const result = generateTurboJson(turboContext(leaflessDiscovery(), settingsWith(override)));
 
-    expect(result.tasks[`${override.package}#lint`]).toHaveProperty('outputs', outputs);
+    expect(result.tasks[`${override.package}#lint`])
+      .toHaveProperty('outputs', [`$TURBO_ROOT$/${binary}`, 'out/**']);
   });
 
   // An upload stays uncached, so every run reports to Codecov

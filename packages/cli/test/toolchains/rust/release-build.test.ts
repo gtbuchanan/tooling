@@ -2,6 +2,7 @@ import path from 'node:path';
 import * as build from '@gtbuchanan/test-utils/builders';
 import { describe, it } from 'vitest';
 import type { WorkspaceDiscovery } from '#src/core/discovery.js';
+import { fromRoot } from '#src/tasks/leaf.js';
 import { cargoWorkspace } from '#src/toolchains/rust/capabilities.js';
 import { type CargoMetadata, type Crate, cargoMetadata } from '#src/toolchains/rust/metadata.js';
 import { releaseBuildOverrides } from '#src/toolchains/rust/release-build.js';
@@ -35,11 +36,11 @@ describe.concurrent(releaseBuildOverrides, () => {
   it('builds a binary crate for release, caching its binary', ({ expect }) => {
     const name = build.packageName();
     const binary = build.packageName();
-    const file = `$TURBO_ROOT$/target/release/${binary}`;
+    const file = `target/release/${binary}`;
 
     expect(releaseBuildOverrides(workspaceOf([{ binaries: [binary], name }]))).toStrictEqual([{
       command: releaseBuild(name),
-      outputs: [file, `${file}.exe`],
+      outputs: [fromRoot(file), fromRoot(`${file}.exe`)],
       package: name,
       task: 'build',
     }]);
@@ -50,10 +51,10 @@ describe.concurrent(releaseBuildOverrides, () => {
     const discovery = workspaceOf([{ binaries: ['first', 'second'], name }]);
 
     expect(releaseBuildOverrides(discovery)).toHaveProperty([0, 'outputs'], [
-      '$TURBO_ROOT$/target/release/first',
-      '$TURBO_ROOT$/target/release/first.exe',
-      '$TURBO_ROOT$/target/release/second',
-      '$TURBO_ROOT$/target/release/second.exe',
+      fromRoot('target/release/first'),
+      fromRoot('target/release/first.exe'),
+      fromRoot('target/release/second'),
+      fromRoot('target/release/second.exe'),
     ]);
   });
 
@@ -75,7 +76,7 @@ describe.concurrent(releaseBuildOverrides, () => {
 
     expect(releaseBuildOverrides(discovery)).toHaveProperty(
       [0, 'outputs', 0],
-      '$TURBO_ROOT$/dist/target/release/bin',
+      fromRoot('dist/target/release/bin'),
     );
   });
 

@@ -1,27 +1,28 @@
 import path from 'node:path';
 import type { WorkspaceDiscovery } from '#src/core/discovery.js';
 import { readProbe } from '#src/core/probe.js';
+import { type TaskPath, fromRoot } from '#src/tasks/leaf.js';
 import type { CommandOverride } from '#src/tasks/toolchain.js';
 import { type Crate, cargoMetadata } from '#src/toolchains/rust/metadata.js';
 
 /*
- * The target directory as turbo addresses it, from the repository root, or
- * none where it sits outside the repository, which turbo can't cache from.
+ * The target directory as a POSIX path from the repository root, or none
+ * where it sits outside the repository, which a runner can't cache from.
  */
-const turboTargetDirectory = (rootDir: string, targetDirectory: string): string | undefined => {
+const rootTargetDirectory = (rootDir: string, targetDirectory: string): string | undefined => {
   const relative = path.relative(rootDir, targetDirectory);
   const isOutside = relative === '..' || relative.startsWith(`..${path.sep}`) ||
     path.isAbsolute(relative);
 
-  return isOutside ? undefined : path.posix.join('$TURBO_ROOT$', ...relative.split(path.sep));
+  return isOutside ? undefined : path.posix.join(...relative.split(path.sep));
 };
 
 // Each binary as cargo writes it on every platform: bare, and with Windows' `.exe`
-const binaryOutputs = (releaseDir: string, binaries: readonly string[]): readonly string[] =>
+const binaryOutputs = (releaseDir: string, binaries: readonly string[]): readonly TaskPath[] =>
   binaries.flatMap((binary) => {
     const file = path.posix.join(releaseDir, binary);
 
-    return [file, `${file}.exe`];
+    return [fromRoot(file), fromRoot(`${file}.exe`)];
   });
 
 const releaseBuild = (releaseDir: string, { binaries, name }: Crate): CommandOverride => ({
@@ -52,7 +53,7 @@ export const releaseBuildOverrides = ({
     return [];
   }
 
-  const targetDir = turboTargetDirectory(rootDir, metadata.targetDirectory);
+  const targetDir = rootTargetDirectory(rootDir, metadata.targetDirectory);
   if (targetDir === undefined) {
     return [];
   }

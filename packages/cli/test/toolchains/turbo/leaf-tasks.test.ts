@@ -1,7 +1,7 @@
 import { faker } from '@faker-js/faker';
 import { describe, it } from 'vitest';
 import { createTaskGraph } from '#src/tasks/graph.js';
-import type { Leaf } from '#src/tasks/leaf.js';
+import { type Leaf, fromRoot } from '#src/tasks/leaf.js';
 import { eslint } from '#src/toolchains/eslint/capabilities.js';
 import { pklSource } from '#src/toolchains/pkl/capabilities.js';
 import { leafTasks } from '#src/toolchains/turbo/leaf-tasks.js';
@@ -91,6 +91,26 @@ describe.concurrent('leafTasks', () => {
     expect(tasks).toStrictEqual([
       ['//#lint:eslint', { dependsOn: ['^transit'], outputs: ['root'] }],
     ]);
+  });
+
+  it('writes an input relative to the root from turbo\'s root', ({ expect }) => {
+    const file = `${faker.lorem.word()}.json`;
+    const leaf: Leaf = { ...pklLeaf, task: () => ({ inputs: [fromRoot(file), 'src/**'] }) };
+    const discovery = makeDiscovery([makePackage({ capabilities: new Set([pklSource]) })]);
+
+    const tasks = leafTasks([leaf], createTaskGraph([leaf], discovery));
+
+    expect(tasks).toStrictEqual([['check:pkl', { inputs: [`$TURBO_ROOT$/${file}`, 'src/**'] }]]);
+  });
+
+  it('writes an output relative to the root from turbo\'s root', ({ expect }) => {
+    const file = faker.lorem.word();
+    const leaf: Leaf = { ...pklLeaf, task: () => ({ outputs: [fromRoot(file)] }) };
+    const discovery = makeDiscovery([makePackage({ capabilities: new Set([pklSource]) })]);
+
+    const tasks = leafTasks([leaf], createTaskGraph([leaf], discovery));
+
+    expect(tasks).toStrictEqual([['check:pkl', { outputs: [`$TURBO_ROOT$/${file}`] }]]);
   });
 
   it('declares an empty dependsOn for needs that render to nothing', ({ expect }) => {

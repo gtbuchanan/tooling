@@ -1,7 +1,7 @@
 import path from 'node:path';
 import type { WorkspaceDiscovery } from '#src/core/discovery.js';
 import { Aggregate } from '#src/tasks/aggregates.js';
-import type { Leaf } from '#src/tasks/leaf.js';
+import { type Leaf, fromRoot } from '#src/tasks/leaf.js';
 import { type Need, sourceNeeds } from '#src/tasks/needs.js';
 import { eslint } from '#src/toolchains/eslint/capabilities.js';
 import { eslintCache, findingsLog, findingsReport } from '#src/toolchains/eslint/paths.js';
@@ -91,7 +91,7 @@ export const lintEslintLeaf: Leaf = {
   reports: [findingsReport],
   task: () => ({
     inputs: [
-      '$TURBO_ROOT$/eslint.config.*',
+      fromRoot('eslint.config.*'),
       'bin/**',
       'src/**',
       'test/**',

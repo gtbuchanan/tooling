@@ -8,7 +8,7 @@ import { toTurboGlobs } from '#src/tasks/turbo-globs.js';
 import { type TaskEntry, aggregateTasks } from '#src/toolchains/turbo/aggregates.js';
 import type { TurboContext } from '#src/toolchains/turbo/context.js';
 import { leafTasks, leafTurboTask } from '#src/toolchains/turbo/leaf-tasks.js';
-import type { TurboTask } from '#src/toolchains/turbo/task.js';
+import { type TurboTask, turboPath } from '#src/toolchains/turbo/task.js';
 import { buildInclude } from '#src/toolchains/typescript/layout.js';
 
 /**
@@ -99,7 +99,12 @@ export const workspaceTasks = ({ graph, settings }: TurboContext): readonly Task
     ...undeclared,
     ...overrides.map(({ command, outputs, package: pkg, task }): TaskEntry => [
       `${pkg}#${task}`,
-      { cache: true, ...byName.get(task), command, ...(outputs !== undefined && { outputs }) },
+      {
+        cache: true,
+        ...byName.get(task),
+        command,
+        ...(outputs !== undefined && { outputs: outputs.map(turboPath) }),
+      },
     ]),
   ];
 };

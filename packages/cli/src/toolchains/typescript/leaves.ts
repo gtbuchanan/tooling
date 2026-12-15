@@ -5,7 +5,7 @@ import {
   skillsOutDirEntry,
 } from '#src/core/dist-source.js';
 import { Aggregate } from '#src/tasks/aggregates.js';
-import type { Leaf, LeafTask, TaskGraph } from '#src/tasks/leaf.js';
+import { type Leaf, type LeafTask, type TaskGraph, fromRoot } from '#src/tasks/leaf.js';
 import { type Need, sourceNeeds } from '#src/tasks/needs.js';
 import { toTurboGlobs } from '#src/tasks/turbo-globs.js';
 import { published } from '#src/toolchains/npm/capabilities.js';
@@ -29,7 +29,7 @@ export const typecheckTsLeaf: Leaf = {
    * artifact side — workspace packages export TypeScript source in-workspace,
    * so the root type-checks against sources without waiting on a compile.
    *
-   * The inputs need no `$TURBO_ROOT$` prefix (a root task already runs there)
+   * The inputs need no `fromRoot` (a root task already runs there)
    * and no package-glob subtraction: `toTurboGlobs` expands `*` and `.*` to
    * root-level file patterns rather than recursive ones, and the named
    * directories are the root's own.
@@ -54,7 +54,7 @@ export const typecheckTsLeaf: Leaf = {
   },
   task: () => ({
     inputs: [
-      '$TURBO_ROOT$/tsconfig.base.json',
+      fromRoot('tsconfig.base.json'),
       ...typeCheckInclude.flatMap(toTurboGlobs),
       'tsconfig.json',
       'tsconfig.*.json',
@@ -98,8 +98,8 @@ export const compileNeeds: readonly Need[] = [
  */
 export const compileTask = (graph: TaskGraph, configInputs: readonly string[]): LeafTask => ({
   inputs: [
-    '$TURBO_ROOT$/tsconfig.base.json',
-    '$TURBO_ROOT$/tsconfig.build.json',
+    fromRoot('tsconfig.base.json'),
+    fromRoot('tsconfig.build.json'),
     ...buildInclude.flatMap(toTurboGlobs),
     'tsconfig.build.json',
     ...configInputs,

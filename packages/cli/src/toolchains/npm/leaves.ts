@@ -1,6 +1,6 @@
 import { outDirGlob, packNpmOutDirEntries } from '#src/core/dist-source.js';
 import { Aggregate } from '#src/tasks/aggregates.js';
-import type { Leaf } from '#src/tasks/leaf.js';
+import { type Leaf, fromRoot } from '#src/tasks/leaf.js';
 import type { Need } from '#src/tasks/needs.js';
 import { published } from '#src/toolchains/npm/capabilities.js';
 import { compileSkillsLeaf } from '#src/toolchains/skills/leaves.js';
@@ -36,8 +36,8 @@ export const packNpmLeaf: Leaf = {
      * them.
      */
     inputs: [
-      '$TURBO_ROOT$/LICENSE',
-      '$TURBO_ROOT$/package.json',
+      fromRoot('LICENSE'),
+      fromRoot('package.json'),
       'LICENSE',
       'README.md',
       'package.json',
