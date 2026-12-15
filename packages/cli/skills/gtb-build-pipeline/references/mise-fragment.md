@@ -51,5 +51,6 @@ as its own `typecheck:ts`, which `check` would otherwise run twice.
 The fragment holds globs, which mise expands when the aggregate runs, so a task
 named into a category joins wherever mise can see it: a user's global config, a
 config above the repo, or a `*.local.toml`. A developer's own `lint:wip` joins
-their local `check`. CI has none of those, so it runs the repo's shared tasks
-alone.
+their local `check` wherever a shared `lint:` task has the fragment carry
+`lint:*`; sync never emits a glob for a local task alone. CI has none of those
+configs, so it runs the repo's shared tasks alone.
