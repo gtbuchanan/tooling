@@ -1,9 +1,9 @@
 ---
-'@gtbuchanan/cli': minor
+'@gtbuchanan/cli': major
 ---
 
 Generate turbo config only where the root depends on turbo
 
-`gtb sync` and `gtb verify` now leave `turbo.json` and the package scripts
-alone in a repository that builds with gtb but doesn't depend on `turbo`, the
-CLI's optional peer. To keep them, add `turbo` to the root `devDependencies`.
+In a repository that builds with gtb but doesn't depend on `turbo`, `gtb sync`
+no longer maintains `turbo.json` or the package scripts. Add `turbo` to the
+root `devDependencies` to keep them.
