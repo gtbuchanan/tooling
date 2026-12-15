@@ -46,12 +46,20 @@ const planLegacyTasks = (filePath: string): readonly Finding[] =>
       }]
     : []);
 
-interface Aggregates {
-  readonly problems: readonly Finding[];
-  readonly tasks: Readonly<Record<string, MiseTask>>;
-}
+/*
+ * The aggregates the fragment carries, or `unknowable` on a machine without
+ * mise, which can't list the repository's tasks however the repository is
+ * fixed, so it can't compute the fragment CI writes either.
+ */
+type Aggregates =
+  | {
+    readonly kind: 'known';
+    readonly problems: readonly Finding[];
+    readonly tasks: Readonly<Record<string, MiseTask>>;
+  }
+  | { readonly kind: 'unknowable' };
 
-const noAggregates: Aggregates = { problems: [], tasks: {} };
+const noAggregates: Aggregates = { kind: 'known', problems: [], tasks: {} };
 
 /*
  * The aggregates turbo declares, as mise tasks running them, in a turbo build.
@@ -65,8 +73,12 @@ const aggregatesOf = (context: PlanContext): Aggregates => {
     return noAggregates;
   }
   const listed = readProbe(discovery.root.probes, miseTasks);
+  if (listed.kind === 'unavailable') {
+    return { kind: 'unknowable' };
+  }
   if (listed.kind === 'failed') {
     return {
+      kind: 'known',
       problems: [{
         kind: 'problem',
         message: `${discovery.rootDir}: gtb generates no mise aggregates until it can read the ` +
@@ -79,6 +91,7 @@ const aggregatesOf = (context: PlanContext): Aggregates => {
   const declared = new Set(workspaceTasks(turboContextOf(context)).map(([key]) => key));
 
   return {
+    kind: 'known',
     problems: [],
     tasks: turboAggregateTasks(declared, repositoryTasks, gtbCommand(discovery.cli).join(' ')),
   };
@@ -96,6 +109,9 @@ export const planMiseFragment = (context: PlanContext): readonly Finding[] => {
     return [];
   }
   const aggregates = aggregatesOf(context);
+  if (aggregates.kind === 'unknowable') {
+    return [];
+  }
 
   return [
     ...planFragment(

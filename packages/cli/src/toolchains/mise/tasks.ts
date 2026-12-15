@@ -24,13 +24,15 @@ export interface MiseTask {
  * What `mise tasks` reported about the repository's own tasks.
  *
  * - `absent`: the root holds no mise config, so mise never ran.
- * - `failed`: mise couldn't run or refused, with why.
+ * - `failed`: mise ran but couldn't list the tasks, with why.
  * - `resolved`: the tasks the repository defines, sorted by name.
+ * - `unavailable`: mise couldn't start, as on a machine without it.
  */
 export type MiseTasks =
   | { readonly kind: 'absent' }
   | { readonly kind: 'failed'; readonly message: string }
-  | { readonly kind: 'resolved'; readonly tasks: readonly MiseTask[] };
+  | { readonly kind: 'resolved'; readonly tasks: readonly MiseTask[] }
+  | { readonly kind: 'unavailable'; readonly message: string };
 
 /**
  * How a `mise tasks` run ended: never started, or exited with a code.
@@ -92,7 +94,7 @@ const readTasks = (stdout: string, rootDir: string): MiseTasks => {
  */
 export const interpretMiseTasks = (run: MiseRun, rootDir: string): MiseTasks => {
   if (run.kind === 'unspawned') {
-    return { kind: 'failed', message: `mise tasks could not run: ${run.message}` };
+    return { kind: 'unavailable', message: `mise could not start: ${run.message}` };
   }
 
   if (run.code === 0) {
@@ -160,6 +162,7 @@ const MiseTasksSchema = v.variant('kind', [
   v.object({ kind: v.literal('absent') }),
   v.object({ kind: v.literal('failed'), message: v.string() }),
   v.object({ kind: v.literal('resolved'), tasks: v.array(MiseTaskSchema) }),
+  v.object({ kind: v.literal('unavailable'), message: v.string() }),
 ]);
 
 /**

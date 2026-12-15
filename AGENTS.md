@@ -229,7 +229,8 @@ command (ported from the old `mise-tasks/` bash: CI `check` vs local
   (`toolchains/mise/aggregates.ts`). conf.d outranks a repository's file
   tasks, so it skips any name the `miseTasks` probe
   (`toolchains/mise/tasks.ts`) lists as the repository's own, and a probe
-  that fails generates none and reports why.
+  that fails generates none and reports why. On a machine without mise
+  the plan leaves the fragment alone, since it can't compute it there.
 - **gtb resolution.** mise tasks run outside pnpm (no `node_modules/.bin`
   on PATH), so the task resolves `gtb` per repo shape: self-hosted →
   `pnpm run gtb`; depends on `@gtbuchanan/cli` → `pnpm exec gtb`; neither

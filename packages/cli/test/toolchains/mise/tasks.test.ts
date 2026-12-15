@@ -28,13 +28,14 @@ const exitedWith = (tasks: readonly Record<string, unknown>[]): MiseRun =>
   ({ code: 0, kind: 'exited', stderr: '', stdout: JSON.stringify(tasks) });
 
 describe.concurrent(interpretMiseTasks, () => {
-  it('reports mise that could not start', ({ expect }) => {
+  // A machine without mise can't list the tasks, which no fix in the repository changes
+  it('reports mise that could not start as unavailable', ({ expect }) => {
     const message = faker.lorem.sentence();
 
     const result = interpretMiseTasks({ kind: 'unspawned', message }, rootDir());
 
     expect(result)
-      .toStrictEqual({ kind: 'failed', message: `mise tasks could not run: ${message}` });
+      .toStrictEqual({ kind: 'unavailable', message: `mise could not start: ${message}` });
   });
 
   it('reports a failed run with its exit code and what mise printed', ({ expect }) => {

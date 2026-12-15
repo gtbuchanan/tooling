@@ -24,6 +24,8 @@ and below its `mise.toml`, so a generated task would silently replace a file
 task of the same name. Sync therefore lists the repo's own tasks with
 `mise tasks`, gtb's fragment ignored, and generates no aggregate under a name
 the repo defines anywhere. A repo wanting its own `check`, one adding `hk:all`
-say, defines it and gtb steps aside. Where mise can't list the tasks, sync
-generates no aggregates and verify reports why, since any of them might shadow
-a task it couldn't see.
+say, defines it and gtb steps aside. Where mise runs but can't list the tasks,
+sync generates no aggregates and verify reports why, since any of them might
+shadow a task it couldn't see. On a machine without mise, sync and verify leave
+the fragment alone: nothing there can compute it, and CI, which installs mise,
+checks it.

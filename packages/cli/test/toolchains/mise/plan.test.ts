@@ -155,6 +155,14 @@ describe.concurrent(planMiseFragment, () => {
     expect(write).toHaveProperty(['runs', 'build'], 'pnpm exec gtb turbo run build');
   });
 
+  // Nothing here can compute the fragment CI writes, so this machine checks none of it
+  it('plans nothing in a turbo build where mise is unavailable', async ({ expect }) => {
+    const { root } = createRepo({ isTurboBuild: true });
+    const unavailable: MiseTasks = { kind: 'unavailable', message: build.packageName() };
+
+    await expect(plan(root, unavailable)).resolves.toStrictEqual([]);
+  });
+
   it('reports mise tasks it cannot read and mirrors no aggregate', async ({ expect }) => {
     const { root } = createRepo({ isTurboBuild: true });
     const failure: MiseTasks = { kind: 'failed', message: build.packageName() };
