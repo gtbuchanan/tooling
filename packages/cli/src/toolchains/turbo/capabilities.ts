@@ -4,11 +4,13 @@ import { type WorkspaceDiscovery, isGtbBuild } from '#src/core/discovery.js';
 /**
  * Depends on turbo, which is what runs the `turbo.json` and package scripts
  * gtb generates: an optional peer of the CLI, so a repository opts into
- * turbo by declaring it.
+ * turbo by declaring it in any field the package manager installs. A peer
+ * dependency installs nothing at the root, so it doesn't count.
  */
 export const turboDependency: Capability = {
-  detect: ({ manifest: { dependencies = {}, devDependencies = {} } }) =>
-    Object.hasOwn(dependencies, 'turbo') || Object.hasOwn(devDependencies, 'turbo'),
+  detect: ({ manifest }) =>
+    [manifest.dependencies, manifest.devDependencies, manifest.optionalDependencies]
+      .some(field => field !== undefined && Object.hasOwn(field, 'turbo')),
   name: 'turbo',
 };
 

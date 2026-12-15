@@ -13,7 +13,9 @@ const discoverWith = (manifest: Record<string, unknown>) => {
 };
 
 describe.concurrent('turboDependency', () => {
-  it.for(['dependencies', 'devDependencies'])('holds where turbo is in %s', (field, { expect }) => {
+  const installedFields = ['dependencies', 'devDependencies', 'optionalDependencies'];
+
+  it.for(installedFields)('holds where turbo is in %s', (field, { expect }) => {
     const pkg = discoverWith({ [field]: { turbo: build.semverRange() } });
 
     expect(pkg.capabilities.has(turboDependency)).toBe(true);
