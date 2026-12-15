@@ -311,8 +311,10 @@ lockfile maintenance schedule.
 
 Run `gtb sync` to generate `turbo.json`, tsconfigs, per-package scripts,
 `codecov.yml`, and (in repos using mise) `.config/mise/conf.d/gtb.toml`
-from project discovery. Use `--force` to overwrite existing scripts. Run
-`gtb verify` to check generated config hasn't drifted.
+from project discovery. `turbo.json` and the scripts need `turbo` among the
+root's dependencies, since it's an optional peer of the CLI. Use `--force`
+to overwrite existing scripts. Run `gtb verify` to check generated config
+hasn't drifted.
 
 See the [CLI package](packages/cli) for all available commands.
 
