@@ -225,11 +225,12 @@ command (ported from the old `mise-tasks/` bash: CI `check` vs local
   while an `includes` entry still loads it, its tasks override conf.d's.
 - **The aggregates.** The plan also writes `build`, `build:ci`, `check`,
   `test:e2e` and `test:slow` (`toolchains/mise/aggregates.ts`). Each
-  depends on the categories the repository's own tasks fill (`lint:*`,
+  runs the categories the repository's own tasks fill (`lint:*`,
   `test:*:fast` and the like, named as turbo's leaves are), with a glob
   only where a task matches it, since mise fails a run on a glob matching
   nothing. In a turbo build each also runs `gtb turbo run` on its
-  namesake, and one with neither is left out. conf.d outranks a
+  namesake, with the repository's tasks in `depends_post` so they can
+  test what turbo built, and one with neither is left out. conf.d outranks a
   repository's file tasks, so the plan skips any name the `miseTasks`
   probe (`toolchains/mise/tasks.ts`) lists as the repository's own, and a
   probe that fails generates none and reports why. It reports a

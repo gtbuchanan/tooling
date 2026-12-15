@@ -38,12 +38,18 @@ Each aggregate also runs the repo's own mise tasks named into its categories,
 the way turbo's leaves are named: `check` takes `typecheck:*`, `lint:*` and
 `test:*:fast`, `test:slow` and `test:e2e` take `test:*:slow` and `test:*:e2e`,
 `build:ci` takes check's plus `compile:*` and `pack:*`, and `build` takes them
-all. A `test:bats:fast` task joins `check` with no registration, and runs before
-turbo's namesake. Without turbo, an aggregate exists wherever the repo's tasks
-fill it.
+all. A `test:bats:fast` task joins `check` with no registration. In a turbo
+build it runs after turbo's namesake, so it can test what turbo built, and
+without turbo an aggregate exists wherever the repo's tasks fill it.
 
 Sync emits a category only where a task matches it, since mise fails a run on a
 glob matching nothing, so deleting the last task in one is drift that verify
 reports. An `*` stands for one segment: `test:*:fast` doesn't reach
 `test:a:b:fast`. Verify also reports a repo task named like one turbo runs, such
 as its own `typecheck:ts`, which `check` would otherwise run twice.
+
+The fragment holds globs, which mise expands when the aggregate runs, so a task
+named into a category joins wherever mise can see it: a user's global config, a
+config above the repo, or a `*.local.toml`. A developer's own `lint:wip` joins
+their local `check`. CI has none of those, so it runs the repo's shared tasks
+alone.
