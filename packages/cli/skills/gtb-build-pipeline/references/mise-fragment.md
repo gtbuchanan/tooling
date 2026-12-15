@@ -1,0 +1,29 @@
+# The generated mise fragment
+
+## How the mise fragment loads
+
+mise loads every file in `.config/mise/conf.d/` beside the repo's own config
+with no `include`, so sync owns `gtb.toml` without touching the hand-authored
+config, and a key the repo sets itself still takes precedence. `gtb verify`
+asserts the file is current. hk's part needs an `hk.pkl` or `.config/hk.pkl`.
+mise runs every file's hooks: drop a repo's own `hk install`. A repo upgrading
+from an older gtb deletes its root `mise.tasks.toml` and the `includes` entry
+loading it, whose tasks override the generated ones; verify reports the
+leftover.
+
+## Turbo's aggregates as mise tasks
+
+In a turbo build, the fragment carries `build`, `build:ci`, `check`, `test:e2e`
+and `test:slow` wherever turbo declares them, each running `gtb turbo run` on
+its namesake, so `mise run check` works with no script of its own. `check`
+runs turbo's alone, without hk, which the git hooks and CI's Pre-Commit job
+already run.
+
+mise ranks the fragment above a repo's file tasks (`mise-tasks/` and the like)
+and below its `mise.toml`, so a generated task would silently replace a file
+task of the same name. Sync therefore lists the repo's own tasks with
+`mise tasks`, gtb's fragment ignored, and generates no aggregate under a name
+the repo defines anywhere. A repo wanting its own `check`, one adding `hk:all`
+say, defines it and gtb steps aside. Where mise can't list the tasks, sync
+generates no aggregates and verify reports why, since any of them might shadow
+a task it couldn't see.

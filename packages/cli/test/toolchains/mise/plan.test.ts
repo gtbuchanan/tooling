@@ -9,10 +9,16 @@ import { discoverWorkspace } from '#src/core/discovery.js';
 import type { Finding } from '#src/tasks/toolchain.js';
 import { capabilities } from '#src/toolchains/index.js';
 import { planMiseFragment } from '#src/toolchains/mise/plan.js';
+import { type MiseTasks, miseTasks } from '#src/toolchains/mise/tasks.js';
 import { createTempDir, writeJson } from '#test/helpers.js';
 
 interface RepoOptions {
   readonly dependsOnCli?: boolean;
+  /**
+   * Whether the root depends on turbo and lints a source directory, so turbo
+   * declares the aggregates gtb mirrors in mise.
+   */
+  readonly isTurboBuild?: boolean;
   readonly miseConfig?: string;
 }
 
@@ -25,14 +31,23 @@ interface Repo {
  * A root configuring hk and a `mise.toml`, unless `miseConfig` names none.
  */
 const createRepo = (
-  { dependsOnCli = true, miseConfig = 'mise.toml' }: RepoOptions = {},
+  { dependsOnCli = true, isTurboBuild = false, miseConfig = 'mise.toml' }: RepoOptions = {},
 ): Repo => {
   const root = createTempDir();
   writeJson(root, 'package.json', {
-    ...(dependsOnCli && { devDependencies: { '@gtbuchanan/cli': build.semverRange() } }),
+    devDependencies: {
+      ...(dependsOnCli && { '@gtbuchanan/cli': build.semverRange() }),
+      ...(isTurboBuild && {
+        '@gtbuchanan/eslint-config': build.semverRange(),
+        'turbo': build.semverRange(),
+      }),
+    },
     name: build.packageName(),
     private: true,
   });
+  if (isTurboBuild) {
+    mkdirSync(path.join(root, 'src'));
+  }
   writeFileSync(path.join(root, 'hk.pkl'), '');
   // pnpm installed the CLI, which decides how the tasks run it
   writeFileSync(path.join(root, 'pnpm-lock.yaml'), "lockfileVersion: '9.0'\n");
@@ -44,10 +59,21 @@ const createRepo = (
   return { fragmentPath: path.join(root, '.config', 'mise', 'conf.d', 'gtb.toml'), root };
 };
 
-const plan = async (root: string): Promise<readonly Finding[]> => {
-  const discovery = await discoverWorkspace({ capabilities, cwd: root });
+const resolvedTasks = (...names: readonly string[]): MiseTasks =>
+  ({ kind: 'resolved', tasks: names.map(name => ({ name, source: 'mise.toml' })) });
 
-  return planMiseFragment(createPlanContext(discovery));
+/*
+ * Plans `root` with the mise task probe reporting `tasks`, since running mise
+ * would make these findings depend on the machine.
+ */
+const plan = async (
+  root: string,
+  tasks: MiseTasks = resolvedTasks(),
+): Promise<readonly Finding[]> => {
+  const discovery = await discoverWorkspace({ capabilities, cwd: root });
+  const probes = new Map([...discovery.root.probes, [miseTasks, tasks]]);
+
+  return planMiseFragment(createPlanContext({ ...discovery, root: { ...discovery.root, probes } }));
 };
 
 const TaskSchema = v.looseObject({ run: v.string() });
@@ -110,6 +136,40 @@ describe.concurrent(planMiseFragment, () => {
 
     expect(existsSync(fragmentPath)).toBe(true);
     await expect(plan(root)).resolves.toStrictEqual([]);
+  });
+
+  it('mirrors the aggregates turbo declares as mise tasks', async ({ expect }) => {
+    const { root } = createRepo({ isTurboBuild: true });
+
+    const [write] = parsedWrites(await plan(root));
+
+    expect(write).toHaveProperty(['runs', 'check'], 'pnpm exec gtb turbo run check');
+  });
+
+  it('leaves out an aggregate the repository defines itself', async ({ expect }) => {
+    const { root } = createRepo({ isTurboBuild: true });
+
+    const [write] = parsedWrites(await plan(root, resolvedTasks('check')));
+
+    expect(write).not.toHaveProperty(['runs', 'check']);
+  });
+
+  it('reports mise tasks it cannot read and mirrors no aggregate', async ({ expect }) => {
+    const { root } = createRepo({ isTurboBuild: true });
+    const failure: MiseTasks = { kind: 'failed', message: build.packageName() };
+
+    const findings = parsedWrites(await plan(root, failure));
+
+    expect(findings).toStrictEqual([
+      expect.objectContaining({
+        runs: { 'hk:all': 'pnpm exec gtb hk all', 'hk:base': 'pnpm exec gtb hk base' },
+      }),
+      {
+        kind: 'problem',
+        message: `${root}: gtb generates no mise aggregates until it can read the ` +
+          `repository's own mise tasks — ${failure.message}`,
+      },
+    ]);
   });
 
   it('runs a bare gtb in a repo that does not depend on the CLI', async ({ expect }) => {

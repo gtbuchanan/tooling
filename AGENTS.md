@@ -223,6 +223,13 @@ command (ported from the old `mise-tasks/` bash: CI `check` vs local
   configuring mise in a repository that doesn't use it. It reports a
   leftover root `mise.tasks.toml`, the file older versions generated:
   while an `includes` entry still loads it, its tasks override conf.d's.
+- **Turbo's aggregates.** In a turbo build the plan also writes
+  `build`, `build:ci`, `check`, `test:e2e` and `test:slow` as tasks
+  running `gtb turbo run`, wherever turbo declares them
+  (`toolchains/mise/aggregates.ts`). conf.d outranks a repository's file
+  tasks, so it skips any name the `miseTasks` probe
+  (`toolchains/mise/tasks.ts`) lists as the repository's own, and a probe
+  that fails generates none and reports why.
 - **gtb resolution.** mise tasks run outside pnpm (no `node_modules/.bin`
   on PATH), so the task resolves `gtb` per repo shape: self-hosted →
   `pnpm run gtb`; depends on `@gtbuchanan/cli` → `pnpm exec gtb`; neither
