@@ -4,14 +4,27 @@ import * as build from '@gtbuchanan/test-utils/builders';
 import * as v from 'valibot';
 import { describe, it } from 'vitest';
 import { createPlanContext } from '#src/codegen/plan-context.js';
-import { type WorkspaceDiscovery, discoverWorkspace } from '#src/core/discovery.js';
+import {
+  type CliSource,
+  type WorkspaceDiscovery,
+  type WorkspacePackage,
+  discoverWorkspace,
+} from '#src/core/discovery.js';
 import { jsonContent, sortKeysDeep } from '#src/core/file-writer.js';
 import { UnknownRecord } from '#src/core/schemas.js';
 import type { Finding, PlanContext } from '#src/tasks/toolchain.js';
+import { eslint } from '#src/toolchains/eslint/capabilities.js';
 import { capabilities } from '#src/toolchains/index.js';
 import { type CargoMetadata, cargoMetadata } from '#src/toolchains/rust/metadata.js';
+import { turboDependency } from '#src/toolchains/turbo/capabilities.js';
 import { planTurbo } from '#src/toolchains/turbo/plan-config.js';
-import { createTempDir, writeJson } from '#test/helpers.js';
+import {
+  createTempDir,
+  makeDiscovery,
+  makePackage,
+  monorepoOf,
+  writeJson,
+} from '#test/helpers.js';
 
 interface Root {
   readonly root: string;
@@ -221,5 +234,86 @@ describe.concurrent('planTurbo (monorepo future flags)', () => {
     writeCargoWorkspace(root);
 
     expect(problemsOf(await plan(root))).toStrictEqual([]);
+  });
+});
+
+const gtbDependency: CliSource = { kind: 'dependency', packageManager: undefined };
+
+// Packages that each lint with ESLint, so a leaf applies to them
+const lintedMonorepo = (): readonly WorkspacePackage[] =>
+  monorepoOf({ capabilities: new Set([eslint]) });
+
+const problemsIn = (
+  discovery: WorkspaceDiscovery,
+  ignored: ReadonlySet<string> = new Set(),
+): readonly string[] => problemsOf(planTurbo(createPlanContext(discovery, { ignored })));
+
+/*
+ * gtb renders its tasks as mise tasks only in a single-package repository,
+ * so a monorepo's tasks have no runner without turbo.
+ */
+describe.concurrent('planTurbo (monorepo without turbo)', () => {
+  it('reports a gtb monorepo without turbo whose packages have tasks', ({ expect }) => {
+    const discovery = makeDiscovery(lintedMonorepo(), { cli: gtbDependency });
+
+    expect(problemsIn(discovery)).toStrictEqual([
+      `${discovery.rootDir}: gtb runs a monorepo's tasks only through turbo — add turbo ` +
+      'to the root\'s devDependencies',
+    ]);
+  });
+
+  it('reports a gtb monorepo without turbo whose root alone has tasks', ({ expect }) => {
+    const discovery = makeDiscovery(monorepoOf(), {
+      capabilities: new Set([eslint]),
+      cli: gtbDependency,
+    });
+
+    expect(problemsIn(discovery)).toStrictEqual([
+      expect.stringContaining('only through turbo'),
+    ]);
+  });
+
+  it('reports nothing for a monorepo that does not build with gtb', ({ expect }) => {
+    const discovery = makeDiscovery(lintedMonorepo());
+
+    expect(problemsIn(discovery)).toStrictEqual([]);
+  });
+
+  it('reports nothing for a monorepo whose packages have no tasks', ({ expect }) => {
+    const discovery = makeDiscovery(monorepoOf(), { cli: gtbDependency });
+
+    expect(problemsIn(discovery)).toStrictEqual([]);
+  });
+
+  it('reports nothing for a single package without turbo', ({ expect }) => {
+    const pkg = makePackage({ capabilities: new Set([eslint]) });
+
+    expect(problemsIn(makeDiscovery([pkg], { cli: gtbDependency }))).toStrictEqual([]);
+  });
+
+  // Adding turbo fixes both, where deleting turbo.json would leave the monorepo's problem
+  it('reports a leftover turbo.json in such a monorepo as needing turbo alone', ({ expect }) => {
+    const rootDir = createTempDir();
+    writeFileSync(path.join(rootDir, 'turbo.json'), '{}\n');
+    const discovery = { ...makeDiscovery(lintedMonorepo(), { cli: gtbDependency }), rootDir };
+
+    expect(problemsIn(discovery)).toStrictEqual([
+      expect.stringContaining('only through turbo'),
+    ]);
+  });
+
+  it('reports nothing where every task the monorepo has is ignored', ({ expect }) => {
+    const discovery = makeDiscovery(lintedMonorepo(), { cli: gtbDependency });
+
+    expect(problemsIn(discovery, new Set(['lint:eslint']))).toStrictEqual([]);
+  });
+
+  it('reports nothing for a monorepo with turbo', ({ expect }) => {
+    const discovery = makeDiscovery(lintedMonorepo(), {
+      capabilities: new Set([turboDependency]),
+      cli: gtbDependency,
+    });
+
+    expect(problemsIn(discovery)).toStrictEqual([]);
   });
 });

@@ -144,19 +144,38 @@ const leftoverTurboJson = (discovery: WorkspaceDiscovery): readonly Finding[] =>
     : [];
 };
 
+/*
+ * gtb runs a monorepo's tasks, the root's own included, only through turbo,
+ * so a gtb build's monorepo with tasks it doesn't ignore needs turbo. One
+ * that doesn't build with gtb gets no turbo config from adding turbo either.
+ */
+const monorepoWithoutTurbo = ({ discovery, graph, ignored }: PlanContext): readonly Finding[] =>
+  (isGtbBuild(discovery) && discovery.isMonorepo && graph.leaves.some(({ name }) =>
+    !ignored.has(name) && (graph.applies(name) || graph.appliesAtRoot(name)))
+    ? [{
+        kind: 'problem',
+        message: `${discovery.rootDir}: gtb runs a monorepo's tasks only through turbo — ` +
+          'add turbo to the root\'s devDependencies',
+      }]
+    : []);
+
 /**
  * The root `turbo.json`, which gtb generates whole from `turbo` where the
  * caller already built it, and the rules over the package configurations its
  * generate tasks need, which only a hand edit satisfies. A repo that doesn't
- * build with gtb and turbo gets neither, and a gtb build still holding a
- * `turbo.json` without turbo is told why it no longer updates.
+ * build with gtb and turbo gets neither. A gtb build without turbo is told
+ * why a `turbo.json` it still holds no longer updates, and, as a monorepo
+ * with tasks, that it needs turbo to run them.
  */
 export const planTurbo = (
   context: PlanContext,
   turbo: TurboContext = turboContextOf(context),
 ): readonly Finding[] => {
   if (!isTurboBuild(context.discovery)) {
-    return leftoverTurboJson(context.discovery);
+    // Adding turbo answers a leftover turbo.json too, where deleting it wouldn't
+    const needsTurbo = monorepoWithoutTurbo(context);
+
+    return needsTurbo.length > 0 ? needsTurbo : leftoverTurboJson(context.discovery);
   }
 
   const state = readTurboState(context, turbo);

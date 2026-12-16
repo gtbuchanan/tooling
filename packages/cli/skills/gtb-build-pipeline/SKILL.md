@@ -171,7 +171,7 @@ Run after adding packages, changing the task graph, or updating tooling. Without
 
 See [the mise fragment reference](references/mise-fragment.md) before defining a mise task named like a turbo aggregate, adding hooks to a repo's own mise config, or upgrading from a gtb that wrote `mise.tasks.toml`.
 
-`gtb verify` exits non-zero on drift from the expected baseline, so CI gates on it. It reports exactly what `gtb sync` would change, plus the problems only a hand edit fixes. `--ignore <name>` skips a task or script; prefer fixing the drift. The mise check self-skips without a mise config, the tsconfig and turbo checks without a root `@gtbuchanan/cli` dependency (so an hk-preset adopter runs plain `gtb sync`), and the turbo checks without a `turbo` one, bar reporting a `turbo.json` left behind.
+`gtb verify` exits non-zero on drift from the expected baseline, so CI gates on it. It reports exactly what `gtb sync` would change, plus the problems only a hand edit fixes. `--ignore <name>` skips a task or script; prefer fixing the drift. The mise check self-skips without a mise config, the tsconfig and turbo checks without a root `@gtbuchanan/cli` dependency (so an hk-preset adopter runs plain `gtb sync`), and the turbo checks without a `turbo` one, bar reporting a `turbo.json` left behind and a monorepo whose packages have tasks, which only turbo runs.
 
 Most checks compare a file against what sync would generate. One doesn't: the `generate:*` package configurations described above are author-owned, so verify asserts they exist and are wired correctly instead of regenerating them (`--ignore generate:<name>` opts a script out).
 
