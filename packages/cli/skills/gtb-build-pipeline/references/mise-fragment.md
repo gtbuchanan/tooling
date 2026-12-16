@@ -38,9 +38,9 @@ Each aggregate also runs the repo's own mise tasks named into its categories,
 the way turbo's leaves are named: `check` takes `typecheck:*`, `lint:*` and
 `test:*:fast`, `test:slow` and `test:e2e` take `test:*:slow` and `test:*:e2e`,
 `build:ci` takes check's plus `compile:*` and `pack:*`, and `build` takes them
-all. A `test:bats:fast` task joins `check` with no registration. In a turbo
-build it runs after turbo's namesake, so it can test what turbo built, and
-without turbo an aggregate exists wherever the repo's tasks fill it.
+all. A `test:bats:fast` task joins `check` with no registration. In a turbo build
+it runs after turbo's namesake, so it can test what turbo built, and without
+turbo an aggregate exists wherever the repo's tasks fill it.
 
 Sync emits a category only where a task matches it, since mise fails a run on a
 glob matching nothing, so deleting the last task in one is drift that verify
@@ -54,3 +54,17 @@ config above the repo, or a `*.local.toml`. A developer's own `lint:wip` joins
 their local `check` wherever a shared `lint:` task has the fragment carry
 `lint:*`; sync never emits a glob for a local task alone. CI has none of those
 configs, so it runs the repo's shared tasks alone.
+
+## gtb's tasks as mise tasks without turbo
+
+In a single-package repo that doesn't depend on turbo, the fragment also carries
+each of gtb's tasks that applies (`lint:eslint`, `typecheck:ts` and the like)
+as a mise task running `gtb task <name>`, so the aggregates collect them by
+category like the repo's own. Each depends on the gtb tasks it needs, resolved
+to whichever runs in its place, such as `compile:tsdown` for `compile:ts`.
+
+Sync skips a name the repo defines itself, aliases included: conf.d outranks the
+repo's file tasks and its `mise.toml` outranks conf.d, so either way one task
+would silently replace the other. Define one only to replace gtb's. A repo
+depending on turbo gets none, since turbo runs them, whether gtb generates its
+config or the repo writes its own, and so does a monorepo, which needs turbo.

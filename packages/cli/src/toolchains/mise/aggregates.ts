@@ -48,7 +48,7 @@ const aggregateTask = (
   run: string | undefined,
 ): MiseTask => {
   if (run === undefined) {
-    return { depends, description: `Run the repository's ${name} tasks` };
+    return { depends, description: `Run the ${name} tasks` };
   }
 
   /*

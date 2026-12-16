@@ -112,10 +112,10 @@ describe.concurrent(miseAggregateTasks, () => {
     const tasks = miseAggregateTasks(new Set(), named('test:x:slow'), gtbCommand());
 
     expect(tasks).toStrictEqual({
-      'build': { depends: ['test:*:slow'], description: 'Run the repository\'s build tasks' },
+      'build': { depends: ['test:*:slow'], description: 'Run the build tasks' },
       'test:slow': {
         depends: ['test:*:slow'],
-        description: 'Run the repository\'s test:slow tasks',
+        description: 'Run the test:slow tasks',
       },
     });
   });
@@ -141,6 +141,13 @@ describe.concurrent(miseAggregateTasks, () => {
       'test:*:slow',
       'typecheck:*',
     ]);
+  });
+
+  // `deploy` usually means remote, so its prefix joins no aggregate
+  it('leaves a deploy task out of build', ({ expect }) => {
+    const tasks = miseAggregateTasks(new Set(), named('deploy:prod'), gtbCommand());
+
+    expect(tasks).not.toHaveProperty('build');
   });
 });
 

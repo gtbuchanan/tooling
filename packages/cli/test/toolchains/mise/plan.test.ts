@@ -19,6 +19,11 @@ interface RepoOptions {
    * declares the aggregates gtb mirrors in mise.
    */
   readonly isTurboBuild?: boolean;
+  /**
+   * Whether the root lints a source directory, so `lint:eslint` applies.
+   * Implied by `isTurboBuild`.
+   */
+  readonly lints?: boolean;
   readonly miseConfig?: string;
 }
 
@@ -27,25 +32,30 @@ interface Repo {
   readonly root: string;
 }
 
+const devDependencies = (
+  { dependsOnCli, isTurboBuild, lints }: Required<Omit<RepoOptions, 'miseConfig'>>,
+): Record<string, string> => ({
+  ...(dependsOnCli && { '@gtbuchanan/cli': build.semverRange() }),
+  ...(lints && { '@gtbuchanan/eslint-config': build.semverRange() }),
+  ...(isTurboBuild && { turbo: build.semverRange() }),
+});
+
 /**
  * A root configuring hk and a `mise.toml`, unless `miseConfig` names none.
  */
-const createRepo = (
-  { dependsOnCli = true, isTurboBuild = false, miseConfig = 'mise.toml' }: RepoOptions = {},
-): Repo => {
+const createRepo = ({
+  dependsOnCli = true,
+  isTurboBuild = false,
+  lints = isTurboBuild,
+  miseConfig = 'mise.toml',
+}: RepoOptions = {}): Repo => {
   const root = createTempDir();
   writeJson(root, 'package.json', {
-    devDependencies: {
-      ...(dependsOnCli && { '@gtbuchanan/cli': build.semverRange() }),
-      ...(isTurboBuild && {
-        '@gtbuchanan/eslint-config': build.semverRange(),
-        'turbo': build.semverRange(),
-      }),
-    },
+    devDependencies: devDependencies({ dependsOnCli, isTurboBuild, lints }),
     name: build.packageName(),
     private: true,
   });
-  if (isTurboBuild) {
+  if (lints) {
     mkdirSync(path.join(root, 'src'));
   }
   writeFileSync(path.join(root, 'hk.pkl'), '');
@@ -212,6 +222,75 @@ describe.concurrent(planMiseFragment, () => {
     expect(findings).toStrictEqual([expect.objectContaining({ changes: ['out of date'] })]);
   });
 
+  it('runs gtb\'s leaves as mise tasks without turbo', async ({ expect }) => {
+    const { root } = createRepo({ lints: true });
+
+    const [write] = parsedWrites(await plan(root));
+
+    expect(write).toHaveProperty(['runs', 'lint:eslint'], 'pnpm exec gtb task lint:eslint');
+  });
+
+  it('collects gtb\'s leaves into the aggregates without turbo', async ({ expect }) => {
+    const { root } = createRepo({ lints: true });
+
+    const findings = await plan(root);
+
+    expect(dependsOf(findings)).toHaveProperty('check', ['lint:*']);
+  });
+
+  it('leaves out a leaf the repository defines itself', async ({ expect }) => {
+    const { root } = createRepo({ lints: true });
+
+    const [write] = parsedWrites(await plan(root, resolvedTasks('lint:eslint')));
+
+    expect(write).not.toHaveProperty(['runs', 'lint:eslint']);
+  });
+
+  it('leaves out a leaf the repository runs by an alias', async ({ expect }) => {
+    const { root } = createRepo({ lints: true });
+    const tasks: MiseTasks = {
+      kind: 'resolved',
+      tasks: [{ aliases: ['lint:eslint'], name: build.packageName(), source: 'mise.toml' }],
+    };
+
+    const [write] = parsedWrites(await plan(root, tasks));
+
+    expect(write).not.toHaveProperty(['runs', 'lint:eslint']);
+  });
+
+  it('renders no leaves in a turbo build', async ({ expect }) => {
+    const { root } = createRepo({ isTurboBuild: true });
+
+    const [write] = parsedWrites(await plan(root));
+
+    expect(write).not.toHaveProperty(['runs', 'lint:eslint']);
+  });
+
+  // The repository's own turbo build runs whatever it wants run
+  it('renders no leaves where the repository builds with turbo without gtb', async ({ expect }) => {
+    const { root } = createRepo({ dependsOnCli: false, isTurboBuild: true });
+
+    const [write] = parsedWrites(await plan(root));
+
+    expect(write).not.toHaveProperty(['runs', 'lint:eslint']);
+  });
+
+  // gtb renders a monorepo's tasks only through turbo
+  it('renders no leaves in a monorepo without turbo', async ({ expect }) => {
+    const { root } = createRepo();
+    writeFileSync(path.join(root, 'pnpm-workspace.yaml'), "packages:\n  - 'packages/*'\n");
+    const pkgDir = path.join(root, 'packages', build.packageName());
+    mkdirSync(path.join(pkgDir, 'src'), { recursive: true });
+    writeJson(pkgDir, 'package.json', {
+      devDependencies: { '@gtbuchanan/eslint-config': build.semverRange() },
+      name: build.scopedPackageName(),
+    });
+
+    const [write] = parsedWrites(await plan(root));
+
+    expect(write).not.toHaveProperty(['runs', 'lint:eslint']);
+  });
+
   it('reports a repository task named like a task turbo declares', async ({ expect }) => {
     const { root } = createRepo({ isTurboBuild: true });
 
@@ -244,7 +323,7 @@ describe.concurrent(planMiseFragment, () => {
       }),
       {
         kind: 'problem',
-        message: `${root}: gtb generates no mise aggregates until it can read the ` +
+        message: `${root}: gtb generates no mise aggregates or leaf tasks until it can read the ` +
           `repository's own mise tasks — ${failure.message}`,
       },
     ]);

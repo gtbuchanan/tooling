@@ -159,7 +159,7 @@ Several tasks write the published output directory, each declaring `outputs` for
 - `turbo.json` tasks + aggregates, rewriting any hand edit
 - per-package `tsconfig.json` / `tsconfig.build.json`, plus a scaffolded root `tsconfig.base.json`, keeping keys gtb doesn't write
 - per-package + root `package.json` scripts
-- `.config/mise/conf.d/gtb.toml` — shared mise settings, hk's tasks and, in a turbo build, turbo's aggregates as mise tasks, written only when the repo has a mise config (`mise.toml`, `.mise.toml`, `.config/mise.toml` or `.config/mise/config.toml`)
+- `.config/mise/conf.d/gtb.toml` — shared mise settings, hk's tasks, the mise aggregates and, in a single-package repo without turbo, gtb's tasks themselves, written only when the repo has a mise config (`mise.toml`, `.mise.toml`, `.config/mise.toml` or `.config/mise/config.toml`)
 
 Run after adding packages, changing the task graph, or updating tooling. Without `--force`, existing script values are preserved — this is how packages keep custom overrides. Use `--force` only when intentionally resetting scripts to their generated defaults.
 
@@ -169,7 +169,7 @@ Run after adding packages, changing the task graph, or updating tooling. Without
 
 **Single-package tsconfigs.** When the root _is_ the lone package (no `packages` globs in `pnpm-workspace.yaml`), the root and per-package tsconfig layers target the same files, so sync collapses them into one: both `tsconfig.json` and `tsconfig.build.json` extend `./tsconfig.base.json`, and the build config carries the root layer's `declaration`/`sourceMap` alongside the package layer's `outDir`/`rootDir`/`include`. Package `extends` paths are derived from the package's actual depth below the root, not assumed to be `packages/<name>`.
 
-See [the mise fragment reference](references/mise-fragment.md) before defining a mise task named like a turbo aggregate, adding hooks to a repo's own mise config, or upgrading from a gtb that wrote `mise.tasks.toml`.
+See [the mise fragment reference](references/mise-fragment.md) before defining a mise task named like a gtb task or aggregate, adding hooks to a repo's own mise config, or upgrading from a gtb that wrote `mise.tasks.toml`.
 
 `gtb verify` exits non-zero on drift from the expected baseline, so CI gates on it. It reports exactly what `gtb sync` would change, plus the problems only a hand edit fixes. `--ignore <name>` skips a task or script; prefer fixing the drift. The mise check self-skips without a mise config, the tsconfig and turbo checks without a root `@gtbuchanan/cli` dependency (so an hk-preset adopter runs plain `gtb sync`), and the turbo checks without a `turbo` one, bar reporting a `turbo.json` left behind and a monorepo whose packages have tasks, which only turbo runs.
 

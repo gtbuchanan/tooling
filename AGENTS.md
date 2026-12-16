@@ -237,6 +237,14 @@ command (ported from the old `mise-tasks/` bash: CI `check` vs local
   repository task named like a turbo task, which an aggregate would run
   twice. On a machine without mise the plan leaves the fragment alone,
   since it can't compute it there.
+- **gtb's leaves without turbo.** In a single-package repository that
+  doesn't depend on turbo, gtb's or its own, the plan also writes each
+  applying leaf as a task running
+  `gtb task <name>` (`toolchains/mise/leaf-tasks.ts`), skipping a name the
+  repository takes, and the aggregates collect them by category. A leaf's
+  `self` needs become `depends`, resolved through supersession and an
+  aggregate's members, since mise fails a run on a dependency it can't
+  find where turbo skips one.
 - **gtb resolution.** mise tasks run outside pnpm (no `node_modules/.bin`
   on PATH), so the task resolves `gtb` per repo shape: self-hosted →
   `pnpm run gtb`; depends on `@gtbuchanan/cli` → `pnpm exec gtb`; neither

@@ -6,8 +6,9 @@ import type { Finding, PlanContext } from '#src/tasks/toolchain.js';
 import type { MiseTask } from '#src/toolchains/hk/mise-config.js';
 import { miseAggregateTasks, sharedWithTurbo } from '#src/toolchains/mise/aggregates.js';
 import { generateMiseFragment, miseFragmentFileName } from '#src/toolchains/mise/fragment.js';
+import { miseLeafTasks } from '#src/toolchains/mise/leaf-tasks.js';
 import { miseTasks } from '#src/toolchains/mise/tasks.js';
-import { isTurboBuild } from '#src/toolchains/turbo/capabilities.js';
+import { isTurboBuild, turboDependency } from '#src/toolchains/turbo/capabilities.js';
 import { workspaceTasks } from '#src/toolchains/turbo/config.js';
 import { turboContextOf } from '#src/toolchains/turbo/context.js';
 
@@ -47,11 +48,11 @@ const planLegacyTasks = (filePath: string): readonly Finding[] =>
     : []);
 
 /*
- * The aggregates the fragment carries, or `unknowable` on a machine without
- * mise, which can't list the repository's tasks however the repository is
- * fixed, so it can't compute the fragment CI writes either.
+ * The tasks the fragment carries beside hk's, or `unknowable` on a machine
+ * without mise, which can't list the repository's tasks however the
+ * repository is fixed, so it can't compute the fragment CI writes either.
  */
-type Aggregates =
+type GeneratedTasks =
   | {
     readonly kind: 'known';
     readonly problems: readonly Finding[];
@@ -60,12 +61,15 @@ type Aggregates =
   | { readonly kind: 'unknowable' };
 
 /*
- * The mise aggregates: the repository's own tasks each collects, and in a
- * turbo build the turbo namesake it runs. Until mise lists the repository's
- * tasks, any aggregate might share a name with one, which a generated task
- * would silently replace, so a failed listing generates none.
+ * The mise aggregates, and gtb's leaves where mise runs them: in a
+ * single-package repository turbo doesn't build, since gtb runs a monorepo's
+ * tasks only through turbo. Each aggregate collects the repository's own
+ * tasks and those leaves, and in a turbo build runs its turbo namesake.
+ * Until mise lists the repository's tasks, any generated task might share a
+ * name with one, which it would silently replace, so a failed listing
+ * generates none.
  */
-const aggregatesOf = (context: PlanContext): Aggregates => {
+const generatedTasksOf = (context: PlanContext): GeneratedTasks => {
   const { discovery } = context;
   const listed = readProbe(discovery.root.probes, miseTasks);
   if (listed.kind === 'unavailable') {
@@ -76,27 +80,39 @@ const aggregatesOf = (context: PlanContext): Aggregates => {
       kind: 'known',
       problems: [{
         kind: 'problem',
-        message: `${discovery.rootDir}: gtb generates no mise aggregates until it can read the ` +
-          `repository's own mise tasks — ${listed.message}`,
+        message: `${discovery.rootDir}: gtb generates no mise aggregates or leaf tasks ` +
+          `until it can read the repository's own mise tasks — ${listed.message}`,
       }],
       tasks: {},
     };
   }
   const repositoryTasks = listed.kind === 'resolved' ? listed.tasks : [];
-  const declared = isTurboBuild(discovery)
+  const isTurbo = isTurboBuild(discovery);
+  const declared = isTurbo
     ? new Set(workspaceTasks(turboContextOf(context)).map(([key]) => key))
     : new Set<string>();
+  const gtb = gtbCommand(discovery.cli).join(' ');
+  const taken = new Set(repositoryTasks.flatMap(({ aliases, name }) => [name, ...aliases]));
+  // A repository building with turbo, gtb's or its own, runs its tasks through it
+  const hasTurbo = discovery.root.capabilities.has(turboDependency);
+  const leaves = hasTurbo || discovery.isMonorepo
+    ? {}
+    : miseLeafTasks(context.graph, taken, gtb);
+  const members = [
+    ...repositoryTasks,
+    ...Object.keys(leaves).map(name => ({ aliases: [], name })),
+  ];
 
-  const tasks = miseAggregateTasks(declared, repositoryTasks, gtbCommand(discovery.cli).join(' '));
+  const aggregates = miseAggregateTasks(declared, members, gtb);
 
   return {
     kind: 'known',
-    problems: sharedWithTurbo(declared, repositoryTasks, tasks).map(name => ({
+    problems: sharedWithTurbo(declared, repositoryTasks, aggregates).map(name => ({
       kind: 'problem',
       message: `${discovery.rootDir}: the mise task ${name} shares its name with a turbo task, ` +
         'so the mise aggregates would run both — rename the mise task',
     })),
-    tasks,
+    tasks: { ...aggregates, ...leaves },
   };
 };
 
@@ -111,17 +127,17 @@ export const planMiseFragment = (context: PlanContext): readonly Finding[] => {
   if (discovery.root.miseFiles.every(file => !file.endsWith('.toml'))) {
     return [];
   }
-  const aggregates = aggregatesOf(context);
-  if (aggregates.kind === 'unknowable') {
+  const generated = generatedTasksOf(context);
+  if (generated.kind === 'unknowable') {
     return [];
   }
 
   return [
     ...planFragment(
       path.join(discovery.rootDir, miseFragmentFileName),
-      generateMiseFragment(discovery, aggregates.tasks),
+      generateMiseFragment(discovery, generated.tasks),
     ),
-    ...aggregates.problems,
+    ...generated.problems,
     ...planLegacyTasks(path.join(discovery.rootDir, legacyTasksFileName)),
   ];
 };

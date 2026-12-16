@@ -2,9 +2,10 @@
 '@gtbuchanan/cli': minor
 ---
 
-Generate mise aggregates over turbo and the repository's own tasks
+Generate the mise aggregates, plus gtb's own tasks without turbo
 
 `gtb sync` adds `check`, `build:ci`, `build`, `test:slow` and `test:e2e` to the
-mise fragment, except any the repository defines itself. Each runs the
-repository's own tasks named into its categories (`lint:*`, `test:*:fast` and
-the like), after `gtb turbo run` on its namesake in a turbo build.
+mise fragment, each running the tasks named into its categories (`lint:*`,
+`test:*:fast` and the like), after `gtb turbo run` in a turbo build. A
+single-package repository without turbo also gets gtb's own tasks. Any task the
+repository defines itself is left out.
