@@ -313,8 +313,8 @@ catalogs:
       specifier: 1.10.0
       version: 1.10.0
     skills-npm:
-      specifier: 4.1.0
-      version: 4.1.0
+      specifier: 4.2.0
+      version: 4.2.0
     smol-toml:
       specifier: ^1.7.0
       version: 1.9.1
@@ -394,7 +394,7 @@ importers:
         version: 1.10.0
       skills-npm:
         specifier: 'catalog:'
-        version: 4.1.0
+        version: 4.2.0
       turbo:
         specifier: 'catalog:'
         version: 2.11.13
@@ -435,7 +435,7 @@ importers:
         version: 1.10.0
       skills-npm:
         specifier: ^4.0.0
-        version: 4.1.0
+        version: 4.2.0
       smol-toml:
         specifier: 'catalog:'
         version: 1.9.1
@@ -2015,6 +2015,7 @@ packages:
   dts-resolver@3.0.0:
     resolution: {integrity: sha512-1T1f+z+4tl9XD+m+0HBgWoL/nm0bOIffyWaUuUSBlFg/86IWvfx+wjNaO/ybU0AJzG9/Mi5hBUgGV6zCmWEN7Q==}
     engines: {node: ^22.18.0 || >=24.0.0}
+    deprecated: 'Deprecated: oxc-resolver now has a built-in .d.ts resolver. Use ResolverFactory#resolveDtsSync from oxc-resolver >= 11.25.0 instead. See https://github.com/sxzz/dts-resolver#migration'
     peerDependencies:
       oxc-resolver: '>=11.0.0'
     peerDependenciesMeta:
@@ -2995,8 +2996,8 @@ packages:
     resolution: {integrity: sha512-Xeg0ma58PRiVJnAZKotI4Re8LKcjRIvle3ynYviPguyb7NVYgMqnhCf0zQxxkKj26vxL0ZPsC9cicDyRDeZbwA==}
     engines: {node: '>=20'}
 
-  skills-npm@4.1.0:
-    resolution: {integrity: sha512-xQkoqdREClIKv59wijBigpMgpUN7cWghvpRULW/4LSZ73eDqjZDUnri+Gp1QPGRthLa7ET5cSm/x4cKLsBGKFA==}
+  skills-npm@4.2.0:
+    resolution: {integrity: sha512-kU/KMtBA41D8a36o3PzTgfVmAAgzUd798MjTtf/giKmLl1af4cDN7vJTMdDxqn/HhxPwzIrejt7r1XOODUVpCQ==}
     engines: {node: '>=22.20.0'}
     hasBin: true
 
@@ -5520,7 +5521,7 @@ snapshots:
 
   sisteransi@2.0.1: {}
 
-  skills-npm@4.1.0:
+  skills-npm@4.2.0:
     dependencies:
       '@clack/prompts': 1.9.0
       '@vercel/detect-agent': 1.2.7
