@@ -658,7 +658,12 @@ Composite actions:
 - **`turbo-run`** — Runs a turbo task, skipping `pnpm install` when
   turbo remote cache covers all tasks. Resolves the locked turbo version,
   dry-runs to check cache status, and delegates to `pnpm-tasks` for the
-  install path. Used by all CI jobs.
+  install path. Used by all CI jobs. Where gtb's mise aggregate of that
+  name has members, the repository's own tasks named into its categories,
+  it installs and runs `mise run <task>` instead, which runs turbo's
+  namesake and then those tasks. A repository adding none keeps the
+  install skip, and one whose CLI predates the aggregates falls back to
+  turbo, so a workflows bump landing before the CLI bump still passes.
 - **`pnpm-tasks`** — Restores the pnpm store from `actions/cache`,
   installs dependencies, runs optional pnpm commands, and prunes the
   store on inexact restore. Assumes `mise-setup` ran first.

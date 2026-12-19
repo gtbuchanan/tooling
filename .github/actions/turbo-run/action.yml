@@ -1,5 +1,8 @@
 ---
-description: Run a turbo task, skipping pnpm install on full cache hit (mise-setup must run first)
+description: >-
+  Run a turbo task, skipping pnpm install on full cache hit, or the mise
+  aggregate of that name where the repository adds tasks to it (mise-setup must
+  run first)
 inputs:
   task:
     description: Turbo task to run (e.g., build:ci, test:e2e)
@@ -8,10 +11,29 @@ name: Turbo Run
 outputs:
   cache-hit:
     description: Whether all turbo tasks were cache hits
-    value: ${{ steps.cache-check.outputs.hit }}
+    value: ${{ steps.cache-check.outputs.hit || 'false' }}
 runs:
   steps:
+    # gtb's mise aggregate runs turbo's namesake and then the repository's own
+    # tasks named into its categories, which turbo alone would skip. It runs
+    # only where it has such members, so a repository adding none keeps the
+    # install skip below. A CLI too old to generate the aggregate, as when
+    # Renovate bumps these workflows before the CLI, falls back to turbo.
+    - env:
+        TASK: ${{ inputs.task }}
+      id: route
+      name: Choose the runner
+      run: |
+        runner=turbo
+        if mise tasks info "$TASK" --json 2>/dev/null \
+          | jq -e '(.depends + .depends_post) | length > 0' >/dev/null; then
+          runner=mise
+        fi
+        echo "runner=$runner" >> "$GITHUB_OUTPUT"
+      shell: bash
+
     - id: turbo-version
+      if: ${{ steps.route.outputs.runner == 'turbo' }}
       uses: gtbuchanan/tooling/.github/actions/pnpm-resolve-pinned@main
       with:
         package: turbo
@@ -29,6 +51,7 @@ runs:
         TURBO_TASK: ${{ inputs.task }}
         TURBO_VERSION: ${{ steps.turbo-version.outputs.version }}
       id: cache-check
+      if: ${{ steps.route.outputs.runner == 'turbo' }}
       name: Check turbo cache
       # Workspace edits fully invalidate the cache — see "Turbo cache
       # miss on workspace edits" in AGENTS.md. The check still pays off
@@ -56,6 +79,8 @@ runs:
         echo "hit=$hit" >> "$GITHUB_OUTPUT"
       shell: bash
 
+    # The mise route always installs: the aggregate runs gtb from node_modules,
+    # and turbo's dry run covers turbo's tasks, not the repository's own
     - if: ${{ steps.cache-check.outputs.hit != 'true' }}
       uses: gtbuchanan/tooling/.github/actions/pnpm-tasks@main
 
@@ -63,7 +88,16 @@ runs:
         TURBO_GLOBAL_WARNING_DISABLED: '1'
         TURBO_TASK: ${{ inputs.task }}
         TURBO_VERSION: ${{ steps.turbo-version.outputs.version }}
+      if: ${{ steps.route.outputs.runner == 'turbo' }}
       name: Run turbo task
       run: pnpm dlx "turbo@${TURBO_VERSION}" run "$TURBO_TASK"
+      shell: bash
+
+    - env:
+        TASK: ${{ inputs.task }}
+        TURBO_GLOBAL_WARNING_DISABLED: '1'
+      if: ${{ steps.route.outputs.runner == 'mise' }}
+      name: Run mise aggregate
+      run: mise run "$TASK"
       shell: bash
   using: composite
