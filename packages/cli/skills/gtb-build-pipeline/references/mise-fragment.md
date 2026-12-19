@@ -63,6 +63,11 @@ as a mise task running `gtb task <name>`, so the aggregates collect them by
 category like the repo's own. Each depends on the gtb tasks it needs, resolved
 to whichever runs in its place, such as `compile:tsdown` for `compile:ts`.
 
+The repo's `generate:*` scripts come along as mise tasks running the script
+through its package manager (npm where none is found), with `generate` running
+them all, and a task reading generated sources depends on `generate`. They run
+every time, as turbo's uncached single-package codegen does.
+
 Sync skips a name the repo defines itself, aliases included: conf.d outranks the
 repo's file tasks and its `mise.toml` outranks conf.d, so either way one task
 would silently replace the other. Define one only to replace gtb's. A repo

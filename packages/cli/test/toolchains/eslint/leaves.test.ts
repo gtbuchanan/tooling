@@ -13,7 +13,7 @@ import {
 } from '#src/toolchains/turbo/config.js';
 import { leafTurboTask } from '#src/toolchains/turbo/leaf-tasks.js';
 import { typescript } from '#src/toolchains/typescript/capabilities.js';
-import { makeDiscovery, makePackage } from '#test/helpers.js';
+import { cliOnPath, makeDiscovery, makePackage } from '#test/helpers.js';
 import { turboContext } from '#test/turbo-context.js';
 
 const monorepoWithRootEslint = (): ReturnType<typeof makeDiscovery> =>
@@ -303,7 +303,7 @@ describe.concurrent(generatePackageScripts, () => {
   it('generates lint:eslint for ESLint packages', ({ expect }) => {
     const caps = makePackage({ capabilities: new Set([eslint]) });
 
-    const result = generatePackageScripts(leaves, caps, { kind: 'path' });
+    const result = generatePackageScripts(leaves, caps, cliOnPath);
 
     expect(result).toHaveProperty('lint:eslint', 'gtb task lint:eslint');
   });

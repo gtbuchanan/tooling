@@ -1,6 +1,7 @@
 import { describe, it } from 'vitest';
 import type { CliSource } from '#src/core/discovery.js';
 import { hkMiseConfig } from '#src/toolchains/hk/mise-config.js';
+import { cliOnPath } from '#test/helpers.js';
 
 const root = { hkFiles: ['hk.pkl'] };
 
@@ -25,7 +26,7 @@ describe.concurrent(hkMiseConfig, () => {
   });
 
   it('uses bare gtb (mise npm: backend) for an hk-only adopter', ({ expect }) => {
-    const config = hkMiseConfig({ cli: { kind: 'path' }, root });
+    const config = hkMiseConfig({ cli: cliOnPath, root });
 
     expect(config?.tasks).toMatchObject({
       'hk:all': { run: 'gtb hk all' },

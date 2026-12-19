@@ -1,14 +1,20 @@
+import { Aggregate } from '#src/tasks/aggregates.js';
+import { workspaceGenerateScripts } from '#src/tasks/generate-scripts.js';
 import type { Leaf, TaskGraph } from '#src/tasks/leaf.js';
 import type { Need } from '#src/tasks/needs.js';
 import type { MiseTask } from '#src/toolchains/hk/mise-config.js';
 
 /*
  * The tasks a need on this package renders to, by the names mise runs: a
- * leaf as whichever leaf runs in its place, and an aggregate as its members,
- * since mise fails a run on a dependency it can't find where turbo skips one.
- * A single-package repository has no workspace dependencies to reach.
+ * leaf as whichever leaf runs in its place, an aggregate as its members, and
+ * codegen as `generate` where a script generates, since mise fails a run on a
+ * dependency it can't find where turbo skips one. A single-package repository
+ * has no workspace dependencies to reach.
  */
 const renderNeed = (need: Need, graph: TaskGraph): readonly string[] => {
+  if (need.kind === 'codegen' && need.scope === 'self') {
+    return workspaceGenerateScripts(graph.discovery).length > 0 ? [Aggregate.generate] : [];
+  }
   if (need.kind !== 'task' || need.scope !== 'self') {
     return [];
   }

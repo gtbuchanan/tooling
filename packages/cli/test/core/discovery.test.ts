@@ -312,11 +312,11 @@ describe.concurrent(discoverWorkspace, () => {
 
   it('runs whatever CLI is on PATH when the root does not depend on it', async ({ expect }) => {
     const root = createTempDir();
-    writeJson(root, 'package.json', {});
+    writeJson(root, 'package.json', { packageManager: 'npm@11.0.0' });
 
     const result = await discoverWorkspace({ capabilities, cwd: root });
 
-    expect(result.cli).toStrictEqual({ kind: 'path' });
+    expect(result.cli).toStrictEqual({ kind: 'path', packageManager: 'npm' });
   });
 
   it.for([

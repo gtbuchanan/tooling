@@ -70,11 +70,14 @@ const hkFileCandidates = ['.config/hk.pkl', 'hk.pkl'] as const;
  *   pnpm installed.
  * - `path`: neither, as in an hk-only adopter, which runs whatever `gtb` is on
  *   PATH (mise's `npm:` backend) and has no build for gtb to drive.
+ *
+ * Each carries the package manager that installed the workspace, which runs
+ * its package scripts whichever way gtb comes.
  */
 export type CliSource =
   | { readonly dir: string; readonly kind: 'workspace'; readonly packageManager: Agent | undefined }
   | { readonly kind: 'dependency'; readonly packageManager: Agent | undefined }
-  | { readonly kind: 'path' };
+  | { readonly kind: 'path'; readonly packageManager: Agent | undefined };
 
 /**
  * What the workspace root holds as the root, apart from any package. A
@@ -168,7 +171,7 @@ const locateCli = (
     return { dir: vendored.dir, kind: 'workspace', packageManager };
   }
 
-  return specifier === undefined ? { kind: 'path' } : { kind: 'dependency', packageManager };
+  return { kind: specifier === undefined ? 'path' : 'dependency', packageManager };
 };
 
 /*

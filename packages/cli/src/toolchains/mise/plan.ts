@@ -6,6 +6,7 @@ import type { Finding, PlanContext } from '#src/tasks/toolchain.js';
 import type { MiseTask } from '#src/toolchains/hk/mise-config.js';
 import { miseAggregateTasks, sharedWithTurbo } from '#src/toolchains/mise/aggregates.js';
 import { generateMiseFragment, miseFragmentFileName } from '#src/toolchains/mise/fragment.js';
+import { miseGenerateTasks } from '#src/toolchains/mise/generate-tasks.js';
 import { miseLeafTasks } from '#src/toolchains/mise/leaf-tasks.js';
 import { miseTasks } from '#src/toolchains/mise/tasks.js';
 import { isTurboBuild, turboDependency } from '#src/toolchains/turbo/capabilities.js';
@@ -97,7 +98,10 @@ const generatedTasksOf = (context: PlanContext): GeneratedTasks => {
   const hasTurbo = discovery.root.capabilities.has(turboDependency);
   const leaves = hasTurbo || discovery.isMonorepo
     ? {}
-    : miseLeafTasks(context.graph, taken, gtb);
+    : {
+        ...miseGenerateTasks(discovery, taken),
+        ...miseLeafTasks(context.graph, taken, gtb),
+      };
   const members = [
     ...repositoryTasks,
     ...Object.keys(leaves).map(name => ({ aliases: [], name })),

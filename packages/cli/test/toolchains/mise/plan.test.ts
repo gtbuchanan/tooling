@@ -25,6 +25,10 @@ interface RepoOptions {
    */
   readonly lints?: boolean;
   readonly miseConfig?: string;
+  /**
+   * Whether the root defines a `generate:a` script.
+   */
+  readonly generates?: boolean;
 }
 
 interface Repo {
@@ -33,7 +37,7 @@ interface Repo {
 }
 
 const devDependencies = (
-  { dependsOnCli, isTurboBuild, lints }: Required<Omit<RepoOptions, 'miseConfig'>>,
+  { dependsOnCli, isTurboBuild, lints }: Required<Omit<RepoOptions, 'generates' | 'miseConfig'>>,
 ): Record<string, string> => ({
   ...(dependsOnCli && { '@gtbuchanan/cli': build.semverRange() }),
   ...(lints && { '@gtbuchanan/eslint-config': build.semverRange() }),
@@ -45,6 +49,7 @@ const devDependencies = (
  */
 const createRepo = ({
   dependsOnCli = true,
+  generates = false,
   isTurboBuild = false,
   lints = isTurboBuild,
   miseConfig = 'mise.toml',
@@ -54,6 +59,7 @@ const createRepo = ({
     devDependencies: devDependencies({ dependsOnCli, isTurboBuild, lints }),
     name: build.packageName(),
     private: true,
+    ...(generates && { scripts: { 'generate:a': 'node generate.js' } }),
   });
   if (lints) {
     mkdirSync(path.join(root, 'src'));
@@ -264,6 +270,30 @@ describe.concurrent(planMiseFragment, () => {
     const [write] = parsedWrites(await plan(root));
 
     expect(write).not.toHaveProperty(['runs', 'lint:eslint']);
+  });
+
+  it('runs the repository\'s generate scripts without turbo', async ({ expect }) => {
+    const { root } = createRepo({ generates: true });
+
+    const [write] = parsedWrites(await plan(root));
+
+    expect(write).toHaveProperty(['runs', 'generate:a'], 'pnpm run generate:a');
+  });
+
+  it('runs gtb\'s leaves after the generate scripts without turbo', async ({ expect }) => {
+    const { root } = createRepo({ generates: true, lints: true });
+
+    const findings = await plan(root);
+
+    expect(dependsOf(findings)['lint:eslint']).toContain('generate');
+  });
+
+  it('renders no generate scripts in a turbo build', async ({ expect }) => {
+    const { root } = createRepo({ generates: true, isTurboBuild: true });
+
+    const [write] = parsedWrites(await plan(root));
+
+    expect(write).not.toHaveProperty(['runs', 'generate:a']);
   });
 
   // The repository's own turbo build runs whatever it wants run

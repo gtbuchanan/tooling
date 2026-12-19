@@ -10,7 +10,7 @@ import type { PlanContext } from '#src/tasks/toolchain.js';
 import { cargoWorkspace } from '#src/toolchains/rust/capabilities.js';
 import { planTestScripts } from '#src/toolchains/rust/plan.js';
 import { turboDependency } from '#src/toolchains/turbo/capabilities.js';
-import { makeDiscovery, makePackage } from '#test/helpers.js';
+import { cliOnPath, makeDiscovery, makePackage } from '#test/helpers.js';
 
 const contextOf = (discovery: WorkspaceDiscovery): PlanContext =>
   createPlanContext(discovery);
@@ -67,7 +67,7 @@ describe.concurrent(planTestScripts, () => {
   it('flags nothing in a repository gtb does not build', ({ expect }) => {
     const discovery = makeDiscovery(
       [testingPackage(), makePackage()],
-      { capabilities: new Set([cargoWorkspace]), cli: { kind: 'path' } },
+      { capabilities: new Set([cargoWorkspace]), cli: cliOnPath },
     );
 
     expect(planTestScripts(contextOf(discovery))).toStrictEqual([]);

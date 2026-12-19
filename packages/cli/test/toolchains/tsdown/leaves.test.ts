@@ -3,14 +3,14 @@ import { leaves } from '#src/toolchains/index.js';
 import { published } from '#src/toolchains/npm/capabilities.js';
 import { tsdownConfig } from '#src/toolchains/tsdown/capabilities.js';
 import { generatePackageScripts, generateTurboJson } from '#src/toolchains/turbo/config.js';
-import { makeDiscovery, makePackage } from '#test/helpers.js';
+import { cliOnPath, makeDiscovery, makePackage } from '#test/helpers.js';
 import { turboContext } from '#test/turbo-context.js';
 
 const bundled = () => makePackage({ capabilities: new Set([published, tsdownConfig]) });
 
 describe.concurrent('compile:tsdown scripts', () => {
   it('generates compile:tsdown for a published package configuring tsdown', ({ expect }) => {
-    const result = generatePackageScripts(leaves, bundled(), { kind: 'path' });
+    const result = generatePackageScripts(leaves, bundled(), cliOnPath);
 
     expect(result).toHaveProperty('compile:tsdown', 'gtb task compile:tsdown');
   });
@@ -19,7 +19,7 @@ describe.concurrent('compile:tsdown scripts', () => {
   Both compiling would each clear the output directory the other writes.
   */
   it('drops compile:ts where compile:tsdown applies', ({ expect }) => {
-    const result = generatePackageScripts(leaves, bundled(), { kind: 'path' });
+    const result = generatePackageScripts(leaves, bundled(), cliOnPath);
 
     expect(result).not.toHaveProperty('compile:ts');
   });
@@ -27,7 +27,7 @@ describe.concurrent('compile:tsdown scripts', () => {
   it('keeps compile:ts for a published package without a tsdown config', ({ expect }) => {
     const pkg = makePackage({ capabilities: new Set([published]) });
 
-    const result = generatePackageScripts(leaves, pkg, { kind: 'path' });
+    const result = generatePackageScripts(leaves, pkg, cliOnPath);
 
     expect(result).toHaveProperty('compile:ts', 'gtb task compile:ts');
   });
@@ -38,7 +38,7 @@ describe.concurrent('compile:tsdown scripts', () => {
   it('generates no compile:tsdown for an unpublished package', ({ expect }) => {
     const pkg = makePackage({ capabilities: new Set([tsdownConfig]) });
 
-    const result = generatePackageScripts(leaves, pkg, { kind: 'path' });
+    const result = generatePackageScripts(leaves, pkg, cliOnPath);
 
     expect(result).not.toHaveProperty('compile:tsdown');
   });

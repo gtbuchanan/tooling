@@ -5,9 +5,9 @@ import type { CliSource } from '#src/core/discovery.js';
 import type { PublishingLeaf, Report } from '#src/tasks/leaf.js';
 import { publishingCommands } from '#src/tasks/publishing.js';
 import { type Toolchain, toolchainTurboSettings } from '#src/tasks/toolchain.js';
-import { makeDiscovery } from '#test/helpers.js';
+import { cliOnPath, makeDiscovery } from '#test/helpers.js';
 
-const pathCli: CliSource = { kind: 'path' };
+const pathCli: CliSource = cliOnPath;
 
 const publisher = (): PublishingLeaf => ({
   name: `publish:${build.packageName()}`,

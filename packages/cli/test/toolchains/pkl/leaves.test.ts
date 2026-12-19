@@ -2,7 +2,7 @@ import { describe, it } from 'vitest';
 import { leaves } from '#src/toolchains/index.js';
 import { pklPackage, pklSource } from '#src/toolchains/pkl/capabilities.js';
 import { generatePackageScripts, generateTurboJson } from '#src/toolchains/turbo/config.js';
-import { makeDiscovery, makePackage } from '#test/helpers.js';
+import { cliOnPath, makeDiscovery, makePackage } from '#test/helpers.js';
 import { turboContext } from '#test/turbo-context.js';
 
 describe.concurrent('generateTurboJson (pkl)', () => {
@@ -50,7 +50,7 @@ describe.concurrent(generatePackageScripts, () => {
   it('generates pkl scripts for Pkl packages', ({ expect }) => {
     const caps = makePackage({ capabilities: new Set([pklSource, pklPackage]) });
 
-    const result = generatePackageScripts(leaves, caps, { kind: 'path' });
+    const result = generatePackageScripts(leaves, caps, cliOnPath);
 
     expect(result).toHaveProperty('typecheck:pkl', 'gtb task typecheck:pkl');
     expect(result).toHaveProperty('pack:pkl', 'gtb task pack:pkl');
@@ -59,7 +59,7 @@ describe.concurrent(generatePackageScripts, () => {
   it('omits pack:pkl for an internal Pkl package (no package block)', ({ expect }) => {
     const caps = makePackage({ capabilities: new Set([pklSource]) });
 
-    const result = generatePackageScripts(leaves, caps, { kind: 'path' });
+    const result = generatePackageScripts(leaves, caps, cliOnPath);
 
     expect(result).toHaveProperty('typecheck:pkl', 'gtb task typecheck:pkl');
     expect(result).not.toHaveProperty('pack:pkl');

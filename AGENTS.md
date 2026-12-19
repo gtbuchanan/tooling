@@ -244,7 +244,11 @@ command (ported from the old `mise-tasks/` bash: CI `check` vs local
   repository takes, and the aggregates collect them by category. A leaf's
   `self` needs become `depends`, resolved through supersession and an
   aggregate's members, since mise fails a run on a dependency it can't
-  find where turbo skips one.
+  find where turbo skips one. The repository's `generate:*` scripts
+  become tasks too (`toolchains/mise/generate-tasks.ts`), grouped under
+  `generate`, which a `codegen` need renders to. They run through the
+  package manager discovery records on every `CliSource`, npm where it
+  found none.
 - **gtb resolution.** mise tasks run outside pnpm (no `node_modules/.bin`
   on PATH), so the task resolves `gtb` per repo shape: self-hosted →
   `pnpm run gtb`; depends on `@gtbuchanan/cli` → `pnpm exec gtb`; neither

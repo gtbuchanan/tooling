@@ -9,7 +9,7 @@ import { cargoWorkspace } from '#src/toolchains/rust/capabilities.js';
 import { type CargoMetadata, cargoMetadata } from '#src/toolchains/rust/metadata.js';
 import { planCargoWorkspace } from '#src/toolchains/rust/workspace-plan.js';
 import { turboDependency } from '#src/toolchains/turbo/capabilities.js';
-import { createTempDir, makeDiscovery, monorepoOf } from '#test/helpers.js';
+import { cliOnPath, createTempDir, makeDiscovery, monorepoOf } from '#test/helpers.js';
 
 const gtbBuilt: CliSource = { kind: 'dependency', packageManager: 'pnpm' };
 
@@ -120,7 +120,7 @@ describe.concurrent(planCargoWorkspace, () => {
   // An hk-only adopter has no generated turbo.json turning turbo's Cargo support on
   it('flags nothing in a repository gtb does not build', ({ expect }) => {
     const context = rootWith({
-      cli: { kind: 'path' },
+      cli: cliOnPath,
       manifest: '[workspace]\nmembers = ["crates/*"]\n',
     });
 

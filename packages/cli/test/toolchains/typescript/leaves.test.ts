@@ -7,7 +7,7 @@ import {
   generateTurboJson,
 } from '#src/toolchains/turbo/config.js';
 import { typescript, typescriptSources } from '#src/toolchains/typescript/capabilities.js';
-import { makeDiscovery, makePackage, monorepoOf } from '#test/helpers.js';
+import { cliOnPath, makeDiscovery, makePackage, monorepoOf } from '#test/helpers.js';
 import { turboContext } from '#test/turbo-context.js';
 
 const monorepoWithRootTypeScript = (): ReturnType<typeof makeDiscovery> =>
@@ -216,7 +216,7 @@ describe.concurrent(generatePackageScripts, () => {
   it('generates typecheck:ts for TypeScript packages', ({ expect }) => {
     const caps = makePackage({ capabilities: new Set([typescript]) });
 
-    const result = generatePackageScripts(leaves, caps, { kind: 'path' });
+    const result = generatePackageScripts(leaves, caps, cliOnPath);
 
     expect(result).toHaveProperty('typecheck:ts', 'gtb task typecheck:ts');
   });
@@ -224,7 +224,7 @@ describe.concurrent(generatePackageScripts, () => {
   it('generates compile:ts for published packages', ({ expect }) => {
     const caps = makePackage({ capabilities: new Set([published]) });
 
-    const result = generatePackageScripts(leaves, caps, { kind: 'path' });
+    const result = generatePackageScripts(leaves, caps, cliOnPath);
 
     expect(result).toHaveProperty('compile:ts', 'gtb task compile:ts');
   });

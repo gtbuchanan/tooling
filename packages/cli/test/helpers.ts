@@ -380,6 +380,11 @@ export const initProject = async (root: string): Promise<void> => {
   }
 };
 
+/**
+ * A CLI on PATH in a workspace whose package manager discovery didn't find.
+ */
+export const cliOnPath: CliSource = { kind: 'path', packageManager: undefined };
+
 export const makePackage = (
   overrides: Partial<WorkspacePackage> = {},
 ): WorkspacePackage => ({
@@ -426,7 +431,7 @@ export const makeDiscovery = (
 ): WorkspaceDiscovery => {
   const {
     capabilities = new Set<Capability>(),
-    cli = { kind: 'path' },
+    cli = cliOnPath,
     hkFiles = [],
     isMonorepo = packages.length > 1,
     miseFiles = [],

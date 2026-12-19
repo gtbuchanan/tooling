@@ -13,7 +13,7 @@ import {
 } from '#src/toolchains/turbo/config.js';
 import { typescript } from '#src/toolchains/typescript/capabilities.js';
 import { vitestE2e, vitestTests } from '#src/toolchains/vitest/capabilities.js';
-import { cargoRoot, makeDiscovery, makePackage, monorepoOf } from '#test/helpers.js';
+import { cargoRoot, cliOnPath, makeDiscovery, makePackage, monorepoOf } from '#test/helpers.js';
 import { turboContext } from '#test/turbo-context.js';
 
 // The CLI a repository vendors in its own workspace, at `dir`
@@ -54,7 +54,7 @@ describe.concurrent(generatePackageScripts, () => {
   it('generates nothing for empty capabilities', ({ expect }) => {
     const caps = makePackage();
 
-    const result = generatePackageScripts(leaves, caps, { kind: 'path' });
+    const result = generatePackageScripts(leaves, caps, cliOnPath);
 
     expect(Object.keys(result)).toHaveLength(0);
   });

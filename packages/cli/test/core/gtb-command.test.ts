@@ -2,6 +2,7 @@ import type { Agent } from 'package-manager-detector';
 import { describe, it } from 'vitest';
 import type { CliSource } from '#src/core/discovery.js';
 import { gtbCommand } from '#src/core/gtb-command.js';
+import { cliOnPath } from '#test/helpers.js';
 
 const dependency = (packageManager: Agent | undefined): CliSource =>
   ({ kind: 'dependency', packageManager });
@@ -38,6 +39,6 @@ describe.concurrent(gtbCommand, () => {
   });
 
   it('runs a bare gtb from PATH for an hk-only adopter', ({ expect }) => {
-    expect(gtbCommand({ kind: 'path' })).toStrictEqual(['gtb']);
+    expect(gtbCommand(cliOnPath)).toStrictEqual(['gtb']);
   });
 });

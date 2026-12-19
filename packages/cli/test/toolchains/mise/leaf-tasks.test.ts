@@ -23,6 +23,24 @@ const graphOf = (...leaves: readonly Leaf[]): TaskGraph =>
 const noneTaken: ReadonlySet<string> = new Set();
 
 describe.concurrent(miseLeafTasks, () => {
+  it('depends on generate for a codegen need where a script generates', ({ expect }) => {
+    const discovery = makeDiscovery([makePackage({ generateScripts: ['generate:a'] })]);
+    const leaf = leafOf('lint:a', [{ kind: 'codegen', scope: 'self' }]);
+
+    const tasks = miseLeafTasks(createTaskGraph([leaf], discovery), noneTaken, gtbCommand());
+
+    expect(tasks).toHaveProperty(['lint:a', 'depends'], [Aggregate.generate]);
+  });
+
+  // mise fails a run on a dependency it can't find
+  it('depends on nothing for a codegen need where no script generates', ({ expect }) => {
+    const leaf = leafOf('lint:a', [{ kind: 'codegen', scope: 'self' }]);
+
+    const tasks = miseLeafTasks(graphOf(leaf), noneTaken, gtbCommand());
+
+    expect(tasks).not.toHaveProperty(['lint:a', 'depends']);
+  });
+
   it('runs each leaf through gtb task', ({ expect }) => {
     const gtb = gtbCommand();
 
