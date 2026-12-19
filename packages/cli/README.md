@@ -93,6 +93,7 @@ generated `package.json` scripts (`"typecheck:ts": "gtb task typecheck:ts"`).
 | `typecheck:ts`            | `tsc --noEmit`                                                                               |
 | `lint:eslint`             | `eslint --max-warnings=0`, writing findings to `dist/findings/eslint.sarif`                  |
 | `pack:npm`                | Generate manifest + `pnpm pack` (per-pkg)                                                    |
+| `test:bats:fast`          | `bats --recursive test`, through Git's bash on Windows                                       |
 | `test:vitest`             | `vitest run`                                                                                 |
 | `test:vitest:fast`        | `vitest run --tags-filter='!slow'`                                                           |
 | `test:vitest:slow`        | `vitest run --tags-filter=slow`                                                              |

@@ -60,12 +60,13 @@ a relative entry no longer resolves. See
 Aggregate tasks exist only as `dependsOn` targets — no corresponding script:
 
 ```text
-generate:* → generate + ^generate → typecheck:ts, compile:ts, lint:eslint, test:vitest:*
-^transit → transit → typecheck:ts, lint:eslint, test:vitest:*
+generate:* → generate + ^generate → typecheck:ts, compile:ts, lint:eslint, test:*
+^transit → transit → typecheck:ts, lint:eslint, test:*
 ^generate + ^transit → //#typecheck:ts, //#lint:eslint
 typecheck:ts → typecheck → check
 typecheck:ts → lint:eslint → lint → check
 ^compile + transit → test:vitest:fast → check
+transit → test:bats:fast → check
 ^compile + transit → test:vitest:slow → test:slow → build
 compile:ts → pack:npm → pack → test:vitest:e2e → test:e2e → build
 lint:eslint → deploy:skills → build
@@ -86,6 +87,7 @@ Leaf tasks, per-package, run via `gtb task <name>`:
 - `test:vitest:slow` — slow tests (testcontainers, etc.) with coverage
 - `test:vitest:e2e` — e2e tests against packed tarballs, no coverage
 - `test:vitest` — fast + slow (coverage merged)
+- `test:bats:fast` — bats suites under `test/`
 - `coverage:vitest:merge` — merge fast + slow coverage blobs
 - `coverage:codecov:upload` — upload the coverage reports (CI only)
 - `deploy:skills` — symlink authored Agent Skills to agent directories
@@ -98,11 +100,12 @@ Work owned by the workspace root rather than any package is emitted as a turbo r
 
 - `//#lint:eslint` — root has its own `eslint.config.*`. Lints root files per-package lint never sees; `//#lint` depends on it.
 - `//#deploy:skills` — root has its own `skills/`. Skills consumed as `<root>/skills/<name>/SKILL.md` — the `skills` CLI reading a repo tarball, a dotfiles script symlinking a clone — can't move into a package, so a workspace can package everything else and still author skills at the root; `//#build` depends on it.
+- `//#test:bats:fast` — root has bats suites under `test/`, for scripts kept outside every package; `//#check` depends on it.
 - `//#typecheck:ts` — root has TypeScript of its own, typically the `eslint.config.ts` / `vitest.config.ts` that per-package `typecheck:ts` never sees; `//#typecheck` depends on it.
 
 All are monorepo-only: where the root _is_ the lone package, its per-package task already covers those files.
 
-**`//#typecheck:ts` keys on sources, not on a tsconfig.** Sync writes a root `tsconfig.json` at every workspace root, so its presence says nothing about whether there is anything to check — and a config whose `include` matches no file is an error to tsc (`TS18003`), not a no-op. The task is therefore emitted only when the root actually holds a TypeScript file that `include` reaches: a root-level `*.ts`, or one nested under `bin/`, `scripts/`, `src/`, `test/`, or `e2e/`.
+**`//#typecheck:ts` keys on sources, not on a tsconfig** ([why](references/root-aggregates.md#root-type-checking-keys-on-sources)).
 
 **`//#lint:eslint` and `//#typecheck:ts` depend on `^transit`.** Turbo resolves `^transit` from the root through the root manifest's workspace dependencies, so an edit to a workspace package the root consumes — its ESLint config, a shared tsconfig — reaches the root task's hash. A bare `transit` or `generate` would resolve against the root itself and dangle. Nothing is lost on the artifact side: workspace packages export TypeScript source in-workspace, so the root type-checks and lints against sources without waiting on a compile.
 

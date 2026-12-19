@@ -28,6 +28,7 @@ default.json           — Shareable Renovate preset (consumed via `github>gtbuc
   jactionlint.yaml             — jactionlint rule exemptions for this repo's pedantic lint
   package.json                 — @gtbuchanan/github-workflows (private; changesets versions the reusables + actions)
   renovate.json                — Repo-local Renovate config (extends the shared preset)
+  test/                        — bats suites for the composite actions' scripts, run by gtb's test:bats:fast
   workflows/
     cd.yml                 — Reusable: gtb version (changesets + sync + hk fix) then gtb publish (npm via OIDC + non-npm channels)
     changeset-check.yml    — Reusable: gtb changeset check (changeset exists + catalog changes reaching published packages are released)

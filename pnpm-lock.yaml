@@ -374,9 +374,6 @@ importers:
       '@vitest/coverage-v8':
         specifier: 'catalog:'
         version: 5.1.2(vitest@5.1.2)
-      bats:
-        specifier: 'catalog:'
-        version: 1.13.0
       console-fail-test:
         specifier: 'catalog:'
         version: 0.10.0
@@ -421,6 +418,9 @@ importers:
       '@changesets/config':
         specifier: 'catalog:'
         version: 4.1.0
+      bats:
+        specifier: 'catalog:'
+        version: 1.13.0
       citty:
         specifier: 'catalog:'
         version: 0.2.2

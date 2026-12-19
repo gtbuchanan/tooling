@@ -29,6 +29,7 @@
   },
   "dependencies": {
     "@changesets/config": "catalog:",
+    "bats": "catalog:",
     "citty": "catalog:",
     "cross-spawn": "catalog:",
     "find-up-simple": "catalog:",

@@ -1,0 +1,29 @@
+import { Aggregate } from '#src/tasks/aggregates.js';
+import type { Leaf } from '#src/tasks/leaf.js';
+import { sourceNeeds } from '#src/tasks/needs.js';
+import { batsTests } from '#src/toolchains/bats/capabilities.js';
+
+/**
+ * bats over the package's suites under `test/`.
+ * @remarks
+ * The task declares no inputs, so turbo hashes the whole package: the scripts
+ * a suite tests can sit anywhere in it, as a composite action's do.
+ *
+ * A monorepo root gets one too, because shell scripts often live where
+ * another tool fixes them, outside every workspace package: chezmoi's
+ * `home/`, a Debian package's tree. There turbo hashes the whole repository,
+ * packages included, which reruns the suites more often than they need but
+ * never misses a script they test.
+ */
+export const testBatsFastLeaf: Leaf = {
+  aggregate: Aggregate.check,
+  appliesTo: pkg => pkg.capabilities.has(batsTests),
+  name: 'test:bats:fast',
+  needs: () => sourceNeeds,
+  root: {
+    appliesTo: discovery => discovery.root.capabilities.has(batsTests),
+    needs: () => sourceNeeds,
+    task: () => ({}),
+  },
+  task: () => ({}),
+};

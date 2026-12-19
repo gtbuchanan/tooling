@@ -38,7 +38,7 @@ Each aggregate also runs the repo's own mise tasks named into its categories,
 the way turbo's leaves are named: `check` takes `typecheck:*`, `lint:*` and
 `test:*:fast`, `test:slow` and `test:e2e` take `test:*:slow` and `test:*:e2e`,
 `build:ci` takes check's plus `compile:*` and `pack:*`, and `build` takes them
-all. A `test:bats:fast` task joins `check` with no registration. In a turbo build
+all. A `test:pester:fast` task joins `check` with no registration. In a turbo build
 it runs after turbo's namesake, so it can test what turbo built, and without
 turbo an aggregate exists wherever the repo's tasks fill it.
 

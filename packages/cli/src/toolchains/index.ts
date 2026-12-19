@@ -7,6 +7,7 @@ import {
   toolchainLeaves,
   toolchainProbes,
 } from '#src/tasks/toolchain.js';
+import { batsToolchain } from '#src/toolchains/bats/index.js';
 import { changesetsToolchain } from '#src/toolchains/changesets/index.js';
 import { codecovToolchain } from '#src/toolchains/codecov/index.js';
 import { eslintToolchain } from '#src/toolchains/eslint/index.js';
@@ -26,6 +27,7 @@ import { vitestToolchain } from '#src/toolchains/vitest/index.js';
  * neither can exist without the other.
  */
 export const toolchains: readonly Toolchain[] = [
+  batsToolchain,
   changesetsToolchain,
   codecovToolchain,
   eslintToolchain,

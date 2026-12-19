@@ -14,7 +14,7 @@ fails every package's build.
 So a monorepo root's leaves roll up through `//#` aggregates of their own:
 
 - `//#lint` and `//#typecheck` over the root's lint and type-check leaves
-- `//#check` over those two
+- `//#check` over those two and `//#test:bats:fast`
 - `//#build:ci` and `//#build` over `//#check`, with `//#build` also running
   `//#deploy:skills`
 
@@ -42,3 +42,12 @@ escapes it:
 Any other script under one of these names would run in place of the aggregate,
 which is why `gtb verify` reports a root `lint` or `typecheck` script too. The
 leaf scripts are unaffected: they call `gtb task <name>` and never turbo.
+
+## Root type-checking keys on sources
+
+Sync writes a root `tsconfig.json` at every workspace root, so its presence
+says nothing about whether there is anything to check, and a config whose
+`include` matches no file is an error to tsc (`TS18003`), not a no-op. So
+`//#typecheck:ts` is emitted only when the root holds a TypeScript file that
+`include` reaches: a root-level `*.ts`, or one nested under `bin/`, `scripts/`,
+`src/`, `test/` or `e2e/`.

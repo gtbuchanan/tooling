@@ -4,6 +4,7 @@
   "private": true,
   "description": "Reusable GitHub workflows and composite actions, released by tag rather than to a registry",
   "scripts": {
-    "gtb": "node ../packages/cli/bin/gtb.ts"
+    "gtb": "node ../packages/cli/bin/gtb.ts",
+    "test:bats:fast": "pnpm run gtb task test:bats:fast"
   }
 }
