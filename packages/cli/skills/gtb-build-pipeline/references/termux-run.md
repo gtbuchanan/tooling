@@ -8,6 +8,8 @@ Everything below describes the container.
 
 `gtb termux run [flags] -- <task> [turbo args]` is the common case: `exec` with `--install`, whose command runs the turbo task through gtb as mise tasks and overrides run it (`gtbCommand`, by the repository's own package manager), so a caller names no package manager. CI's `Build (android)` job runs `build:ci` this way.
 
+**`gtb termux run` runs the mise aggregate where it has members.** It asks the host's mise for the task (`mise tasks info <task> --json`), and where gtb's aggregate of that name runs the repository's own tasks besides turbo's namesake, it runs `mise run --skip-tools <task>` instead, with the tree's config trusted, as the `turbo-run` action does on the host legs. Otherwise, including where the host has no mise or the CLI predates the aggregates, it runs turbo. `--skip-tools` because the container's tools come from `pkg`: most of what a `mise.toml` pins has no Android build, and mise's npm backend panics in Termux.
+
 **The image tag follows the Docker daemon's architecture**, read from `docker info`, not the host's. The daemon may be remote: the VM a Termux device reaches over ssh, or any `DOCKER_HOST`.
 
 **The tree goes in as a tar on the container's stdin, never a bind mount.** gtb lists the files with `git ls-files --cached --others --exclude-standard`, drops tracked files deleted from the working tree, and archives them from the repository root. A bind mount names a path on the daemon's host, which a device's VM mostly lacks, and lets the container write back into the checkout. The listing also leaves out every ignored file, so the host platform's `node_modules` and build output stay out at any depth.

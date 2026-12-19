@@ -31,6 +31,11 @@ export interface StubOptions {
   readonly platform?: NodeJS.Platform;
   readonly root?: string;
   /**
+   * What `mise tasks info` prints; it fails, as for an unknown task, when
+   * omitted.
+   */
+  readonly taskInfo?: string;
+  /**
    * What `run` rejects with; it resolves when omitted.
    */
   readonly runError?: Error;
@@ -76,7 +81,14 @@ export const stubDeps = (options: StubOptions = {}): StubDeps => {
 
   return {
     deps: {
-      capture: (command, args) => Promise.resolve(answer(command, args)),
+      capture: (command, args) => {
+        if (command === 'mise') {
+          return options.taskInfo === undefined
+            ? Promise.reject(new Error('mise ERROR Task not found'))
+            : Promise.resolve(options.taskInfo);
+        }
+        return Promise.resolve(answer(command, args));
+      },
       containerName: () => options.containerName ?? 'gtb-termux-test',
       detect: dir => Promise.resolve(dir === root ? options.declared : undefined),
       env: options.env ?? {},

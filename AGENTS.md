@@ -464,7 +464,8 @@ through `package.json` scripts backed by `gtb` leaf commands.
   job's `id-token: write`. A fork's pull request gets neither and uploads
   tokenless.
   The `termux` input adds `Build (android)`, which runs `build:ci` through
-  `gtb termux run` on `ubuntu-26.04-arm` and uploads `coverage-android`
+  `gtb termux run` (the mise aggregate where it has members, as in
+  `turbo-run`) on `ubuntu-26.04-arm` and uploads `coverage-android`
   (`termux-packages` and `termux-setup` pass through to `--package` and
   `--setup`; `gtb-from-source` picks `pnpm run gtb` as in `cd.yml`). It is
   a job of its own rather than a Build leg: a literal `runs-on` is a label
