@@ -73,6 +73,21 @@ const settings: readonly MiseEntry[] = [
 ];
 
 /*
+ * Content rather than timestamps, so a dependency rewriting identical content,
+ * as a `generate:*` script does on every run, leaves its dependents skipped,
+ * as turbo's content hash does. The setting is global, so it comes only with
+ * gtb's own tasks tracking sources, leaving a repository's tasks alone.
+ */
+const hashContents: MiseEntry = {
+  comment: [
+    'Compares task sources by content, so a task rewriting identical files',
+    'leaves the tasks reading them skipped.',
+  ],
+  key: 'task.source_freshness_hash_contents',
+  value: true,
+};
+
+/*
  * smol-toml pads an inline array as `[ "a", "b" ]`, which the pre-commit TOML
  * formatter rewrites to `["a", "b"]`, so drop the padding before it can fight
  * `gtb sync` over the file.
@@ -80,8 +95,9 @@ const settings: readonly MiseEntry[] = [
 const renderToml = (value: Record<string, unknown>): string =>
   stringify(value).trimEnd().replaceAll(/= \[ (?<items>.*) \]$/gmv, '= [$<items>]');
 
+// smol-toml would quote a dotted key, which mise reads as one literal name
 const renderValue = (key: string, value: MiseEntry['value']): string =>
-  renderToml({ [key]: value });
+  `${key} = ${renderToml({ value }).slice('value = '.length)}`;
 
 const renderEntry = ({ comment, key, value }: MiseEntry): string =>
   [...comment.map(line => `# ${line}`), renderValue(key, value)].join('\n');
@@ -107,7 +123,12 @@ export const generateMiseFragment = (
     renderEntry(minVersion),
     ...renderTable('env', [...env, ...(hk?.env ?? [])]),
     ...renderTable('hooks', hk?.hooks ?? []),
-    ...renderTable('settings', settings),
+    ...renderTable('settings', [
+      ...settings,
+      ...(Object.values(allTasks).some(({ sources }) => sources !== undefined)
+        ? [hashContents]
+        : []),
+    ]),
     ...(Object.keys(allTasks).length === 0 ? [] : [renderToml({ tasks: allTasks })]),
   ];
 

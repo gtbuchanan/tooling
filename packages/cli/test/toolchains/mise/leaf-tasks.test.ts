@@ -2,7 +2,7 @@ import { faker } from '@faker-js/faker';
 import { describe, it } from 'vitest';
 import { Aggregate } from '#src/tasks/aggregates.js';
 import { createTaskGraph } from '#src/tasks/graph.js';
-import type { Leaf, TaskGraph } from '#src/tasks/leaf.js';
+import { type Leaf, type TaskGraph, fromRoot } from '#src/tasks/leaf.js';
 import type { Need } from '#src/tasks/needs.js';
 import { miseLeafTasks } from '#src/toolchains/mise/leaf-tasks.js';
 import { makeDiscovery, makePackage } from '#test/helpers.js';
@@ -113,5 +113,54 @@ describe.concurrent(miseLeafTasks, () => {
     const tasks = miseLeafTasks(graph, noneTaken, gtbCommand());
 
     expect(tasks['typecheck:b']).not.toHaveProperty('depends');
+  });
+
+  it('tracks a leaf\'s inputs as its sources', ({ expect }) => {
+    const inputs = ['src/**', '!src/*.e2e.ts'];
+    const leaf: Leaf = { ...leafOf('lint:a'), task: () => ({ inputs }) };
+
+    const tasks = miseLeafTasks(graphOf(leaf), noneTaken, gtbCommand());
+
+    expect(tasks).toHaveProperty(['lint:a', 'sources'], inputs);
+  });
+
+  // A single-package repository's root is the package, where mise resolves sources
+  it('tracks a root-relative input from the root', ({ expect }) => {
+    const inputs = [fromRoot('tsconfig.json')];
+    const leaf: Leaf = { ...leafOf('lint:a'), task: () => ({ inputs }) };
+
+    const tasks = miseLeafTasks(graphOf(leaf), noneTaken, gtbCommand());
+
+    expect(tasks).toHaveProperty(['lint:a', 'sources'], ['tsconfig.json']);
+  });
+
+  // A single-package repository's root is the package, so both name one file
+  it('tracks a file named from the root and the package once', ({ expect }) => {
+    const inputs = [fromRoot('eslint.config.*'), 'eslint.config.*'];
+    const leaf: Leaf = { ...leafOf('lint:a'), task: () => ({ inputs }) };
+
+    const tasks = miseLeafTasks(graphOf(leaf), noneTaken, gtbCommand());
+
+    expect(tasks).toHaveProperty(['lint:a', 'sources'], ['eslint.config.*']);
+  });
+
+  it('tracks a leaf\'s outputs', ({ expect }) => {
+    const leaf: Leaf = { ...leafOf('compile:a'), task: () => ({ outputs: ['dist/**'] }) };
+
+    const tasks = miseLeafTasks(graphOf(leaf), noneTaken, gtbCommand());
+
+    expect(tasks).toHaveProperty(['compile:a', 'outputs'], ['dist/**']);
+  });
+
+  // mise runs a task without sources every time
+  it('tracks no sources for a leaf opting out of caching', ({ expect }) => {
+    const leaf: Leaf = {
+      ...leafOf('upload:a'),
+      task: () => ({ cache: false, inputs: ['src/**'], outputs: ['dist/**'] }),
+    };
+
+    const tasks = miseLeafTasks(graphOf(leaf), noneTaken, gtbCommand());
+
+    expect(tasks).not.toHaveProperty(['upload:a', 'sources']);
   });
 });

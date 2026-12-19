@@ -68,6 +68,16 @@ through its package manager (npm where none is found), with `generate` running
 them all, and a task reading generated sources depends on `generate`. They run
 every time, as turbo's uncached single-package codegen does.
 
+Each of gtb's tasks lists its turbo inputs as `sources` and its outputs as
+`outputs`, so mise skips it while they're unchanged and reruns it when an
+output goes missing, as turbo's cache would. A task turbo never caches, such as
+the Codecov upload, lists neither and runs every time. A dependency that runs
+reruns its dependents, which stands in for turbo folding a dependency's hash
+into theirs. The fragment then sets `task.source_freshness_hash_contents`, so a
+`generate:*` script rewriting identical files leaves the tasks reading them
+skipped. That setting covers the repo's own tasks too, so it comes only with
+gtb's tasks.
+
 Sync skips a name the repo defines itself, aliases included: conf.d outranks the
 repo's file tasks and its `mise.toml` outranks conf.d, so either way one task
 would silently replace the other. Define one only to replace gtb's. A repo

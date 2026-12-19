@@ -75,6 +75,8 @@ const createRepo = ({
   return { fragmentPath: path.join(root, '.config', 'mise', 'conf.d', 'gtb.toml'), root };
 };
 
+const hashContents = 'task.source_freshness_hash_contents = true';
+
 const resolvedTasks = (...names: readonly string[]): MiseTasks =>
   ({ kind: 'resolved', tasks: names.map(name => ({ aliases: [], name, source: 'mise.toml' })) });
 
@@ -262,6 +264,14 @@ describe.concurrent(planMiseFragment, () => {
     const [write] = parsedWrites(await plan(root, tasks));
 
     expect(write).not.toHaveProperty(['runs', 'lint:eslint']);
+  });
+
+  it('hashes source contents where gtb\'s leaves run without turbo', async ({ expect }) => {
+    const { root } = createRepo({ lints: true });
+
+    const [write] = await plan(root);
+
+    expect(write).toHaveProperty('content', expect.stringContaining(hashContents));
   });
 
   it('renders no leaves in a turbo build', async ({ expect }) => {

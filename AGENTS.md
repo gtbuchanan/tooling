@@ -248,7 +248,13 @@ command (ported from the old `mise-tasks/` bash: CI `check` vs local
   become tasks too (`toolchains/mise/generate-tasks.ts`), grouped under
   `generate`, which a `codegen` need renders to. They run through the
   package manager discovery records on every `CliSource`, npm where it
-  found none.
+  found none. Each leaf's turbo `inputs` and `outputs` become mise's
+  `sources` and `outputs` (none for `cache: false`), and the fragment
+  then hashes source contents: mise's default timestamps would rerun
+  every leaf behind a `generate:*` script that rewrote identical files.
+  mise reruns a dependency's dependents whenever it runs, which covers
+  leaves such as `pack:npm` that leave their dependency's outputs out of
+  their inputs and rely on turbo's hash folding.
 - **gtb resolution.** mise tasks run outside pnpm (no `node_modules/.bin`
   on PATH), so the task resolves `gtb` per repo shape: self-hosted →
   `pnpm run gtb`; depends on `@gtbuchanan/cli` → `pnpm exec gtb`; neither

@@ -32,9 +32,17 @@ export interface MiseTask {
   readonly depends_post?: readonly string[];
   readonly description: string;
   /**
+   * The files the task writes, which mise reruns it to restore when missing.
+   */
+  readonly outputs?: readonly string[];
+  /**
    * The command, where the task runs one of its own.
    */
   readonly run?: string;
+  /**
+   * The files the task reads, which mise skips it while unchanged.
+   */
+  readonly sources?: readonly string[];
 }
 
 /**

@@ -54,6 +54,24 @@ describe.concurrent(generateMiseFragment, () => {
     });
   });
 
+  // A task regenerating identical content would otherwise rerun its dependents
+  it('hashes source contents where a task tracks sources', ({ expect }) => {
+    const task = { description: 'Lint', run: 'lint', sources: ['src/**'] };
+
+    const parsed = parseToml(generateMiseFragment(withoutHk, { lint: task }));
+
+    expect(parsed).toHaveProperty(['settings', 'task', 'source_freshness_hash_contents'], true);
+  });
+
+  // The setting is global, so the repository's own tasks keep mise's default
+  it('leaves source freshness alone where no task tracks sources', ({ expect }) => {
+    const task = { description: 'Lint', run: 'lint' };
+
+    const parsed = parseToml(generateMiseFragment(withoutHk, { lint: task }));
+
+    expect(parsed).not.toHaveProperty(['settings', 'task']);
+  });
+
   it('writes the tasks it is given', ({ expect }) => {
     const tasks = { check: { description: 'Run turbo\'s check', run: 'gtb turbo run check' } };
 

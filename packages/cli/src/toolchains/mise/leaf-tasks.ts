@@ -1,6 +1,6 @@
 import { Aggregate } from '#src/tasks/aggregates.js';
 import { workspaceGenerateScripts } from '#src/tasks/generate-scripts.js';
-import type { Leaf, TaskGraph } from '#src/tasks/leaf.js';
+import type { Leaf, LeafTask, TaskGraph, TaskPath } from '#src/tasks/leaf.js';
 import type { Need } from '#src/tasks/needs.js';
 import type { MiseTask } from '#src/toolchains/hk/mise-config.js';
 
@@ -27,12 +27,33 @@ const renderNeed = (need: Need, graph: TaskGraph): readonly string[] => {
         .map(({ name }) => name);
 };
 
+/*
+ * A single-package repository's root is the package, where mise resolves
+ * both, so a file named either way is listed once.
+ */
+const misePaths = (taskPaths: readonly TaskPath[]): readonly string[] => [
+  ...new Set(taskPaths.map(taskPath => (typeof taskPath === 'string' ? taskPath : taskPath.root))),
+];
+
+/*
+ * mise skips a task while its sources and outputs are unchanged, and a leaf
+ * opting out of caching runs every time, as it would under turbo.
+ */
+const freshness = ({ cache, inputs = [], outputs = [] }: LeafTask): Partial<MiseTask> =>
+  (cache === false
+    ? {}
+    : {
+        ...(inputs.length > 0 && { sources: misePaths(inputs) }),
+        ...(outputs.length > 0 && { outputs: misePaths(outputs) }),
+      });
+
 const leafTask = (leaf: Leaf, graph: TaskGraph, gtb: string): MiseTask => {
   const depends = [...new Set(leaf.needs?.(graph).flatMap(need => renderNeed(need, graph)))];
 
   return {
     ...(depends.length > 0 && { depends }),
     description: `Run gtb's ${leaf.name}`,
+    ...freshness(leaf.task(graph)),
     run: `${gtb} task ${leaf.name}`,
   };
 };
