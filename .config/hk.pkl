@@ -6,13 +6,10 @@ amends "package://github.com/jdx/hk/releases/download/v2.18.0/hk@2.18.0#/Config.
 // documented in AGENTS.md. Consumers import it via the published package URL.
 import "../packages/hk-config/Defaults.pkl"
 import "../packages/hk-config/Renovate.pkl"
-import "../packages/hk-config/Workflows.pkl"
 
 local allSteps = new Mapping<String, Step> {
-    ...(Defaults.recommended) {
-        // Exemptions live in .github/arbitre.yaml.
-        ["arbitre"] = Workflows.arbitreWith("pedantic")
-    }
+    // arbitre exemptions live in .github/arbitre.yaml.
+    ...Defaults.recommended
 
     // `pnpm run`: this repository vendors the CLI, so the root `gtb` script
     // runs it from source.

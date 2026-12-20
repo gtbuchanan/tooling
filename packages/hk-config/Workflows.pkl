@@ -28,9 +28,10 @@ function arbitreWith(profile: ArbitreProfile): HkPackage.Step = (HkPackage.built
   fix = withProfile(HkPackage.builtins.arbitre.fix as HkPackage.CommandSpec, profile)
 }
 
-/// `arbitreWith` at the `correctness` profile: the checks actionlint makes.
-/// The `default` profile adds hardening rules (timeouts, concurrency groups,
-/// SHA-pinned actions) whose autofixes would rewrite a consumer's workflows
-/// during pre-commit. This stays the default only until the preset moves to
-/// `pedantic`: https://github.com/gtbuchanan/tooling/issues/678
-arbitre: HkPackage.Step = arbitreWith("correctness")
+/// `arbitreWith` at the `pedantic` profile, arbitre's strictest: the checks
+/// actionlint makes, plus hardening rules (timeouts, concurrency groups,
+/// SHA-pinned actions) and style rules. Their autofixes rewrite workflows
+/// during `hk fix`, so a consumer reviews that diff when it takes a bump.
+/// Exempt a deliberate design in `.github/arbitre.yaml`, or narrow the whole
+/// step with `arbitreWith("correctness")`.
+arbitre: HkPackage.Step = arbitreWith("pedantic")

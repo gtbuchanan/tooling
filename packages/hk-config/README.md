@@ -38,7 +38,7 @@ import "package://github.com/gtbuchanan/tooling/releases/download/hk-config@<ver
 
 local allSteps = new Mapping<String, Step> {
   ...(Defaults.recommended) {
-    ["arbitre"] = Workflows.arbitreWith("pedantic")
+    ["arbitre"] = Workflows.arbitreWith("correctness")
   }
 }
 ```
@@ -82,9 +82,11 @@ and no module re-exports another's:
   sets how `gtb` resolves: `null` for a mise `npm:@gtbuchanan/cli` tool,
   `"pnpm exec"` for a workspace devDependency. Not in `recommended`, since it
   fails wherever gtb isn't installed.
-- `arbitreWith(profile)` — arbitre at `default` or `pedantic` rather
-  than the `correctness` profile `recommended` uses. The stricter profiles'
-  autofixes rewrite workflows during pre-commit.
+- `arbitre` — lints workflows, composite actions and Dependabot config at the
+  `pedantic` profile, whose autofixes rewrite workflows during `hk fix`. Exempt
+  a deliberate design in `.github/arbitre.yaml`.
+- `arbitreWith(profile)` — arbitre at `default` or `correctness` rather than
+  the `pedantic` profile `recommended` uses.
 - `renovateConfig` — validates `.github/renovate.json`. Amend its `glob` to
   target a different file (e.g. `default.json` for preset-authoring repos).
 - `defaultExclude` — lockfiles plus a root `vendor/`, for wiring the preset's

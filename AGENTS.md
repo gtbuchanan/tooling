@@ -114,11 +114,9 @@ coverage, setupFiles, and mock reset.
     (the maintained actionlint fork, formerly jactionlint). Lints workflows,
     composite actions and Dependabot config, and runs `shellcheck` (mise
     `aqua:koalaman/shellcheck`) on `run:` scripts when it's on PATH. The
-    preset defaults to the
-    `correctness` profile, and `Workflows.arbitreWith(profile)` builds the
-    step at another (see the doc comments in `Workflows.pkl` for why). This
-    repository lints at `pedantic`, with its exemptions in
-    `.github/arbitre.yaml`.
+    preset defaults to the `pedantic` profile, and
+    `Workflows.arbitreWith(profile)` builds the step at another. This
+    repository's exemptions are in `.github/arbitre.yaml`.
   - `forbid-submodules` — `Hygiene.forbidSubmodules`, a per-OS gitlink
     guard (no builtin)
   - `shellcheck` / `shfmt` — from `Shell.shell` (via `recommended`),
