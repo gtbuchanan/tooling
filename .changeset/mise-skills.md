@@ -2,7 +2,8 @@
 '@gtbuchanan/cli': major
 ---
 
-Link a repository's own skills through mise instead of `deploy:skills`
+Link agent skills through mise and pnpm
 
-Delete `.agents/skills/` and `.claude/skills/`, then run `pnpm install` and
-`mise install` to recreate them, linked.
+`deploy:skills`, `gtb prepare` and the `skills-npm` peer are gone. Run
+`pnpm gtb sync`, delete `.agents/skills/` and `.claude/skills/`, then run
+`pnpm install` and `mise install` to recreate them, linked.

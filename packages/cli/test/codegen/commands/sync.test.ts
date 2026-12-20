@@ -69,7 +69,7 @@ const createConsumerProject = (): ConsumerProject => {
     },
     name: build.packageName(),
     private: true,
-    scripts: { prepare: 'gtb prepare' },
+    scripts: { verify: 'gtb verify' },
   });
 
   const appDir = path.join(root, 'packages', appBasename);
@@ -169,7 +169,6 @@ describe.concurrent('sync helpers', () => {
 
     expect(scripts).toMatchObject({
       pack: 'gtb turbo run pack',
-      prepare: 'gtb prepare',
       verify: 'gtb verify',
     });
   });
@@ -200,7 +199,7 @@ describe.concurrent('sync helpers', () => {
       false,
     );
 
-    expect(result.skipped).toContain('prepare');
+    expect(result.skipped).toContain('verify');
     expect(result.added).toContain('pack');
   });
 });

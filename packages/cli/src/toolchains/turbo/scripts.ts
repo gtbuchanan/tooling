@@ -38,13 +38,15 @@ const prefixes = [pathPrefix, workspacePrefix] as const;
 /*
  * Every value `gtb sync` wrote for a command gtb has since removed, under
  * either CLI source's prefix, since a repo's CLI source can change after a
- * sync. The scripts would otherwise fail on a command that no longer exists.
+ * sync. The scripts would otherwise fail on a command that no longer exists,
+ * `prepare` on every install.
  */
 const retiredScriptValues: Readonly<Record<string, readonly string[]>> = {
   'deploy:skills': prefixes.flatMap(prefix => [
     `${prefix} ${taskCommandName} deploy:skills`,
     aliasUnder(prefix, 'deploy:skills'),
   ]),
+  'prepare': prefixes.map(prefix => `${prefix} prepare`),
 };
 
 /**
@@ -97,7 +99,7 @@ export const generatePackageScripts = (
 /**
  * Root-leaf scripts — leaf tasks turbo dispatches at the workspace root
  * via `//#<task>`. Distinct from alias scripts (which delegate to turbo)
- * and from required scripts like `prepare`/`verify`. Generated at sync
+ * and from the required `verify` script. Generated at sync
  * time so workspace-shape inputs (package globs) are baked in.
  */
 const rootLeafScripts = ({ graph }: TurboContext): Record<string, string> => {
@@ -118,7 +120,6 @@ const rootLeafScripts = ({ graph }: TurboContext): Record<string, string> => {
  * Required root scripts — validated by `gtb verify`.
  */
 const requiredRootScripts = (turbo: TurboContext): Readonly<Record<string, string>> => ({
-  [rootNames.prepare]: rootCmd(turbo.graph.discovery.cli, rootNames.prepare),
   [rootNames.verify]: rootCmd(turbo.graph.discovery.cli, rootNames.verify),
   ...rootLeafScripts(turbo),
 });

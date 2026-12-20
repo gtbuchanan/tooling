@@ -50,16 +50,12 @@
   },
   "peerDependencies": {
     "eslint": ">=9.0.0",
-    "skills-npm": "^4.0.0",
     "tsdown": ">=0.23.0",
     "turbo": ">=2.10.13",
     "typescript": ">=5.0.0"
   },
   "peerDependenciesMeta": {
     "eslint": {
-      "optional": true
-    },
-    "skills-npm": {
       "optional": true
     },
     "tsdown": {

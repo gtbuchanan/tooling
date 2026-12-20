@@ -6,4 +6,3 @@
 .turbo/
 dist/
 node_modules/
-skills-npm-lock.json

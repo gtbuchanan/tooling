@@ -8,7 +8,6 @@ import { version } from '#src/release/commands/version.js';
 import { task } from '#src/task.js';
 import { taskCommandName } from '#src/tasks/leaf.js';
 import { hk } from '#src/toolchains/hk/commands/hk.js';
-import { prepare } from '#src/toolchains/skills/commands/prepare.js';
 import { termux } from '#src/toolchains/termux/commands/termux.js';
 import { turbo } from '#src/toolchains/turbo/commands/turbo.js';
 
@@ -23,7 +22,6 @@ export const main = defineCommand({
   subCommands: {
     [rootNames.changeset]: changeset,
     [rootNames.hk]: hk,
-    [rootNames.prepare]: prepare,
     [rootNames.publish]: publish,
     [rootNames.sync]: sync,
     [rootNames.termux]: termux,

@@ -4,7 +4,6 @@
 export const rootNames = {
   changeset: 'changeset',
   hk: 'hk',
-  prepare: 'prepare',
   publish: 'publish',
   sync: 'sync',
   termux: 'termux',

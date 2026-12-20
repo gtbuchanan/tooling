@@ -47,17 +47,6 @@ Termux/Android, a `pnpm` turbo can spawn first on PATH. The rest of the
 Termux setup is depending on turbo `^2.10.8`; see
 [`@gtbuchanan/pnpm-termux-shim`](../pnpm-termux-shim#usage).
 
-The `prepare` script must be declared so pnpm runs it on install to
-sync skills from installed packages:
-
-```json
-{
-  "scripts": {
-    "prepare": "gtb prepare"
-  }
-}
-```
-
 Use `verify` in CI to detect drift between the generated config and
 the current workspace state:
 
@@ -184,19 +173,11 @@ Define inputs and outputs in a per-package `turbo.json`:
 
 ### Consuming skills from installed packages
 
-Add `skills-npm` as a devDep:
-
-```sh
-pnpm add -D skills-npm
-```
-
-`gtb prepare` invokes `skills-npm --recursive --yes` on every `pnpm
-install`, symlinking skills from every installed package into the
-directories of the coding agents detected on your machine. Silently
-skipped if `skills-npm` isn't installed. See
-[`skills-npm`](https://github.com/antfu/skills-npm) for a
-`skills-npm.config.ts` if you need to pin specific agents or filter
-which packages get scanned.
+pnpm links the skills of approved dependencies into the agent skill
+directories on every install ([pnpm agent skills](https://pnpm.io/agent-skills)).
+`gtb sync` approves each `@gtbuchanan/*` dependency that ships skills
+under `permissions` in `pnpm-workspace.yaml`. Approve other packages'
+skills with `pnpm approve`.
 
 ### Authoring skills in your packages
 

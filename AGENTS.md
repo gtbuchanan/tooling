@@ -40,7 +40,7 @@ default.json           — Shareable Renovate preset (consumed via `github>gtbuc
 packages/
   cli/                          — @gtbuchanan/cli (gtb build CLI for consumers)
     src/                        — Layered core ← tasks ← toolchains/<name> ← codegen ← release; eslint.config.ts lints the import direction
-    skills/                     — Authored Agent Skills, linked by skills-npm on install
+    skills/                     — Authored Agent Skills, linked by pnpm on install
   eslint-config/                — @gtbuchanan/eslint-config (ESLint configure())
   eslint-plugin-agent-skills/   — @gtbuchanan/eslint-plugin-agent-skills (Agent Skills schema + rules)
   eslint-plugin-markdownlint/   — @gtbuchanan/eslint-plugin-markdownlint (markdownlint via ESLint)
@@ -57,9 +57,10 @@ packages/
 ## Published-package behavior
 
 Package-specific conventions ship as Agent Skills under each package's
-`skills/` directory, discovered by coding agents via `skills-npm` in
-consumer repos. This repo dogfoods them the same way, through the root's
-`workspace:*` devDependencies.
+`skills/` directory. pnpm links them into each consumer's agent skill
+directories on install, once `gtb sync` has approved them under
+`permissions` in `pnpm-workspace.yaml`. This repo dogfoods them the same
+way, through the root's `workspace:*` devDependencies.
 
 - **`gtb-build-pipeline`** (`@gtbuchanan/cli`) — Turborepo task graph,
   `gtb sync` / `gtb verify` / `gtb turbo` (PATH normalization, plus
@@ -886,9 +887,9 @@ Re-evaluate if:
 - mise's npm backend gains lockfile integrity for `npm:`-backed
   tools.
 - Turbo ever ships an Agent Skill in its npm package — turbo would
-  still need to live in the pnpm catalog so `skills-npm` can
-  discover it, so the answer wouldn't change but the question is
-  effectively settled.
+  still need to live in the pnpm catalog, with its skills approved under
+  `permissions`, so pnpm can link them, so the answer wouldn't change but
+  the question is effectively settled.
 
 ### Vitest usage specifics
 

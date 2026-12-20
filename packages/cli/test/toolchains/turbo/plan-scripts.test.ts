@@ -243,6 +243,23 @@ describe.concurrent(planScripts, () => {
     expect(write?.manifest.scripts).toHaveProperty('deploy:skills', deploy);
   });
 
+  it('removes the prepare script gtb no longer runs', async ({ expect }) => {
+    const { manifestPath, root } = createRoot({ prepare: 'gtb prepare' });
+
+    const write = writeTo(await plan(root), manifestPath);
+
+    expect(write?.manifest.scripts).not.toHaveProperty('prepare');
+  });
+
+  it('keeps a hand-written prepare script', async ({ expect }) => {
+    const prepare = build.packageName();
+    const { manifestPath, root } = createRoot({ prepare });
+
+    const write = writeTo(await plan(root), manifestPath);
+
+    expect(write?.manifest.scripts).toHaveProperty('prepare', prepare);
+  });
+
   it('removes a single-package root alias sync once wrote', async ({ expect }) => {
     const { manifestPath, root } = createRoot({ check: 'gtb turbo run check' });
 

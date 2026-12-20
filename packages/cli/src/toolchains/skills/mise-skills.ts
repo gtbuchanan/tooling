@@ -1,26 +1,11 @@
-import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import type { WorkspaceDiscovery } from '#src/core/discovery.js';
-import type { Manifest } from '#src/core/manifest.js';
 import { toPosixRelative } from '#src/core/paths.js';
 import { localeComparer } from '#src/core/sort.js';
 import { readParsedManifest } from '#src/core/workspace.js';
 import type { Finding } from '#src/tasks/toolchain.js';
 import { skills } from '#src/toolchains/skills/capabilities.js';
-
-const directDependencies = (manifest: Manifest): readonly string[] => [
-  ...Object.keys(manifest.dependencies ?? {}),
-  ...Object.keys(manifest.devDependencies ?? {}),
-  ...Object.keys(manifest.optionalDependencies ?? {}),
-];
-
-/*
- * Each directory under `skills/` holding a SKILL.md, by name. The SKILL.md
- * check alone also admits a directory that is a link.
- */
-const skillNames = (dir: string): readonly string[] =>
-  readdirSync(path.join(dir, 'skills'))
-    .filter(name => existsSync(path.join(dir, 'skills', name, 'SKILL.md')));
+import { directDependencies, skillNames } from '#src/toolchains/skills/skill-dirs.js';
 
 const duplicateProblem = (
   rootDir: string,

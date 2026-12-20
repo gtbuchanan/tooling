@@ -1,6 +1,6 @@
 ---
 name: gtb-build-pipeline
-description: Build pipeline guidance for projects using @gtbuchanan/cli. Covers the Turborepo task graph, gtb sync and verify, the gtb hk pre-commit runner, the gtb changeset catalog gate, the gtb turbo wrapper (PATH normalization, plus Android/Termux setup), consumer script customization, and test-bucket strategy. Trigger keywords - @gtbuchanan/cli, @gtbuchanan/pnpm-termux-shim, turbo.json, gtb sync, gtb verify, gtb turbo, gtb task, gtb hk, gtb changeset check, hk:all, hk:base, mise conf.d, mise.tasks.toml, pnpm catalog, compile:ts, pack:npm, mise skills, task graph, transit, unable to spawn child process, turbo on Termux.
+description: Build pipeline guidance for projects using @gtbuchanan/cli. Covers the Turborepo task graph, gtb sync and verify, the gtb hk pre-commit runner, the gtb changeset catalog gate, the gtb turbo wrapper (PATH normalization, plus Android/Termux setup), consumer script customization, and test-bucket strategy. Trigger keywords - @gtbuchanan/cli, @gtbuchanan/pnpm-termux-shim, turbo.json, gtb sync, gtb verify, gtb turbo, gtb task, gtb hk, gtb changeset check, hk:all, hk:base, mise conf.d, mise.tasks.toml, pnpm catalog, compile:ts, pack:npm, mise skills, pnpm-workspace.yaml permissions, task graph, transit, unable to spawn child process, turbo on Termux.
 ---
 
 # @gtbuchanan/cli build pipeline
@@ -155,6 +155,7 @@ Several tasks write the published output directory, each declaring `outputs` for
 - `turbo.json` tasks + aggregates, rewriting any hand edit
 - per-package `tsconfig.json` / `tsconfig.build.json`, plus a scaffolded root `tsconfig.base.json`, keeping keys gtb doesn't write
 - per-package + root `package.json` scripts
+- `pnpm-workspace.yaml` `permissions` — approves the skills of each direct `@gtbuchanan/*` dependency that ships them, keeping any `skills` value already set
 - `.config/mise/conf.d/gtb.toml` — shared mise settings, hk's tasks, the mise aggregates, a `[skills]` entry for each skill in a root `skills/` or a package nothing depends on, and, in a single-package repo without turbo, gtb's tasks themselves, written only when the repo has a mise config (`mise.toml`, `.mise.toml`, `.config/mise.toml` or `.config/mise/config.toml`)
 
 Run after adding packages, changing the task graph, or updating tooling. Without `--force`, existing script values are preserved — this is how packages keep custom overrides. Use `--force` only when intentionally resetting scripts to their generated defaults.

@@ -70,7 +70,6 @@ describe.concurrent(generateRootScripts, () => {
 
     expect(result).toHaveProperty('check', 'gtb turbo run check');
     expect(result).toHaveProperty('build', 'gtb turbo run build');
-    expect(result).toHaveProperty('prepare', 'gtb prepare');
     expect(result).toHaveProperty('verify', 'gtb verify');
   });
 
@@ -137,7 +136,7 @@ describe.concurrent(generateRootScripts, () => {
 
     const result = generateRootScripts(turboContext(discovery));
 
-    expect(result).toStrictEqual({ prepare: 'gtb prepare', verify: 'gtb verify' });
+    expect(result).toStrictEqual({ verify: 'gtb verify' });
   });
 });
 
@@ -169,7 +168,7 @@ describe.concurrent(forbiddenRootScripts, () => {
 });
 
 describe.concurrent(generateRequiredRootScripts, () => {
-  it('returns only prepare and verify in single-package repos', ({ expect }) => {
+  it('returns only verify in single-package repos', ({ expect }) => {
     const discovery = makeDiscovery([
       makePackage({
         capabilities: new Set([eslint, typescript, published]),
@@ -178,9 +177,6 @@ describe.concurrent(generateRequiredRootScripts, () => {
 
     const result = generateRequiredRootScripts(turboContext(discovery));
 
-    expect(result).toStrictEqual({
-      prepare: 'gtb prepare',
-      verify: 'gtb verify',
-    });
+    expect(result).toStrictEqual({ verify: 'gtb verify' });
   });
 });
