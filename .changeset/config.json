@@ -4,10 +4,10 @@
   "baseBranch": "main",
   "changedFilePatterns": [
     "**",
+    "!arbitre.yaml",
     "!codecov.yml",
     "!e2e/**",
     "!eslint.config.ts",
-    "!jactionlint.yaml",
     "!renovate.json",
     "!test/**",
     "!vitest.config*.ts",

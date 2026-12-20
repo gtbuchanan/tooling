@@ -6,10 +6,12 @@ description = "Set up the workspace (install deps)"
 run = "pnpm install --frozen-lockfile"
 
 [tools]
+# The full backend rather than the `arbitre` registry name, which mise only
+# resolves from releases newer than the one CI's mise-setup pins.
+"github:jdx/arbitre" = "3.1.0"
 # The e2e tests run a Cargo workspace's coverage through `gtb task test:cargo`.
 "github:taiki-e/cargo-llvm-cov" = "0.9.4"
 hk = "2.18.0"
-jactionlint = "v2.7.0"
 node = "26.14.0"
 # Exempt transitive `@yarnpkg/libzip` from aube's no-downgrade policy — its
 # latest is a benign manual publish missing the provenance its CI releases had.

@@ -27,7 +27,7 @@ import "Workflows.pkl"
 /// intentionally omitted — it's specific to preset-authoring repos.
 recommended: Mapping<String, HkPackage.Step> = new {
   ...Hygiene.fileHygiene
-  ["jactionlint"] = Workflows.jactionlint
+  ["arbitre"] = Workflows.arbitre
   ["forbid-submodules"] = Hygiene.forbidSubmodules
   ["illegal-windows-names"] = Hygiene.illegalWindowsNames
   ["renovate-config"] = Renovate.renovateConfig

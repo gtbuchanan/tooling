@@ -38,7 +38,7 @@ import "package://github.com/gtbuchanan/tooling/releases/download/hk-config@<ver
 
 local allSteps = new Mapping<String, Step> {
   ...(Defaults.recommended) {
-    ["jactionlint"] = Workflows.jactionlintWith("pedantic")
+    ["arbitre"] = Workflows.arbitreWith("pedantic")
   }
 }
 ```
@@ -59,11 +59,11 @@ and no module re-exports another's:
 | `Hygiene.pkl`   | `fileHygiene`, `forbidSubmodules`, `illegalWindowsNames`                                  |
 | `Renovate.pkl`  | `renovateConfig`                                                                          |
 | `Shell.pkl`     | `shellcheck`, `shfmt`, `shell`                                                            |
-| `Workflows.pkl` | `jactionlint`, `jactionlintWith(profile)`                                                 |
+| `Workflows.pkl` | `arbitre`, `arbitreWith(profile)`                                                         |
 
 - `recommended` — file hygiene, `forbid-submodules`, `illegal-windows-names`,
   `renovate-config`,
-  `jactionlint` and the shell pair. Every step is glob- or type-gated, so the
+  `arbitre` and the shell pair. Every step is glob- or type-gated, so the
   ones a repository doesn't need never run.
 - `hooksFor(steps)` — the `pre-commit` / `pre-push` / `check` / `fix` hooks.
   `pre-commit` and `fix` run `steps`; `pre-commit` also stashes unstaged
@@ -82,7 +82,7 @@ and no module re-exports another's:
   sets how `gtb` resolves: `null` for a mise `npm:@gtbuchanan/cli` tool,
   `"pnpm exec"` for a workspace devDependency. Not in `recommended`, since it
   fails wherever gtb isn't installed.
-- `jactionlintWith(profile)` — jactionlint at `default` or `pedantic` rather
+- `arbitreWith(profile)` — arbitre at `default` or `pedantic` rather
   than the `correctness` profile `recommended` uses. The stricter profiles'
   autofixes rewrite workflows during pre-commit.
 - `renovateConfig` — validates `.github/renovate.json`. Amend its `glob` to

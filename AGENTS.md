@@ -25,7 +25,7 @@ default.json           — Shareable Renovate preset (consumed via `github>gtbuc
     version-check/       — Composite action: dependency-review.yml's Version Check script
   codecov.yml                  — Hand-authored; carryforward via flag_management.default_rules, gating via the two repo-wide coverage.status checks
   dependency-review-config.yml — License allowlist for dependency-review.yml
-  jactionlint.yaml             — jactionlint rule exemptions for this repo's pedantic lint
+  arbitre.yaml                 — arbitre rule exemptions for this repo's pedantic lint
   package.json                 — @gtbuchanan/github-workflows (private; changesets versions the reusables + actions)
   renovate.json                — Repo-local Renovate config (extends the shared preset)
   test/                        — bats suites for the composite actions' scripts, run by gtb's test:bats:fast
@@ -110,14 +110,15 @@ coverage, setupFiles, and mock reset.
   `check` / `fix` hooks via `Defaults.hooksFor`:
   - File hygiene — `Hygiene.fileHygiene` (large files, EOF newline, BOM,
     trailing whitespace, each with the lockfile-exclude pre-wired)
-  - `jactionlint` — `Workflows.jactionlint`, binary via mise `github:jdx/jactionlint`
-    (the maintained actionlint fork). Lints workflows, composite actions and
-    Dependabot config, and runs `shellcheck` (mise `aqua:koalaman/shellcheck`)
-    on `run:` scripts when it's on PATH. The preset defaults to the
-    `correctness` profile, and `Workflows.jactionlintWith(profile)` builds the
+  - `arbitre` — `Workflows.arbitre`, binary via mise `github:jdx/arbitre`
+    (the maintained actionlint fork, formerly jactionlint). Lints workflows,
+    composite actions and Dependabot config, and runs `shellcheck` (mise
+    `aqua:koalaman/shellcheck`) on `run:` scripts when it's on PATH. The
+    preset defaults to the
+    `correctness` profile, and `Workflows.arbitreWith(profile)` builds the
     step at another (see the doc comments in `Workflows.pkl` for why). This
     repository lints at `pedantic`, with its exemptions in
-    `.github/jactionlint.yaml`.
+    `.github/arbitre.yaml`.
   - `forbid-submodules` — `Hygiene.forbidSubmodules`, a per-OS gitlink
     guard (no builtin)
   - `shellcheck` / `shfmt` — from `Shell.shell` (via `recommended`),
@@ -984,7 +985,7 @@ the summary's wrap style.
 action or `dependency-review-config.yml` is a package change like any other.
 GitHub reads workflows only from `.github/workflows/`, which is why the package
 root is `.github/` rather than a directory under `packages/`.
-`codecov.yml`, `jactionlint.yaml`, `renovate.json`, `pr.yml` and `release.yml`
+`arbitre.yaml`, `codecov.yml`, `renovate.json`, `pr.yml` and `release.yml`
 are excluded in `changedFilePatterns`: they configure this repository, and
 consumers reach none of them by ref. The package has no ESLint config of its own, so the root
 `lint:eslint` covers it.

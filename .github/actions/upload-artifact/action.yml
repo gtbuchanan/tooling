@@ -18,7 +18,7 @@ runs:
   # ChristopherHX's fork, which drops that check. `uses:` can't be an
   # expression, hence the `if:` on each half. The fork lives on GitHub so a
   # bare `owner/repo@ref` resolves on both forges; the `https://` ref Forgejo
-  # also accepts is not a GitHub action reference, and jactionlint rejects it.
+  # also accepts is not a GitHub action reference, and arbitre rejects it.
   #
   # The fork stays on v4 rather than the upstream major: Forgejo 17.0.1
   # rejects the `mime_type` field the v7 upload sends. It publishes branches

@@ -75,11 +75,11 @@
   "osvVulnerabilityAlerts": true,
   "packageRules": [
     {
-      "description": "Group jactionlint updates (mise tool + .chezmoidata version comment share one jdx/jactionlint release)",
-      "groupName": "jactionlint",
+      "description": "Group arbitre updates (mise tool + .chezmoidata version comment share one jdx/arbitre release)",
+      "groupName": "arbitre",
       "internalChecksFilter": "flexible",
       "matchSourceUrls": [
-        "https://github.com/jdx/jactionlint"
+        "https://github.com/jdx/arbitre"
       ]
     },
     {

@@ -10,8 +10,8 @@ import "../packages/hk-config/Workflows.pkl"
 
 local allSteps = new Mapping<String, Step> {
     ...(Defaults.recommended) {
-        // Exemptions live in .github/jactionlint.yaml.
-        ["jactionlint"] = Workflows.jactionlintWith("pedantic")
+        // Exemptions live in .github/arbitre.yaml.
+        ["arbitre"] = Workflows.arbitreWith("pedantic")
     }
 
     // `pnpm run`: this repository vendors the CLI, so the root `gtb` script
