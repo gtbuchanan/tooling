@@ -12,7 +12,7 @@ run = "pnpm install --frozen-lockfile"
 # The e2e tests run a Cargo workspace's coverage through `gtb task test:cargo`.
 "github:taiki-e/cargo-llvm-cov" = "0.9.4"
 hk = "2.18.0"
-node = "26.14.0"
+node = "26.15.1"
 # Exempt transitive `@yarnpkg/libzip` from aube's no-downgrade policy — its
 # latest is a benign manual publish missing the provenance its CI releases had.
 "npm:renovate" = { trust_policy_excludes = [
