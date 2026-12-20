@@ -24,7 +24,7 @@ pkl = "0.33.2"
 # packageRule in default.json. Reading the version from package.json via
 # `idiomatic_version_file_enable_tools` avoided the duplication but left
 # mise.lock unbumped, failing every `MISE_LOCKED=1` install.
-pnpm = "12.26.0"
+pnpm = "12.30.0"
 # cargo-llvm-cov reads coverage with rustup's llvm-tools-preview, which only a
 # rustup-managed toolchain can add.
 rust = { components = "llvm-tools-preview", version = "1.100.1" }
