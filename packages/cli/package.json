@@ -18,7 +18,6 @@
     "compile:ts": "pnpm run gtb task compile:ts",
     "coverage:codecov:upload": "pnpm run gtb task coverage:codecov:upload",
     "coverage:vitest:merge": "pnpm run gtb task coverage:vitest:merge",
-    "deploy:skills": "pnpm run gtb task deploy:skills",
     "gtb": "node ../../packages/cli/bin/gtb.ts",
     "lint:eslint": "pnpm run gtb task lint:eslint",
     "pack:npm": "pnpm run gtb task pack:npm",
@@ -51,7 +50,6 @@
   },
   "peerDependencies": {
     "eslint": ">=9.0.0",
-    "skills": "^1.5.1",
     "skills-npm": "^4.0.0",
     "tsdown": ">=0.23.0",
     "turbo": ">=2.10.13",

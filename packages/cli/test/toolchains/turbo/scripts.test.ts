@@ -119,37 +119,6 @@ describe.concurrent(generateRootScripts, () => {
     expect(result).toHaveProperty('build', 'gtb turbo run build');
   });
 
-  it('generates the deploy:skills alias for monorepos with skills', ({ expect }) => {
-    const discovery = makeDiscovery(monorepoOf({ capabilities: new Set([skills]) }));
-
-    const result = generateRootScripts(turboContext(discovery));
-
-    expect(result).toHaveProperty('deploy:skills', 'gtb turbo run deploy:skills');
-  });
-
-  it('generates the build alias when only deploy:skills builds', ({ expect }) => {
-    const discovery = makeDiscovery(monorepoOf({ capabilities: new Set([skills]) }));
-
-    const result = generateRootScripts(turboContext(discovery));
-
-    expect(result).toHaveProperty('build', 'gtb turbo run build');
-  });
-
-  /*
-   * Turbo dispatches `//#deploy:skills` through the root script of that name,
-   * so the root can't also carry the alias — it would re-enter turbo.
-   */
-  it('omits the deploy:skills alias when the root owns the leaf', ({ expect }) => {
-    const discovery = makeDiscovery(
-      monorepoOf({ capabilities: new Set([skills]) }),
-      { capabilities: new Set([skills]) },
-    );
-
-    const result = generateRootScripts(turboContext(discovery));
-
-    expect(result).toHaveProperty('deploy:skills', 'gtb task deploy:skills');
-  });
-
   it('omits every turbo alias in single-package repos', ({ expect }) => {
     const discovery = makeDiscovery([
       makePackage({
@@ -188,17 +157,6 @@ describe.concurrent(forbiddenRootScripts, () => {
       'pack',
       'test:slow',
     ]);
-  });
-
-  /*
-   * deploy:skills is a leaf task, not a command-less aggregate — the root owns
-   * its `gtb task` script here, so listing it would make sync and verify
-   * contradict each other.
-   */
-  it('excludes deploy:skills, which the root legitimately owns', ({ expect }) => {
-    const discovery = makeDiscovery([makePackage({ capabilities: new Set([skills]) })]);
-
-    expect(forbiddenRootScripts(turboContext(discovery))).toStrictEqual(['build']);
   });
 
   it('lists nothing for monorepos, where the aliases are legitimate', ({ expect }) => {

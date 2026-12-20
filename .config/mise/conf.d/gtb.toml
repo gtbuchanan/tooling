@@ -2,11 +2,11 @@
 # mise config takes precedence over the one here. Hooks are the exception:
 # mise runs the hooks of every file.
 
-# The oldest mise that reads `lockfile_version = 3`, which any newer mise
-# writes on its next `mise lock`. mise enforces the highest floor any file
-# declares, so a repository's own `min_version` can raise this one and never
-# lower it.
-min_version = "2026.9.16"
+# The oldest mise with every feature this file relies on: `path:` sources in
+# [skills], and `lockfile_version = 3`, which any newer mise writes on its next
+# `mise lock`. mise enforces the highest floor any file declares, so a
+# repository's own `min_version` can raise this one and never lower it.
+min_version = "2026.12.4"
 
 [env]
 # Opts out of telemetry in every tool that honors the convention

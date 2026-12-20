@@ -158,6 +158,7 @@ export {
   generatePackageScripts,
   generateRequiredRootScripts,
   generateRootScripts,
+  retiredScripts,
   staleAliasScripts,
   staleLeafScripts,
 } from '#src/toolchains/turbo/scripts.js';

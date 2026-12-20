@@ -1,8 +1,11 @@
 import { describe, it } from 'vitest';
 import type { Capability } from '#src/core/capability.js';
+import { Aggregate } from '#src/tasks/aggregates.js';
+import type { Leaf } from '#src/tasks/leaf.js';
+import { toolchainTurboSettings } from '#src/tasks/toolchain.js';
 import { eslint } from '#src/toolchains/eslint/capabilities.js';
+import { leaves, toolchains } from '#src/toolchains/index.js';
 import { published } from '#src/toolchains/npm/capabilities.js';
-import { skills } from '#src/toolchains/skills/capabilities.js';
 import {
   forbiddenRootScripts,
   generateRootScripts,
@@ -13,7 +16,32 @@ import { vitestTests } from '#src/toolchains/vitest/capabilities.js';
 import { makeDiscovery, makePackage } from '#test/helpers.js';
 import { turboContext } from '#test/turbo-context.js';
 
-const packageCapabilities = new Set([eslint, typescript, vitestTests, published, skills]);
+// A capability no toolchain detects, so only the leaf below reads it
+const deployable: Capability = { detect: () => false, name: 'deployable' };
+
+/*
+ * A leaf of the build aggregate itself, rather than of one it composes, as
+ * one that deploys what the build made would be. No registered leaf is one.
+ */
+const deployLeaf: Leaf = {
+  aggregate: Aggregate.build,
+  appliesTo: pkg => pkg.capabilities.has(deployable),
+  name: 'deploy:test',
+  root: {
+    appliesTo: discovery => discovery.root.capabilities.has(deployable),
+    task: () => ({ outputs: [] }),
+  },
+  task: () => ({ outputs: [] }),
+};
+
+const renderTurbo = (discovery: ReturnType<typeof makeDiscovery>) =>
+  generateTurboJson(turboContext(
+    discovery,
+    toolchainTurboSettings(toolchains, discovery),
+    [...leaves, deployLeaf],
+  ));
+
+const packageCapabilities = new Set([eslint, typescript, vitestTests, published, deployable]);
 
 const monorepoWithRoot = (
   rootCapabilities: ReadonlySet<Capability>,
@@ -24,7 +52,7 @@ const monorepoWithRoot = (
   );
 
 const fullRoot = (): ReturnType<typeof makeDiscovery> =>
-  monorepoWithRoot(new Set([eslint, typescriptSources, skills]));
+  monorepoWithRoot(new Set([eslint, typescriptSources, deployable]));
 
 /*
  * Turbo applies an aggregate's definition to every package, so a root leaf
@@ -44,10 +72,9 @@ describe.concurrent('generateTurboJson — package aggregates', () => {
   });
 
   it('build lists no root task', ({ expect }) => {
-    const discovery = fullRoot();
-    const { tasks } = generateTurboJson(turboContext(discovery));
+    const { tasks } = renderTurbo(fullRoot());
 
-    expect(tasks['build']?.dependsOn).not.toContain('//#deploy:skills');
+    expect(tasks['build']?.dependsOn).not.toContain('//#deploy:test');
   });
 });
 
@@ -57,10 +84,9 @@ describe.concurrent('generateTurboJson — root aggregates', () => {
     ['//#typecheck', ['//#typecheck:ts']],
     ['//#check', ['//#typecheck', '//#lint']],
     ['//#build:ci', ['//#check']],
-    ['//#build', ['//#check', '//#deploy:skills']],
+    ['//#build', ['//#check', '//#deploy:test']],
   ] as const)('%s chains the root\'s own tasks', ([name, members], { expect }) => {
-    const discovery = fullRoot();
-    const { tasks } = generateTurboJson(turboContext(discovery));
+    const { tasks } = renderTurbo(fullRoot());
 
     expect(tasks[name]?.dependsOn).toStrictEqual(members);
   });
@@ -72,11 +98,10 @@ describe.concurrent('generateTurboJson — root aggregates', () => {
     expect(tasks['//#check']?.dependsOn).toStrictEqual(['//#lint']);
   });
 
-  it('//#build runs root skills without a root check', ({ expect }) => {
-    const discovery = monorepoWithRoot(new Set([skills]));
-    const { tasks } = generateTurboJson(turboContext(discovery));
+  it('//#build runs the root\'s build members without a root check', ({ expect }) => {
+    const { tasks } = renderTurbo(monorepoWithRoot(new Set([deployable])));
 
-    expect(tasks['//#build']?.dependsOn).toStrictEqual(['//#deploy:skills']);
+    expect(tasks['//#build']?.dependsOn).toStrictEqual(['//#deploy:test']);
   });
 
   it.for(['//#lint', '//#typecheck', '//#check', '//#build:ci', '//#build'])(

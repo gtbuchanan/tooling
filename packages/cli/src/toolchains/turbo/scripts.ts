@@ -5,7 +5,6 @@ import { toPosixRelative } from '#src/core/paths.js';
 import { localeComparer } from '#src/core/sort.js';
 import { Aggregate } from '#src/tasks/aggregates.js';
 import { type Leaf, taskCommandName } from '#src/tasks/leaf.js';
-import { deploySkillsLeaf } from '#src/toolchains/skills/leaves.js';
 import { rootAggregateTasks } from '#src/toolchains/turbo/aggregates.js';
 import { workspaceTasks } from '#src/toolchains/turbo/config.js';
 import type { TurboContext } from '#src/toolchains/turbo/context.js';
@@ -33,6 +32,31 @@ const aliasUnder = (prefix: string, name: string): string =>
   `${prefix} ${rootNames.turbo} run ${name}`;
 
 const aliasCmd = (cli: CliSource, name: string): string => aliasUnder(gtbPrefix(cli), name);
+
+const prefixes = [pathPrefix, workspacePrefix] as const;
+
+/*
+ * Every value `gtb sync` wrote for a command gtb has since removed, under
+ * either CLI source's prefix, since a repo's CLI source can change after a
+ * sync. The scripts would otherwise fail on a command that no longer exists.
+ */
+const retiredScriptValues: Readonly<Record<string, readonly string[]>> = {
+  'deploy:skills': prefixes.flatMap(prefix => [
+    `${prefix} ${taskCommandName} deploy:skills`,
+    aliasUnder(prefix, 'deploy:skills'),
+  ]),
+};
+
+/**
+ * The scripts in a manifest that run a command gtb has removed, holding a
+ * value `gtb sync` wrote for it, sorted. Anything else under the name was
+ * written by hand and stays.
+ */
+export const retiredScripts = (scripts: Readonly<Record<string, string>>): readonly string[] =>
+  Object.entries(scripts)
+    .filter(([name, value]) => retiredScriptValues[name]?.includes(value) === true)
+    .map(([name]) => name)
+    .toSorted(localeComparer);
 
 const packageScripts = (
   leaves: readonly Leaf[],
@@ -122,33 +146,19 @@ const rootAggregateNames = ({ graph }: TurboContext): readonly string[] => {
  * covers every alias.
  */
 const aliasRootScripts = (turbo: TurboContext): Record<string, string> => {
-  const { graph } = turbo;
-  const cmd = (name: string): string => aliasCmd(graph.discovery.cli, name);
+  const cmd = (name: string): string => aliasCmd(turbo.graph.discovery.cli, name);
   const declared = new Set(workspaceTasks(turbo).map(([key]) => key));
   const rootCarried = new Set(rootAggregateNames(turbo));
   const isDeclared = (name: string): boolean => declared.has(name) && !rootCarried.has(name);
   const aliases = [
-    ...[
-      Aggregate.check,
-      Aggregate.buildCi,
-      Aggregate.coverageMerge,
-      Aggregate.pack,
-      Aggregate.testE2e,
-      Aggregate.testSlow,
-      Aggregate.build,
-    ].filter(isDeclared),
-    /*
-     * A root that authors skills of its own owns this script name: turbo
-     * dispatches `//#deploy:skills` through it, so an alias here would
-     * re-enter turbo and trip its `recursive_turbo_invocations` guard — the
-     * same collision a single-package repo has, for the same reason. The
-     * root then reaches every package's copy through `build`, or through
-     * `gtb turbo run deploy:skills` directly.
-     */
-    ...(graph.applies(deploySkillsLeaf.name) && !graph.appliesAtRoot(deploySkillsLeaf.name)
-      ? [deploySkillsLeaf.name]
-      : []),
-  ];
+    Aggregate.check,
+    Aggregate.buildCi,
+    Aggregate.coverageMerge,
+    Aggregate.pack,
+    Aggregate.testE2e,
+    Aggregate.testSlow,
+    Aggregate.build,
+  ].filter(isDeclared);
 
   return Object.fromEntries(aliases.map(name => [name, cmd(name)]));
 };
@@ -160,9 +170,7 @@ const aliasRootScripts = (turbo: TurboContext): Record<string, string> => {
  * command a same-named root script would become.
  *
  * Restricted to the {@link Aggregate} names because only they are
- * command-less. `deploy:skills` is also aliased in a monorepo, but it is a
- * leaf task: the single-package root owns its `gtb task` script, so listing it
- * would make `gtb sync` and `gtb verify` contradict each other.
+ * command-less.
  *
  * In a monorepo whose root carries no `//#check`, the alias is inert to
  * turbo: `check` is a *package* task, so `turbo run check` fans out to the

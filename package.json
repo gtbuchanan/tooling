@@ -11,7 +11,6 @@
   "type": "module",
   "scripts": {
     "coverage:merge": "pnpm run gtb turbo run coverage:merge",
-    "deploy:skills": "pnpm run gtb turbo run deploy:skills",
     "gtb": "node packages/cli/bin/gtb.ts",
     "lint:eslint": "pnpm run gtb task lint:eslint . --ignore-pattern \"packages/*/**\"",
     "pack": "pnpm run gtb turbo run pack",
@@ -36,7 +35,6 @@
     "find-up-simple": "catalog:",
     "jiti": "catalog:",
     "prettier": "catalog:",
-    "skills": "catalog:",
     "skills-npm": "catalog:",
     "turbo": "catalog:",
     "typescript": "catalog:",

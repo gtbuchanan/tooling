@@ -8,6 +8,7 @@ import {
   forbiddenRootScripts,
   generatePackageScripts,
   generateRootScripts,
+  retiredScripts,
   staleAliasScripts,
   staleLeafScripts,
 } from '#src/toolchains/turbo/config.js';
@@ -55,11 +56,13 @@ const planManifestScripts = (
     ? staleAliasScripts(turbo, existing)
     : [])
     .filter(name => !ignored.has(name));
-  const stale = new Set([...staleLeaves, ...staleAliases]);
+  const retired = retiredScripts(existing).filter(name => !ignored.has(name));
+  const stale = new Set([...staleLeaves, ...staleAliases, ...retired]);
   const [first, ...rest] = [
     ...changed.map(({ change }) => change),
     ...staleLeaves.map(name => `script '${name}' runs a leaf that no longer applies`),
     ...staleAliases.map(name => `script '${name}' re-enters turbo from the task it aliases`),
+    ...retired.map(name => `script '${name}' runs a command gtb no longer has`),
   ];
   if (first === undefined) {
     return [];

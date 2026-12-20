@@ -15,8 +15,7 @@ So a monorepo root's leaves roll up through `//#` aggregates of their own:
 
 - `//#lint` and `//#typecheck` over the root's lint and type-check leaves
 - `//#check` over those two and `//#test:bats:fast`
-- `//#build:ci` and `//#build` over `//#check`, with `//#build` also running
-  `//#deploy:skills`
+- `//#build:ci` and `//#build` over `//#check`
 
 `turbo run check` with no filter runs `//#check` beside the packages' `check`.
 `--filter=<pkg>` leaves the root out, and no package task depends on a root

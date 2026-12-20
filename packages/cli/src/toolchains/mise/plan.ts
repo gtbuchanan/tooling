@@ -9,6 +9,7 @@ import { generateMiseFragment, miseFragmentFileName } from '#src/toolchains/mise
 import { miseGenerateTasks } from '#src/toolchains/mise/generate-tasks.js';
 import { miseLeafTasks } from '#src/toolchains/mise/leaf-tasks.js';
 import { miseTasks } from '#src/toolchains/mise/tasks.js';
+import { miseSkills } from '#src/toolchains/skills/mise-skills.js';
 import { isTurboBuild, turboDependency } from '#src/toolchains/turbo/capabilities.js';
 import { workspaceTasks } from '#src/toolchains/turbo/config.js';
 import { turboContextOf } from '#src/toolchains/turbo/context.js';
@@ -136,12 +137,15 @@ export const planMiseFragment = (context: PlanContext): readonly Finding[] => {
     return [];
   }
 
+  const skills = miseSkills(discovery);
+
   return [
     ...planFragment(
       path.join(discovery.rootDir, miseFragmentFileName),
-      generateMiseFragment(discovery, generated.tasks),
+      generateMiseFragment(discovery, { skills: skills.skills, tasks: generated.tasks }),
     ),
     ...generated.problems,
+    ...skills.problems,
     ...planLegacyTasks(path.join(discovery.rootDir, legacyTasksFileName)),
   ];
 };

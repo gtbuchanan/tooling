@@ -206,6 +206,43 @@ describe.concurrent(planScripts, () => {
     expect(write?.manifest.scripts).toHaveProperty('check', 'gtb turbo run check');
   });
 
+  it('removes the deploy:skills leaf script of a root with skills', async ({ expect }) => {
+    const { manifestPath, root } = createRoot({ 'deploy:skills': 'gtb task deploy:skills' });
+    mkdirSync(path.join(root, 'skills', build.packageName()), { recursive: true });
+
+    const write = writeTo(await plan(root), manifestPath);
+
+    expect(write?.manifest.scripts).not.toHaveProperty('deploy:skills');
+  });
+
+  it('names a removed command\'s script among the changes', async ({ expect }) => {
+    const { manifestPath, root } = createRoot({ 'deploy:skills': 'gtb task deploy:skills' });
+    mkdirSync(path.join(root, 'skills', build.packageName()), { recursive: true });
+
+    const write = writeTo(await plan(root), manifestPath);
+
+    expect(write?.changes).toContain("script 'deploy:skills' runs a command gtb no longer has");
+  });
+
+  it('removes the deploy:skills alias sync once wrote', async ({ expect }) => {
+    const { manifestPath, root } = createMonorepo({
+      'deploy:skills': 'gtb turbo run deploy:skills',
+    });
+
+    const write = writeTo(await plan(root), manifestPath);
+
+    expect(write?.manifest.scripts).not.toHaveProperty('deploy:skills');
+  });
+
+  it('keeps a hand-written deploy:skills script', async ({ expect }) => {
+    const deploy = build.packageName();
+    const { manifestPath, root } = createRoot({ 'deploy:skills': deploy });
+
+    const write = writeTo(await plan(root), manifestPath);
+
+    expect(write?.manifest.scripts).toHaveProperty('deploy:skills', deploy);
+  });
+
   it('removes a single-package root alias sync once wrote', async ({ expect }) => {
     const { manifestPath, root } = createRoot({ check: 'gtb turbo run check' });
 

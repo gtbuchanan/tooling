@@ -1,6 +1,6 @@
 ---
 name: gtb-build-pipeline
-description: Build pipeline guidance for projects using @gtbuchanan/cli. Covers the Turborepo task graph, gtb sync and verify, the gtb hk pre-commit runner, the gtb changeset catalog gate, the gtb turbo wrapper (PATH normalization, plus Android/Termux setup), consumer script customization, and test-bucket strategy. Trigger keywords - @gtbuchanan/cli, @gtbuchanan/pnpm-termux-shim, turbo.json, gtb sync, gtb verify, gtb turbo, gtb task, gtb hk, gtb changeset check, hk:all, hk:base, mise conf.d, mise.tasks.toml, pnpm catalog, compile:ts, pack:npm, deploy:skills, task graph, transit, unable to spawn child process, turbo on Termux.
+description: Build pipeline guidance for projects using @gtbuchanan/cli. Covers the Turborepo task graph, gtb sync and verify, the gtb hk pre-commit runner, the gtb changeset catalog gate, the gtb turbo wrapper (PATH normalization, plus Android/Termux setup), consumer script customization, and test-bucket strategy. Trigger keywords - @gtbuchanan/cli, @gtbuchanan/pnpm-termux-shim, turbo.json, gtb sync, gtb verify, gtb turbo, gtb task, gtb hk, gtb changeset check, hk:all, hk:base, mise conf.d, mise.tasks.toml, pnpm catalog, compile:ts, pack:npm, mise skills, task graph, transit, unable to spawn child process, turbo on Termux.
 ---
 
 # @gtbuchanan/cli build pipeline
@@ -10,8 +10,8 @@ Turborepo-based build pipeline orchestrated by the `gtb` CLI. Each package defin
 ## Orchestration
 
 `gtb turbo run <aggregate>` works in every repo shape. A **monorepo**'s
-root scripts alias it; the starred ones are missing where the root lints,
-type-checks or deploys skills itself
+root scripts alias it; the starred ones are missing where the root lints or
+type-checks itself
 ([why](#roots-with-leaves-carry-their-own-aggregates)):
 
 - `pnpm check`\* → `gtb turbo run check`
@@ -21,7 +21,6 @@ type-checks or deploys skills itself
 - `pnpm test:slow` → `gtb turbo run test:slow`
 - `pnpm test:e2e` → `gtb turbo run test:e2e`
 - `pnpm coverage:merge` → `gtb turbo run coverage:merge`
-- `pnpm deploy:skills` → `gtb turbo run deploy:skills`
 
 ### Single-package repos have no aggregate aliases
 
@@ -69,7 +68,6 @@ typecheck:ts → lint:eslint → lint → check
 transit → test:bats:fast → check
 ^compile + transit → test:vitest:slow → test:slow → build
 compile:ts → pack:npm → pack → test:vitest:e2e → test:e2e → build
-lint:eslint → deploy:skills → build
 check + compile + pack → build:ci → build
 ```
 
@@ -90,7 +88,6 @@ Leaf tasks, per-package, run via `gtb task <name>`:
 - `test:bats:fast` — bats suites under `test/`
 - `coverage:vitest:merge` — merge fast + slow coverage blobs
 - `coverage:codecov:upload` — upload the coverage reports (CI only)
-- `deploy:skills` — symlink authored Agent Skills to agent directories
 
 Vitest tasks don't hash `CI`, so local and CI runs share cache entries. In exchange they pass `--allowOnly=false --update=none`, unless you forward either option yourself (`-u`).
 
@@ -99,7 +96,6 @@ Vitest tasks don't hash `CI`, so local and CI runs share cache entries. In excha
 Work owned by the workspace root rather than any package is emitted as a turbo root task (`//#<name>`), backed by a root `package.json` script of the same name and wired into the root's own copy of the aggregate its per-package counterpart feeds ([why](#roots-with-leaves-carry-their-own-aggregates)):
 
 - `//#lint:eslint` — root has its own `eslint.config.*`. Lints root files per-package lint never sees; `//#lint` depends on it.
-- `//#deploy:skills` — root has its own `skills/`. Skills consumed as `<root>/skills/<name>/SKILL.md` — the `skills` CLI reading a repo tarball, a dotfiles script symlinking a clone — can't move into a package, so a workspace can package everything else and still author skills at the root; `//#build` depends on it.
 - `//#test:bats:fast` — root has bats suites under `test/`, for scripts kept outside every package; `//#check` depends on it.
 - `//#typecheck:ts` — root has TypeScript of its own, typically the `eslint.config.ts` / `vitest.config.ts` that per-package `typecheck:ts` never sees; `//#typecheck` depends on it.
 
@@ -109,7 +105,7 @@ All are monorepo-only: where the root _is_ the lone package, its per-package tas
 
 **`//#lint:eslint` and `//#typecheck:ts` depend on `^transit`.** Turbo resolves `^transit` from the root through the root manifest's workspace dependencies, so an edit to a workspace package the root consumes — its ESLint config, a shared tsconfig — reaches the root task's hash. A bare `transit` or `generate` would resolve against the root itself and dangle. Nothing is lost on the artifact side: workspace packages export TypeScript source in-workspace, so the root type-checks and lints against sources without waiting on a compile.
 
-A root task's script _is_ its command, so a root owning one gets no `gtb turbo run <name>` alias for it — the alias would re-enter turbo and trip the recursion guard above. At such a root `pnpm deploy:skills` deploys the root's own skills; `gtb turbo run build` (or `gtb turbo run deploy:skills`) reaches every package's copy.
+A root task's script _is_ its command, so a root owning one gets no `gtb turbo run <name>` alias for it — the alias would re-enter turbo and trip the recursion guard above.
 
 ### Codegen tasks (`generate:*`)
 
@@ -142,10 +138,7 @@ Where the _leaf_ tasks get declared depends on the repo shape, because only the 
 - **`typecheck:ts`, `lint:eslint`, and every vitest task depend on `transit`** — see [The `transit` node](#the-transit-node). This includes `test:vitest:e2e`: it reads packed tarballs, but its own sources import fixture helpers from source-only workspace packages.
 - **Compile and test tasks gate on `^compile`, not `^compile:ts`** — the aggregate covers every compile flavour a dependency uses, where a leaf names one toolchain. It resolves to a no-op for a dependency that compiles nothing.
 - **Test tasks don't depend on `typecheck:ts`** — parallelism wins.
-- **`deploy:skills` depends on `lint:eslint` same-package (no `^`)** — catches broken frontmatter and markdown in `SKILL.md` before deploy. Skills are authored independently per package; there's no topological chain.
-- **`build:ci` excludes `test:slow`, `test:e2e`, `deploy:skills`** — CI runs fast tests; slow/e2e run on full builds; CI has no agents to serve skills to.
-
-`deploy:skills` keys on `skills/**` and `skills-npm.config.ts` only. If you install or remove an agent and want existing skills resymlinked into the new agent's project-local dir, run `gtb turbo run deploy:skills --force` once — turbo's cache otherwise reports HIT and skips the redeploy.
+- **`build:ci` excludes `test:slow` and `test:e2e`** — CI runs fast tests; slow/e2e run on full builds.
 
 ### Who owns what in `dist/source`
 
@@ -162,7 +155,7 @@ Several tasks write the published output directory, each declaring `outputs` for
 - `turbo.json` tasks + aggregates, rewriting any hand edit
 - per-package `tsconfig.json` / `tsconfig.build.json`, plus a scaffolded root `tsconfig.base.json`, keeping keys gtb doesn't write
 - per-package + root `package.json` scripts
-- `.config/mise/conf.d/gtb.toml` — shared mise settings, hk's tasks, the mise aggregates and, in a single-package repo without turbo, gtb's tasks themselves, written only when the repo has a mise config (`mise.toml`, `.mise.toml`, `.config/mise.toml` or `.config/mise/config.toml`)
+- `.config/mise/conf.d/gtb.toml` — shared mise settings, hk's tasks, the mise aggregates, a `[skills]` entry for each skill in a root `skills/` or a package nothing depends on, and, in a single-package repo without turbo, gtb's tasks themselves, written only when the repo has a mise config (`mise.toml`, `.mise.toml`, `.config/mise.toml` or `.config/mise/config.toml`)
 
 Run after adding packages, changing the task graph, or updating tooling. Without `--force`, existing script values are preserved — this is how packages keep custom overrides. Use `--force` only when intentionally resetting scripts to their generated defaults.
 
@@ -232,5 +225,5 @@ CI coverage merging: per-package runs write to `dist/coverage/`. CI uploads fast
 New per-package tasks plug into aggregates via `dependsOn`. Pick the aggregate by scope:
 
 - `check` — fast correctness checks. Runs on pre-commit. Put typecheck, lint, and fast tests here.
-- `build:ci` — PR-suitable. Skips slow tests, e2e, and skill deploys.
-- `build` — full local validation. Everything in `build:ci` plus `test:slow`, `test:e2e`, and `deploy:skills`.
+- `build:ci` — PR-suitable. Skips slow tests and e2e.
+- `build` — full local validation. Everything in `build:ci` plus `test:slow` and `test:e2e`.

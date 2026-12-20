@@ -9,7 +9,7 @@ import { type Leaf, type LeafTask, type TaskGraph, fromRoot } from '#src/tasks/l
 import { type Need, sourceNeeds } from '#src/tasks/needs.js';
 import { toTurboGlobs } from '#src/tasks/turbo-globs.js';
 import { published } from '#src/toolchains/npm/capabilities.js';
-import { deploySkillsLeaf } from '#src/toolchains/skills/leaves.js';
+import { compileSkillsLeaf } from '#src/toolchains/skills/leaves.js';
 import { typescript, typescriptSources } from '#src/toolchains/typescript/capabilities.js';
 import { buildInclude, typeCheckInclude } from '#src/toolchains/typescript/layout.js';
 
@@ -73,7 +73,7 @@ export const typecheckTsLeaf: Leaf = {
 const compileOutputs = (graph: TaskGraph): readonly string[] => [
   `${buildOutDir}/**`,
   ...packNpmOutDirEntries.map(entry => `!${outDirGlob(entry)}`),
-  ...(graph.applies(deploySkillsLeaf.name) ? [`!${outDirGlob(skillsOutDirEntry)}/**`] : []),
+  ...(graph.applies(compileSkillsLeaf.name) ? [`!${outDirGlob(skillsOutDirEntry)}/**`] : []),
 ];
 
 /**

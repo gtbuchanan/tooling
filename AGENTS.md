@@ -40,7 +40,7 @@ default.json           — Shareable Renovate preset (consumed via `github>gtbuc
 packages/
   cli/                          — @gtbuchanan/cli (gtb build CLI for consumers)
     src/                        — Layered core ← tasks ← toolchains/<name> ← codegen ← release; eslint.config.ts lints the import direction
-    skills/                     — Authored Agent Skills deployed by `gtb task deploy:skills`
+    skills/                     — Authored Agent Skills, linked by skills-npm on install
   eslint-config/                — @gtbuchanan/eslint-config (ESLint configure())
   eslint-plugin-agent-skills/   — @gtbuchanan/eslint-plugin-agent-skills (Agent Skills schema + rules)
   eslint-plugin-markdownlint/   — @gtbuchanan/eslint-plugin-markdownlint (markdownlint via ESLint)
@@ -58,8 +58,8 @@ packages/
 
 Package-specific conventions ship as Agent Skills under each package's
 `skills/` directory, discovered by coding agents via `skills-npm` in
-consumer repos. Authored in this repo; deployed locally via `gtb task
-deploy:skills` for dogfooding.
+consumer repos. This repo dogfoods them the same way, through the root's
+`workspace:*` devDependencies.
 
 - **`gtb-build-pipeline`** (`@gtbuchanan/cli`) — Turborepo task graph,
   `gtb sync` / `gtb verify` / `gtb turbo` (PATH normalization, plus
@@ -273,9 +273,13 @@ appears only where the repository configures hk. This repository's own
 overrides the fragment's, except a list such as
 `minimum_release_age_excludes`, whose entries mise appends.
 
-- **No `experimental = true`.** mise has run `[hooks]` without it since
-  before the `min_version` floor, and the setting turns on every experimental
-  feature in the consumer's repository.
+- **`experimental = true` only with `[skills]`.** The setting turns on every
+  experimental feature in the consumer's repository, and mise reads `[skills]`
+  only under it. So the fragment sets it only where it declares skills: a root
+  `skills/`, or a package no workspace project depends on, whose skills no
+  dependency install links. Those entries are `path:` sources, linked by a
+  `mise skills sync --prune` postinstall hook rather than `skills.auto_sync`,
+  which would also link the user's global skills into their home directory.
 - **A project hook, not hk's tool-level `postinstall`.** `hk install` writes
   each clone's git config, and a tool-level hook runs only when mise installs
   hk, once per machine. The project hook runs on every `mise install`, a no-op

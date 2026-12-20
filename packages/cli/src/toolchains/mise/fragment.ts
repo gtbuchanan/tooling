@@ -1,6 +1,7 @@
 import { stringify } from 'smol-toml';
 import { localeComparer } from '#src/core/sort.js';
 import {
+  type HkMiseConfig,
   type HkMiseInput,
   type MiseEntry,
   type MiseTask,
@@ -29,13 +30,39 @@ const header = [
  */
 const minVersion: MiseEntry = {
   comment: [
-    'The oldest mise that reads `lockfile_version = 3`, which any newer mise',
-    'writes on its next `mise lock`. mise enforces the highest floor any file',
-    'declares, so a repository\'s own `min_version` can raise this one and never',
-    'lower it.',
+    'The oldest mise with every feature this file relies on: `path:` sources in',
+    '[skills], and `lockfile_version = 3`, which any newer mise writes on its next',
+    '`mise lock`. mise enforces the highest floor any file declares, so a',
+    'repository\'s own `min_version` can raise this one and never lower it.',
   ],
   key: 'min_version',
-  value: '2026.9.16',
+  value: '2026.12.4',
+};
+
+/*
+ * mise reads [skills] only with every experimental feature on: its check
+ * takes the feature's name but reads the one global switch.
+ */
+const experimental: MiseEntry = {
+  comment: [
+    'mise ignores [skills] unless experimental features are on, and has no switch',
+    'for that feature alone.',
+  ],
+  key: 'experimental',
+  value: true,
+};
+
+/*
+ * A project hook rather than `skills.auto_sync`, which also links every skill
+ * the user's global config declares into their home directory.
+ */
+const skillsHook: MiseEntry = {
+  comment: [
+    'Links the skills [skills] declares into the agent skill directories, and',
+    'removes the links of skills it no longer declares.',
+  ],
+  key: 'postinstall',
+  value: 'mise skills sync --prune',
 };
 
 const env: readonly MiseEntry[] = [{
@@ -105,30 +132,92 @@ const renderEntry = ({ comment, key, value }: MiseEntry): string =>
 const renderTable = (name: string, entries: readonly MiseEntry[]): readonly string[] =>
   (entries.length === 0 ? [] : [[`[${name}]`, ...entries.map(renderEntry)].join('\n')]);
 
+const asList = (value: MiseEntry['value']): readonly string[] => {
+  if (typeof value === 'boolean') {
+    return [];
+  }
+
+  return typeof value === 'string' ? [value] : value;
+};
+
+/*
+ * A key may appear once in a table, so two hooks on one event run as a list,
+ * in the order given.
+ */
+const mergeHooks = (hooks: readonly MiseEntry[]): readonly MiseEntry[] =>
+  [...Map.groupBy(hooks, ({ key }) => key)].map(([key, group]) => {
+    const [only, ...more] = group;
+
+    return only !== undefined && more.length === 0
+      ? only
+      : {
+          comment: group.flatMap(({ comment }) => comment),
+          key,
+          value: group.flatMap(({ value }) => asList(value)),
+        };
+  });
+
+const renderSkills = (skills: Readonly<Record<string, string>>): readonly string[] => {
+  const entries = Object.entries(skills).toSorted(([left], [right]) => localeComparer(left, right));
+
+  return entries.length === 0
+    ? []
+    : [renderToml({
+        skills: Object.fromEntries(entries.map(([name, dir]) => [name, { source: `path:${dir}` }])),
+      })];
+};
+
+/**
+ * What the fragment carries beside the shared settings and hk's.
+ */
+export interface MiseFragmentContent {
+  /**
+   * The repository's own skills mise links, keyed by name, each with its
+   * directory relative to the root.
+   */
+  readonly skills?: Readonly<Record<string, string>>;
+  readonly tasks?: Readonly<Record<string, MiseTask>>;
+}
+
+const sortedTasks = (
+  tasks: Readonly<Record<string, MiseTask>>,
+): Readonly<Record<string, MiseTask>> =>
+  Object.fromEntries(Object.entries(tasks)
+    .toSorted(([left], [right]) => localeComparer(left, right)));
+
+// What a repository without an hk config takes from hk: nothing
+const noHk: HkMiseConfig = { env: [], hooks: [], tasks: {} };
+
+const settingsOf = (
+  tasks: Readonly<Record<string, MiseTask>>,
+  hasSkills: boolean,
+): readonly MiseEntry[] => [
+  ...(hasSkills ? [experimental] : []),
+  ...settings,
+  ...(Object.values(tasks).some(({ sources }) => sources !== undefined) ? [hashContents] : []),
+];
+
 /**
  * Generates the fully-owned mise fragment: the settings every repository using
- * gtb shares, hk's where the repository configures hk, and the `tasks` other
- * toolchains contribute. sync overwrites it wholesale, so it never round-trips
- * the hand-authored mise config.
+ * gtb shares, hk's where the repository configures hk, the repository's own
+ * skills, and the `tasks` other toolchains contribute. sync overwrites it
+ * wholesale, so it never round-trips the hand-authored mise config.
  */
 export const generateMiseFragment = (
   discovery: HkMiseInput,
-  tasks: Readonly<Record<string, MiseTask>> = {},
+  { skills = {}, tasks = {} }: MiseFragmentContent = {},
 ): string => {
-  const hk = hkMiseConfig(discovery);
-  const allTasks = Object.fromEntries(Object.entries({ ...tasks, ...hk?.tasks })
-    .toSorted(([left], [right]) => localeComparer(left, right)));
+  const hk = hkMiseConfig(discovery) ?? noHk;
+  const hasSkills = Object.keys(skills).length > 0;
+  const allTasks = sortedTasks({ ...tasks, ...hk.tasks });
+  const hooks = [...hk.hooks, ...(hasSkills ? [skillsHook] : [])];
   const sections = [
     header,
     renderEntry(minVersion),
-    ...renderTable('env', [...env, ...(hk?.env ?? [])]),
-    ...renderTable('hooks', hk?.hooks ?? []),
-    ...renderTable('settings', [
-      ...settings,
-      ...(Object.values(allTasks).some(({ sources }) => sources !== undefined)
-        ? [hashContents]
-        : []),
-    ]),
+    ...renderTable('env', [...env, ...hk.env]),
+    ...renderTable('hooks', mergeHooks(hooks)),
+    ...renderTable('settings', settingsOf(allTasks, hasSkills)),
+    ...renderSkills(skills),
     ...(Object.keys(allTasks).length === 0 ? [] : [renderToml({ tasks: allTasks })]),
   ];
 

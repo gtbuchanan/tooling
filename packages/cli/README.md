@@ -89,7 +89,6 @@ generated `package.json` scripts (`"typecheck:ts": "gtb task typecheck:ts"`).
 | `compile:ts`              | `tsc -p tsconfig.build.json`                                                                 |
 | `coverage:codecov:upload` | Upload lcov to Codecov (requires [`codecov` CLI](https://docs.codecov.com/docs/codecov-cli)) |
 | `coverage:vitest:merge`   | `vitest --merge-reports` (fast + slow)                                                       |
-| `deploy:skills`           | Symlink skills into project-local agent dirs via `skills add`                                |
 | `typecheck:ts`            | `tsc --noEmit`                                                                               |
 | `lint:eslint`             | `eslint --max-warnings=0`, writing findings to `dist/findings/eslint.sarif`                  |
 | `pack:npm`                | Generate manifest + `pnpm pack` (per-pkg)                                                    |
@@ -210,14 +209,11 @@ Run `gtb sync`. Packages with a `skills/` directory gain:
 
 - `compile:skills` — copies `skills/` into `dist/source/skills/` before
   `pack:npm`, shipping them to consumers via the published tarball
-- `deploy:skills` — symlinks skills into project-local agent directories
-  (`./.claude/skills/`, `./.codex/skills/`, etc.) for dogfooding;
-  requires `skills` (Vercel Labs) as a devDep:
 
-```sh
-pnpm add -D skills
-pnpm deploy:skills
-```
+A package some workspace project depends on reaches the agents as that
+dependency. In a repository with a mise config, `gtb sync` declares the
+skills of a root `skills/` and of packages nothing depends on under mise's
+`[skills]`, which `mise install` links.
 
 ## Workspace detection
 

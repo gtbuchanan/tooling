@@ -312,9 +312,6 @@ catalogs:
     prettier-plugin-toml:
       specifier: ^4.0.0
       version: 4.1.0
-    skills:
-      specifier: 1.11.0
-      version: 1.11.0
     skills-npm:
       specifier: 4.2.0
       version: 4.2.0
@@ -392,9 +389,6 @@ importers:
       prettier:
         specifier: 'catalog:'
         version: 3.10.3
-      skills:
-        specifier: 'catalog:'
-        version: 1.11.0
       skills-npm:
         specifier: 'catalog:'
         version: 4.2.0
@@ -436,9 +430,6 @@ importers:
       package-manager-detector:
         specifier: 'catalog:'
         version: 1.10.0
-      skills:
-        specifier: ^1.5.1
-        version: 1.11.0
       skills-npm:
         specifier: ^4.0.0
         version: 4.2.0

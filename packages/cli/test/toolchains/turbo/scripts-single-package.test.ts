@@ -76,7 +76,6 @@ describe.concurrent('single-package root scripts', () => {
     await syncScripts(root);
 
     expect(readScripts(root)).toMatchObject({
-      'deploy:skills': 'gtb task deploy:skills',
       'lint:eslint': 'gtb task lint:eslint',
       'test:vitest:fast': 'gtb task test:vitest:fast',
       'typecheck:ts': 'gtb task typecheck:ts',

@@ -57,23 +57,13 @@
     },
     {
       "expectations": [
-        "Identifies that `deploy:skills` keys on `skills/**` and `skills-npm.config.ts` only — installing or removing an agent changes neither, so turbo's cache reports HIT",
-        "Recommends running `gtb turbo run deploy:skills --force` once to bypass the cache and resymlink into the new agent's project-local dir"
-      ],
-      "expected_output": "Activates skill. Explains that `deploy:skills` keys on `skills/**` and `skills-npm.config.ts` only — installing or removing an agent changes neither, so turbo's cache reports HIT. Run `gtb turbo run deploy:skills --force` once to bypass the cache and resymlink into the new agent's project-local dir.",
-      "files": [],
-      "id": 6,
-      "prompt": "I just installed a new coding agent and want my existing skills symlinked into its project-local directory, but `deploy:skills` keeps showing as a turbo cache hit and skips."
-    },
-    {
-      "expectations": [
         "Explains the rationale: prevents confusing linter output from type errors",
         "Notes ESLint via typescript-eslint runs its own type resolution, so the dep isn't strictly required (consumers who prefer parallelism over cleaner output can remove it)",
         "Notes that test tasks deliberately skip the typecheck:ts dep — parallelism wins because tests fail loudly on their own when types are broken"
       ],
       "expected_output": "Activates skill. Explains: `lint:eslint` depends on `typecheck:ts` to prevent confusing linter output when there are type errors — ESLint via `typescript-eslint` runs its own type resolution, so the dep isn't strictly required, and consumers who prefer parallelism over cleaner output can remove it. Test tasks deliberately skip the dep — parallelism wins there because tests fail loudly on their own when types are broken.",
       "files": [],
-      "id": 7,
+      "id": 6,
       "prompt": "Why does `lint:eslint` depend on `typecheck:ts` in this build graph, but the test tasks don't?"
     },
     {
@@ -84,7 +74,7 @@
       ],
       "expected_output": "Activates skill. Explains that Turbo 2.x salts every task hash with a global `hashOfInternalDependencies` drawn from the workspace packages reachable through the root `package.json` deps/devDeps, which transitively reach every package — so the wholesale invalidation is expected, not a symptom. Warns the salt is over-broad but not a correctness mechanism: it doesn't move uniformly across a package's files, which is why cross-package invalidation is carried by declared task edges (`transit`) instead. Root-only edits (docs, `.github/`) still hit cache. Consumers see our packages as external npm deps (lockfile-keyed), so they're unaffected. References vercel/turborepo#8202.",
       "files": [],
-      "id": 8,
+      "id": 7,
       "prompt": "Why is turbo reporting `Cached: 0 cached, N total` after I edited one source file in one workspace package?"
     },
     {
@@ -96,7 +86,7 @@
       ],
       "expected_output": "Activates skill. Explains that gtb discovers `generate:*` scripts but cannot know their outputs, so in a monorepo the root aggregate names no leaves and each package declares its leaves in `packages/<pkg>/turbo.json` extending `//`: `generate` depends on `$TURBO_EXTENDS$` (keeping the root's `^generate`) and `generate:prisma`, and `generate:prisma` declares inputs plus outputs. Notes the cache hazard that motivates the outputs requirement and that `gtb verify` fails until the wiring is present.",
       "files": [],
-      "id": 9,
+      "id": 8,
       "prompt": "I added a `generate:prisma` script to one of my packages but `gtb verify` is now failing and turbo never seems to run it. What am I missing?"
     },
     {
@@ -108,7 +98,7 @@
       ],
       "expected_output": "Activates skill. Explains that turbo only folds a dependency's sources into a consumer's task hash through a declared edge, and a source-only package (shared fixtures) has no artifact task to gate on — `^compile:ts` reaches only dependencies that actually compile. The fix is turbo's transit-node seam: a scriptless `\"transit\": { \"dependsOn\": [\"^transit\"] }` task that `typecheck:ts`, `lint:eslint`, `test:vitest:fast`, and `test:vitest:slow` depend on. It declares no `inputs`, so turbo hashes the whole package, and runs nothing, so nothing serializes. `gtb sync` emits it automatically; no package needs a `transit` script.",
       "files": [],
-      "id": 10,
+      "id": 9,
       "prompt": "I edited a fixture in my shared test-fixtures workspace package, but the package that imports it still reports a turbo cache hit for `typecheck:ts` and skips. Why?"
     },
     {
@@ -121,7 +111,7 @@
       ],
       "expected_output": "Activates skill. Explains that `gtb verify` asserts every install-time workspace dependency of a published package is itself published: pnpm rewrites `workspace:` to the linked package's concrete version at pack time and never checks whether that version reached the registry (a private package still has a `version` to substitute), so the published tarball points at something no consumer can resolve and `pnpm publish` raises nothing. Covers `dependencies`, `peerDependencies`, and `optionalDependencies`; exempts `devDependencies` (stripped on publish) and whatever `bundleDependencies` actually bundles — an explicit name list covers any field, but `true` covers `dependencies` alone, so a workspace peer or optional dependency stays checked. Fix by publishing the dependency or moving it to `devDependencies` if a bundler inlines it — editing `package.json`, not re-running `gtb sync`. Notes an e2e suite that installs local tarballs won't catch it.",
       "files": [],
-      "id": 11,
+      "id": 10,
       "prompt": "`gtb verify` says my published package has a dependency that is a private workspace package. It installs fine locally and my e2e tests pass — why is this an error?"
     }
   ],
