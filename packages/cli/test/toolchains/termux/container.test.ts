@@ -288,6 +288,16 @@ describe.concurrent(planContainerRun, () => {
     expect(args[args.indexOf('--user') + 1]).toBe('system');
   });
 
+  // mise's node has no Android build; Termux's from pkg serves the npm backend
+  it('disables mise\'s node', ({ expect }) => {
+    expect(planContainerRun(base)).toContain('MISE_DISABLE_TOOLS=node');
+  });
+
+  // The install of a mise-pinned gtb reads the copied tree's config before the task runs
+  it('trusts the copied tree\'s mise config', ({ expect }) => {
+    expect(planContainerRun(base)).toContain(`MISE_TRUSTED_CONFIG_PATHS=${containerWorkDir}`);
+  });
+
   /*
    * termux-exec hooks execve inside each process, so it has to be loaded from
    * the first one for `#!/usr/bin/env` shebangs to resolve.

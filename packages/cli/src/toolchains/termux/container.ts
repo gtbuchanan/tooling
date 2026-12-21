@@ -60,6 +60,19 @@ export const treeFiles = (
 const termuxExec = 'LD_PRELOAD=/data/data/com.termux/files/usr/lib/libc++_shared.so' +
   ':/data/data/com.termux/files/usr/lib/libtermux-exec.so';
 
+/*
+ * mise settings for the container alone, which a device's own mise config
+ * would otherwise make. mise's node finds no Android build, so its npm backend
+ * takes Termux's from pkg; on a device, setting the list would replace the
+ * user's. The copied tree sits outside every path mise trusts, and the install
+ * of a mise-pinned gtb reads its config before the task runs. Checked in
+ * termux-docker, where mise's npm backend installs and runs gtb.
+ */
+const miseSettings = [
+  'MISE_DISABLE_TOOLS=node',
+  `MISE_TRUSTED_CONFIG_PATHS=${containerWorkDir}`,
+] as const;
+
 /**
  * The packages every container gets: node and npm for the workspace, git for
  * the snapshot repository turbo hashes through, jq for scripts, and mise for
@@ -304,6 +317,7 @@ export const planContainerRun = (options: ContainerRunOptions): readonly string[
   ...network(options.forward),
   '-e',
   termuxExec,
+  ...miseSettings.flatMap(setting => ['-e', setting]),
   ...scriptVariables(options),
   ...options.forward.flatMap(name => ['-e', name]),
   `${image}:${options.tag}`,

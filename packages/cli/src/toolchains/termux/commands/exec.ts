@@ -28,7 +28,7 @@ import {
   planPackages,
   treeFiles,
 } from '#src/toolchains/termux/container.js';
-import { planInstall } from '#src/toolchains/termux/install.js';
+import { type InstallPlan, planInstall } from '#src/toolchains/termux/install.js';
 import {
   dpkgFormat,
   missingPackages,
@@ -58,10 +58,9 @@ export interface ExecArgs {
   readonly runtime: 'auto' | 'docker';
   readonly setup: SetupPlan;
   /**
-   * Whether to install the repository's dependencies from its lockfile
-   * before the command, with the package manager it declares.
+   * What to install before the command.
    */
-  readonly shouldInstall: boolean;
+  readonly install: InstallPlan;
 }
 
 /*
@@ -98,7 +97,7 @@ export const parseExecArgs = (rawArgs: readonly string[]): ExecArgs => {
     packages: values.package ?? [],
     runtime: values.docker === true ? 'docker' : 'auto',
     setup: values.setup === undefined ? { kind: 'none' } : { kind: 'script', path: values.setup },
-    shouldInstall: values.install === true,
+    install: values.install === true ? { kind: 'dependencies' } : { kind: 'none' },
   };
 };
 
@@ -306,7 +305,7 @@ const runNatively = async (deps: TermuxExecDeps, args: ExecArgs, root: string): 
     throw new Error(`gtb termux exec: missing Termux packages; install them with: ${install}`);
   }
   const setup = args.setup.kind === 'script' ? args.setup.path : '';
-  const install = args.shouldInstall ? planInstall(await deps.detect(root)) : [];
+  const install = planInstall(args.install, await deps.detect(root));
 
   try {
     await deps.run('sh', {
@@ -329,7 +328,7 @@ const runInContainer = async (
   root: string,
   files: readonly string[],
 ): Promise<number> => {
-  const { command, outputs: paths, packages: extra, setup, shouldInstall } = args;
+  const { command, install, outputs: paths, packages: extra, setup } = args;
   const tag = imageTag(await deps.capture('docker', ['info', '--format', '{{.Architecture}}']));
   const declared = await deps.detect(root);
   const packageManager = planPackageManager(declared);
@@ -344,7 +343,7 @@ const runInContainer = async (
   const dockerArgs = planContainerRun({
     command,
     forward: forwardedVariables(deps.env),
-    install: shouldInstall ? planInstall(declared) : [],
+    install: planInstall(install, declared),
     outputs,
     packageManager,
     packages,

@@ -20,7 +20,7 @@ describe.concurrent(planInstall, () => {
   ) => {
     const declared = { agent, name: agent, version: faker.system.semver() };
 
-    expect(planInstall(declared)).toStrictEqual(install);
+    expect(planInstall({ kind: 'dependencies' }, declared)).toStrictEqual(install);
   });
 
   /*
@@ -28,6 +28,16 @@ describe.concurrent(planInstall, () => {
    * install frozen.
    */
   it('rejects a repository that declares no package manager', ({ expect }) => {
-    expect(() => planInstall(undefined)).toThrow('lockfile');
+    expect(() => planInstall({ kind: 'dependencies' }, undefined)).toThrow('lockfile');
+  });
+
+  // The repository's mise pin and lockfile decide the version
+  it('installs gtb from the repository\'s mise pin', ({ expect }) => {
+    expect(planInstall({ kind: 'gtb' }, undefined))
+      .toStrictEqual(['mise', 'install', 'npm:@gtbuchanan/cli']);
+  });
+
+  it('installs nothing unless asked', ({ expect }) => {
+    expect(planInstall({ kind: 'none' }, undefined)).toStrictEqual([]);
   });
 });

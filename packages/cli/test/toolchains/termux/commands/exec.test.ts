@@ -93,9 +93,9 @@ describe.concurrent(parseExecArgs, () => {
 
   it('installs dependencies only when told --install', ({ expect }) => {
     expect([
-      parseExecArgs(['--', 'true']).shouldInstall,
-      parseExecArgs(['--install', '--', 'true']).shouldInstall,
-    ]).toStrictEqual([false, true]);
+      parseExecArgs(['--', 'true']).install,
+      parseExecArgs(['--install', '--', 'true']).install,
+    ]).toStrictEqual([{ kind: 'none' }, { kind: 'dependencies' }]);
   });
 
   it('runs natively where it can unless told --docker', ({ expect }) => {

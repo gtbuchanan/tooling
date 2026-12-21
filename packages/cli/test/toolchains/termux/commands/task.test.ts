@@ -31,7 +31,16 @@ describe.concurrent(planTask, () => {
   });
 
   it('installs the dependencies first', ({ expect }) => {
-    expect(planTask(parseExecArgs(['--', 'build:ci']), dependency).shouldInstall).toBe(true);
+    expect(planTask(parseExecArgs(['--', 'build:ci']), dependency).install)
+      .toStrictEqual({ kind: 'dependencies' });
+  });
+
+  // The frozen install then names what's missing, where skipping it would not
+  it('installs the dependencies where it can\'t tell the package manager', ({ expect }) => {
+    const cli: CliSource = { kind: 'dependency', packageManager: undefined };
+
+    expect(planTask(parseExecArgs(['--', 'build:ci']), cli).install)
+      .toStrictEqual({ kind: 'dependencies' });
   });
 
   it('keeps the run flags', ({ expect }) => {
@@ -50,7 +59,7 @@ const miseRunOf = (rawArgs: readonly string[]) => {
 };
 
 describe.concurrent('planTask with the mise runner', () => {
-  // mise's npm backend panics in Termux, and the repository's tools come from pkg
+  // Termux's tools come from pkg, and a pin with no Termux build would fail the run
   it('runs the mise aggregate without installing mise\'s tools', ({ expect }) => {
     expect(miseRunOf(['--', 'build:ci']).script).toContain('exec mise run --skip-tools "$@"');
   });
@@ -70,7 +79,51 @@ describe.concurrent('planTask with the mise runner', () => {
   it('installs the dependencies first', ({ expect }) => {
     const args = parseExecArgs(['--', 'build:ci']);
 
-    expect(planTask(args, dependency, 'mise').shouldInstall).toBe(true);
+    expect(planTask(args, dependency, 'mise').install).toStrictEqual({ kind: 'dependencies' });
+  });
+
+  // A Node project's gtb on PATH, as an hk-only adopter's, keeps its frozen install
+  it('installs the dependencies of a repository with gtb on PATH', ({ expect }) => {
+    const cli: CliSource = { kind: 'path', packageManager: 'pnpm' };
+
+    expect(planTask(parseExecArgs(['--', 'build:ci']), cli, 'mise').install)
+      .toStrictEqual({ kind: 'dependencies' });
+  });
+});
+
+const fromMise: CliSource = { kind: 'path', packageManager: undefined };
+
+// A repository with no Node project, whose gtb is a mise pin
+const nodeFreeScript = () =>
+  planTask(parseExecArgs(['--', 'build:ci']), fromMise, 'mise').command[2];
+
+describe.concurrent('planTask where gtb comes from mise', () => {
+  // The repository's pin and mise.lock decide its version
+  it('installs gtb through mise', ({ expect }) => {
+    expect(planTask(parseExecArgs(['--', 'build:ci']), fromMise, 'mise').install)
+      .toStrictEqual({ kind: 'gtb' });
+  });
+
+  // --skip-tools would leave the gtb mise installed off PATH
+  it('runs the aggregate with mise\'s tools on PATH', ({ expect }) => {
+    expect(nodeFreeScript()).toMatch(/exec mise run "\$@"$/v);
+  });
+
+  // A device's mise config may leave it on; Termux builds come from pkg
+  it('installs none of the repository\'s other pins', ({ expect }) => {
+    expect(nodeFreeScript()).toContain('MISE_TASK_RUN_AUTO_INSTALL=false');
+  });
+
+  // turbo runs from node_modules, which such a repository has none of
+  it('refuses a task without a mise aggregate', ({ expect }) => {
+    expect(() => planTask(parseExecArgs(['--', 'build:ci']), fromMise, 'turbo'))
+      .toThrow('build:ci');
+  });
+
+  // chooseRunner takes turbo when mise can't describe the task at all
+  it('names mise\'s probe as a cause', ({ expect }) => {
+    expect(() => planTask(parseExecArgs(['--', 'build:ci']), fromMise, 'turbo'))
+      .toThrow('mise tasks info');
   });
 });
 
@@ -133,6 +186,22 @@ describe.concurrent(executeTermuxTask, () => {
     await executeTermuxTask(['--', 'build:ci'], deps);
 
     expect(stub.runCalls[0]?.slice(-2)).toStrictEqual(['mise-run', 'build:ci']);
+  });
+
+  // sh -c <script> gtb-termux <setup> <install> <command...>
+  it('installs gtb from mise for a repository that runs it from there', async ({ expect }) => {
+    const stub = stubDeps({
+      platform: 'android',
+      taskInfo: JSON.stringify({ depends: [], depends_post: ['test:*:fast'] }),
+    });
+
+    const run = executeTermuxTask(['--', 'build:ci'], {
+      ...stub.deps,
+      cliSource: () => Promise.resolve(fromMise),
+    });
+
+    await expect(run).resolves.toBe(0);
+    expect(stub.runCalls[0]?.[5]).toBe('mise install npm:@gtbuchanan/cli');
   });
 
   it('runs turbo where mise doesn\'t know the task', async ({ expect }) => {
