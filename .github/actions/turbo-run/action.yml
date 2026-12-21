@@ -34,7 +34,7 @@ runs:
 
     - id: turbo-version
       if: ${{ steps.route.outputs.runner == 'turbo' }}
-      uses: gtbuchanan/tooling/.github/actions/pnpm-resolve-pinned@main
+      uses: gtbuchanan/tooling/.github/actions/pnpm-resolve-pinned@v3.0.0
       with:
         package: turbo
 
@@ -82,7 +82,7 @@ runs:
     # The mise route always installs: the aggregate runs gtb from node_modules,
     # and turbo's dry run covers turbo's tasks, not the repository's own
     - if: ${{ steps.cache-check.outputs.hit != 'true' }}
-      uses: gtbuchanan/tooling/.github/actions/pnpm-tasks@main
+      uses: gtbuchanan/tooling/.github/actions/pnpm-tasks@v3.0.0
 
     - env:
         TURBO_GLOBAL_WARNING_DISABLED: '1'
