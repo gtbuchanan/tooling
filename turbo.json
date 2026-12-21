@@ -230,6 +230,9 @@
     "test:bats:fast": {
       "dependsOn": [
         "transit"
+      ],
+      "env": [
+        "BATS_LIB_PATH"
       ]
     },
     "test:e2e": {

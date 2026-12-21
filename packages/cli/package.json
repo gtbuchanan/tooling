@@ -29,6 +29,8 @@
   "dependencies": {
     "@changesets/config": "catalog:",
     "bats": "catalog:",
+    "bats-assert": "catalog:",
+    "bats-support": "catalog:",
     "citty": "catalog:",
     "cross-spawn": "catalog:",
     "find-up-simple": "catalog:",

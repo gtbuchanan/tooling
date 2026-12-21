@@ -25,6 +25,13 @@ describe.concurrent(generateTurboJson, () => {
     expect(result.tasks['test:bats:fast']).not.toHaveProperty('inputs');
   });
 
+  // turbo's strict env mode would otherwise hide the caller's from gtb
+  it('passes BATS_LIB_PATH to test:bats:fast', ({ expect }) => {
+    const result = generateTurboJson(turboContext(withSuites()));
+
+    expect(result.tasks['test:bats:fast']?.env ?? []).toContain('BATS_LIB_PATH');
+  });
+
   it('test:bats:fast depends on transit', ({ expect }) => {
     const result = generateTurboJson(turboContext(withSuites()));
 
@@ -79,6 +86,12 @@ describe.concurrent('generateTurboJson — root bats', () => {
     const result = generateTurboJson(turboContext(discovery));
 
     expect(result.tasks).not.toHaveProperty('//#test:bats:fast');
+  });
+
+  it('passes BATS_LIB_PATH to //#test:bats:fast', ({ expect }) => {
+    const result = generateTurboJson(turboContext(monorepoWithRootSuites()));
+
+    expect(result.tasks['//#test:bats:fast']?.env ?? []).toContain('BATS_LIB_PATH');
   });
 
   it('generates the root\'s test:bats:fast script', ({ expect }) => {

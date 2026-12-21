@@ -1,10 +1,11 @@
 import { defineCommand } from 'citty';
 import { capture, run } from '#src/core/process.js';
 import { testBatsFastLeaf } from '#src/toolchains/bats/leaves.js';
-import { batsScript, batsShell } from '#src/toolchains/bats/shell.js';
+import { batsLibDirs, batsLibPath, batsScript, batsShell } from '#src/toolchains/bats/shell.js';
 
 /**
- * Runs the package's bats suites under `test/`.
+ * Runs the package's bats suites under `test/`, with bats-support and
+ * bats-assert loadable through `bats_load_library`.
  */
 export const testBatsFast = defineCommand({
   meta: {
@@ -13,6 +14,12 @@ export const testBatsFast = defineCommand({
   },
   run: async ({ rawArgs }) => {
     const shell = await batsShell(process.platform, async () => capture('git', ['--exec-path']));
-    await run(shell, { args: [batsScript, '--recursive', 'test', ...rawArgs] });
+    await run(shell, {
+      args: [batsScript, '--recursive', 'test', ...rawArgs],
+      env: {
+        ...process.env,
+        BATS_LIB_PATH: batsLibPath(process.platform, batsLibDirs, process.env['BATS_LIB_PATH']),
+      },
+    });
   },
 });

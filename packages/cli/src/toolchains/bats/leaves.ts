@@ -1,7 +1,13 @@
 import { Aggregate } from '#src/tasks/aggregates.js';
-import type { Leaf } from '#src/tasks/leaf.js';
+import type { Leaf, LeafTask } from '#src/tasks/leaf.js';
 import { sourceNeeds } from '#src/tasks/needs.js';
 import { batsTests } from '#src/toolchains/bats/capabilities.js';
+
+/*
+ * Turbo's strict env mode hides a variable no task declares, and gtb puts its
+ * libraries ahead of the caller's BATS_LIB_PATH rather than in place of it.
+ */
+const batsTask = (): LeafTask => ({ env: ['BATS_LIB_PATH'] });
 
 /**
  * bats over the package's suites under `test/`.
@@ -23,7 +29,7 @@ export const testBatsFastLeaf: Leaf = {
   root: {
     appliesTo: discovery => discovery.root.capabilities.has(batsTests),
     needs: () => sourceNeeds,
-    task: () => ({}),
+    task: batsTask,
   },
-  task: () => ({}),
+  task: batsTask,
 };

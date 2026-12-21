@@ -85,7 +85,7 @@ Leaf tasks, per-package, run via `gtb task <name>`:
 - `test:vitest:slow` — slow tests (testcontainers, etc.) with coverage
 - `test:vitest:e2e` — e2e tests against packed tarballs, no coverage
 - `test:vitest` — fast + slow (coverage merged)
-- `test:bats:fast` — bats suites under `test/`
+- `test:bats:fast` — bats suites under `test/`, with bats-support and bats-assert on `BATS_LIB_PATH`
 - `coverage:vitest:merge` — merge fast + slow coverage blobs
 - `coverage:codecov:upload` — upload the coverage reports (CI only)
 
