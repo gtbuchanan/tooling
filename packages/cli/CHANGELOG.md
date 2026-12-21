@@ -1,5 +1,111 @@
 # @gtbuchanan/cli
 
+## 4.0.0
+
+### Major Changes
+
+- 427a45f: Link agent skills through mise and pnpm
+
+  `deploy:skills`, `gtb prepare` and the `skills-npm` peer are gone. Run
+  `pnpm gtb sync`, delete `.agents/skills/` and `.claude/skills/`, then run
+  `pnpm install` and `mise install` to recreate them, linked.
+- 82d4c4d: Keep a monorepo root's tasks out of each package's aggregates
+
+  The `lint`, `typecheck` and `build` aggregates no longer list the root's own
+  `//#lint:eslint` and `//#typecheck:ts`. Turbo applied those definitions to every
+  package, so any root file changed the hash of every package's `lint`, `check`
+  and `build`, and a root lint failure failed every package's build. The root's
+  tasks now roll up through `//#lint`, `//#typecheck`, `//#check`, `//#build:ci`
+  and `//#build`, which an unfiltered `gtb turbo run check` still reaches and a
+  filtered run no longer waits on.
+
+  A root carrying one of these aggregates can't keep a script of the same name,
+  since turbo would run it as the aggregate's command and an alias would re-enter
+  turbo. `gtb sync` stops generating the `check`, `build:ci` and `build` aliases
+  there and deletes the ones it generated before, and `gtb verify` fails while a
+  hand-written script under one of these names remains. After upgrading, run
+  `gtb sync`, then `gtb turbo run check` (or `build`, `build:ci`) in place of
+  `pnpm check`.
+- bd4bf37: Generate turbo config only where the root depends on turbo
+
+  In a repository that builds with gtb but doesn't depend on `turbo`, `gtb sync`
+  no longer maintains `turbo.json` or the package scripts. Add `turbo` to the
+  root `devDependencies` to keep them. A monorepo whose packages have tasks
+  needs it: `gtb verify` reports one without it, since only turbo runs them.
+
+### Minor Changes
+
+- 124df91: Run bats suites under `test/` as `test:bats:fast`
+
+  A package holding a `*.bats` file anywhere under `test/` gets a
+  `test:bats:fast` leaf in `check`, which runs `bats --recursive test` from the
+  `bats` package the CLI now depends on, so a repository drops its own bats
+  dependency. On Windows it runs through Git's bash, since a bare `bash` there
+  can resolve to WSL's.
+
+  A monorepo root with suites under its own `test/` gets `//#test:bats:fast` in
+  `//#check`, for scripts that live outside every package, such as chezmoi's
+  `home/`.
+- 0564110: Generate the mise aggregates, plus gtb's own tasks without turbo
+
+  `gtb sync` adds `check`, `build:ci`, `build`, `test:slow` and `test:e2e` to the
+  mise fragment, each running the tasks named into its categories (`lint:*`,
+  `test:*:fast` and the like), after `gtb turbo run` in a turbo build. A
+  single-package repository without turbo also gets gtb's own tasks and its
+  `generate:*` scripts, run ahead of the tasks reading generated sources, and mise
+  skips gtb's tasks while their inputs and outputs are unchanged. Any task the
+  repository defines itself is left out.
+- 66992c4: Collect and upload a Cargo workspace's test coverage
+
+  The workspace package's `test` now runs `gtb task test:cargo`, which runs the
+  workspace's tests under `cargo llvm-cov` and writes lcov to
+  `dist/coverage/cargo/lcov.info`. CI uploads it to Codecov under the
+  workspace's metadata `name`, and turbo caches it with the test results.
+  `coverage:merge` runs it too, restoring the report from cache.
+
+  Install cargo-llvm-cov and rustup's `llvm-tools-preview` component wherever
+  `check` runs, such as with mise's `cargo-llvm-cov` and `rust` with
+  `components = "llvm-tools-preview"`. Without them `check` fails with an
+  install hint. On Android, where Termux's `rust` can't run instrumented tests,
+  it runs plain `cargo test` instead. Run `gtb sync` to pick up the new `test`
+  override.
+- 428e206: Add `gtb termux exec` and `gtb termux run`
+
+  They run a command or a turbo task in a Termux userland: natively on a Termux
+  device, and in `termux/termux-docker` anywhere else. `gtb termux run` runs gtb's
+  mise aggregate in place of turbo where the repository adds its own mise tasks to
+  it.
+
+### Patch Changes
+
+- 151bda1: Build each binary Cargo crate for release, cached
+
+  turbo's `build` on a Cargo crate ran a plain dev `cargo build`, uncached, so a
+  repository installing its binaries had to build them outside turbo. `gtb sync`
+  now overrides `build` for every crate with a binary target to run
+  `cargo build --release --locked --package=<crate>`, cached with its binaries
+  under the target directory's `release/` as outputs, and the target directory
+  follows a moved `build.target-dir`. Run `gtb sync` to add the overrides.
+- 9832fea: Run gtb through the repository's own package manager from mise tasks
+
+  The generated hk mise tasks ran gtb with `pnpm exec` in any repository
+  depending on `@gtbuchanan/cli`, which fails where npm, yarn or bun installed
+  it. gtb now detects the package manager from the lockfile or the
+  `packageManager` and `devEngines` fields, and runs gtb through it, such as
+  with `npx gtb` for npm. Run `gtb sync` to regenerate the tasks.
+- 049b09c: Lint each Cargo crate with the workspace's clippy flags
+
+  A crate's own `lint` task ran turbo's built-in clippy, which skips test
+  targets and passes on warnings, so a turbo run filtered to one crate accepted
+  code that the workspace's `lint`, and CI with it, rejected. `gtb sync` now
+  generates an override for every member crate `cargo metadata` lists, running
+  `cargo clippy --package=<crate> --locked --all-targets -- -D warnings`. Run
+  `gtb sync` to add them, and again when a crate is added or renamed.
+
+  In a root Cargo workspace, `gtb sync` and `gtb verify` now run
+  `cargo metadata`, so cargo has to be on PATH wherever they run. Where it
+  fails, `gtb verify` reports why and each crate keeps turbo's clippy.
+
 ## 3.0.0
 
 ### Major Changes
