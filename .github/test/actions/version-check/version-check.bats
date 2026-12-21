@@ -71,6 +71,8 @@ STUB
 }
 
 setup() {
+  bats_load_library bats-support
+  bats_load_library bats-assert
   SCRIPT="$BATS_TEST_DIRNAME/../../../actions/version-check/version-check.sh"
   export RESPONSES="$BATS_TEST_TMPDIR/responses"
   mkdir "$RESPONSES"
@@ -154,29 +156,19 @@ run_check() {
   run bash "$SCRIPT"
 }
 
-# Fails with the script's output when no line of it equals the expected one.
-expect_line() {
-  local line
-  for line in "${lines[@]}"; do
-    [ "$line" = "$1" ] && return 0
-  done
-  printf 'expected the line: %s\nscript said:\n%s\n' "$1" "$output" >&2
-  return 1
-}
-
 # --- context ----------------------------------------------------------------
 
 @test "skips with a warning outside a pull request" {
   unset BASE_SHA
   run_check
-  [ "$status" -eq 0 ]
-  expect_line '::warning::No PR context; skipping version check.'
+  assert_success
+  assert_line '::warning::No PR context; skipping version check.'
 }
 
 @test "passes when the pull request adds no dependencies" {
   run_check
-  [ "$status" -eq 0 ]
-  expect_line 'No new dependencies added.'
+  assert_success
+  assert_line 'No new dependencies added.'
 }
 
 # --- exact pins -------------------------------------------------------------
@@ -186,9 +178,9 @@ expect_line() {
   changed package.json '"left-pad": "1.0.0"'
   npm_versions left-pad "1.0.0@$OLD" "1.2.0@$OLD"
   run_check
-  [ "$status" -eq 1 ]
-  expect_line '::error title=Stale dependency::npm:left-pad pinned to 1.0.0, eligible latest is 1.2.0'
-  expect_line '::error::1 newly-added dependencies are not at their latest version.'
+  assert_failure 1
+  assert_line '::error title=Stale dependency::npm:left-pad pinned to 1.0.0, eligible latest is 1.2.0'
+  assert_line '::error::1 newly-added dependencies are not at their latest version.'
 }
 
 @test "passes a pin at the eligible latest" {
@@ -196,8 +188,8 @@ expect_line() {
   changed package.json '"left-pad": "1.2.0"'
   npm_versions left-pad "1.0.0@$OLD" "1.2.0@$OLD"
   run_check
-  [ "$status" -eq 0 ]
-  expect_line 'OK  npm:left-pad@1.2.0 (eligible latest 1.2.0)'
+  assert_success
+  assert_line 'OK  npm:left-pad@1.2.0 (eligible latest 1.2.0)'
 }
 
 @test "passes a pin ahead of the eligible latest" {
@@ -205,8 +197,8 @@ expect_line() {
   changed package.json '"left-pad": "2.0.0"'
   npm_versions left-pad "1.2.0@$OLD"
   run_check
-  [ "$status" -eq 0 ]
-  expect_line 'OK  npm:left-pad@2.0.0 (eligible latest 1.2.0)'
+  assert_success
+  assert_line 'OK  npm:left-pad@2.0.0 (eligible latest 1.2.0)'
 }
 
 @test "does not count a release inside the quarantine as latest" {
@@ -214,8 +206,8 @@ expect_line() {
   changed package.json '"left-pad": "1.0.0"'
   npm_versions left-pad "1.0.0@$OLD" "1.1.0@$FRESH"
   run_check
-  [ "$status" -eq 0 ]
-  expect_line 'OK  npm:left-pad@1.0.0 (eligible latest 1.0.0)'
+  assert_success
+  assert_line 'OK  npm:left-pad@1.0.0 (eligible latest 1.0.0)'
 }
 
 @test "counts every release as eligible with no quarantine" {
@@ -224,8 +216,8 @@ expect_line() {
   changed package.json '"left-pad": "1.0.0"'
   npm_versions left-pad "1.0.0@$OLD" "1.1.0@$FRESH"
   run_check
-  [ "$status" -eq 1 ]
-  expect_line '::error title=Stale dependency::npm:left-pad pinned to 1.0.0, eligible latest is 1.1.0'
+  assert_failure 1
+  assert_line '::error title=Stale dependency::npm:left-pad pinned to 1.0.0, eligible latest is 1.1.0'
 }
 
 # --- wildcards --------------------------------------------------------------
@@ -235,8 +227,8 @@ expect_line() {
   changed .github/workflows/ci.yml 'uses: actions/checkout@v6'
   releases actions/checkout "v5.9.0@$OLD" "v6.2.0@$OLD"
   run_check
-  [ "$status" -eq 0 ]
-  expect_line 'OK  actions:actions/checkout@6.*.* (eligible latest 6.2.0)'
+  assert_success
+  assert_line 'OK  actions:actions/checkout@6.*.* (eligible latest 6.2.0)'
 }
 
 @test "passes a minor wildcard the eligible latest falls under" {
@@ -244,8 +236,8 @@ expect_line() {
   changed .github/workflows/ci.yml 'uses: actions/checkout@v6.0'
   releases actions/checkout "v6.0.3@$OLD"
   run_check
-  [ "$status" -eq 0 ]
-  expect_line 'OK  actions:actions/checkout@6.0.* (eligible latest 6.0.3)'
+  assert_success
+  assert_line 'OK  actions:actions/checkout@6.0.* (eligible latest 6.0.3)'
 }
 
 @test "fails a wildcard the eligible latest has moved past" {
@@ -253,8 +245,8 @@ expect_line() {
   changed .github/workflows/ci.yml 'uses: actions/checkout@v6.0'
   releases actions/checkout "v6.0.3@$OLD" "v6.1.0@$OLD"
   run_check
-  [ "$status" -eq 1 ]
-  expect_line '::error title=Stale dependency::actions:actions/checkout pinned to 6.0.*, eligible latest is 6.1.0'
+  assert_failure 1
+  assert_line '::error title=Stale dependency::actions:actions/checkout pinned to 6.0.*, eligible latest is 6.1.0'
 }
 
 @test "checks a sub-action against its repository's releases" {
@@ -262,8 +254,8 @@ expect_line() {
   changed .github/workflows/ci.yml 'uses: actions/cache/save@v4.0.0'
   releases actions/cache "v4.1.0@$OLD"
   run_check
-  [ "$status" -eq 1 ]
-  expect_line '::error title=Stale dependency::actions:actions/cache/save pinned to 4.0.0, eligible latest is 4.1.0'
+  assert_failure 1
+  assert_line '::error title=Stale dependency::actions:actions/cache/save pinned to 4.0.0, eligible latest is 4.1.0'
 }
 
 # --- what is not checked ----------------------------------------------------
@@ -273,8 +265,8 @@ expect_line() {
   changed package.json '"right-pad": "1.0.0"'
   npm_versions left-pad "1.2.0@$OLD"
   run_check
-  [ "$status" -eq 0 ]
-  expect_line 'OK  npm:left-pad@1.0.0 (transitive, skipped)'
+  assert_success
+  assert_line 'OK  npm:left-pad@1.0.0 (transitive, skipped)'
 }
 
 @test "skips a dependency only a lockfile declares" {
@@ -282,8 +274,8 @@ expect_line() {
   changed pnpm-lock.yaml 'left-pad@1.0.0:'
   npm_versions left-pad "1.2.0@$OLD"
   run_check
-  [ "$status" -eq 0 ]
-  expect_line 'OK  npm:left-pad@1.0.0 (transitive, skipped)'
+  assert_success
+  assert_line 'OK  npm:left-pad@1.0.0 (transitive, skipped)'
 }
 
 @test "skips manifest specifiers" {
@@ -292,10 +284,10 @@ expect_line() {
   added npm center-pad npm:pad@1.0.0
   changed package.json '"left-pad": "catalog:", "right-pad": "workspace:^", "center-pad": "npm:pad@1.0.0"'
   run_check
-  [ "$status" -eq 0 ]
-  expect_line 'OK  npm:left-pad@catalog: (manifest specifier, skipped)'
-  expect_line 'OK  npm:right-pad@workspace:^ (manifest specifier, skipped)'
-  expect_line 'OK  npm:center-pad@npm:pad@1.0.0 (manifest specifier, skipped)'
+  assert_success
+  assert_line 'OK  npm:left-pad@catalog: (manifest specifier, skipped)'
+  assert_line 'OK  npm:right-pad@workspace:^ (manifest specifier, skipped)'
+  assert_line 'OK  npm:center-pad@npm:pad@1.0.0 (manifest specifier, skipped)'
 }
 
 @test "skips an action pinned to a commit" {
@@ -303,8 +295,8 @@ expect_line() {
   added actions actions/checkout "$sha"
   changed .github/workflows/ci.yml "uses: actions/checkout@$sha"
   run_check
-  [ "$status" -eq 0 ]
-  expect_line "OK  actions:actions/checkout@$sha (SHA pin)"
+  assert_success
+  assert_line "OK  actions:actions/checkout@$sha (SHA pin)"
 }
 
 # --- what cannot be checked -------------------------------------------------
@@ -313,14 +305,14 @@ expect_line() {
   added npm left-pad 1.0.0
   changed package.json '"left-pad": "1.0.0"'
   run_check
-  [ "$status" -eq 0 ]
-  expect_line '::warning::Could not resolve latest version for npm:left-pad'
+  assert_success
+  assert_line '::warning::Could not resolve latest version for npm:left-pad'
 }
 
 @test "warns about an unsupported ecosystem" {
   added composer monolog/monolog 3.0.0
   changed composer.json '"monolog/monolog": "3.0.0"'
   run_check
-  [ "$status" -eq 0 ]
-  expect_line '::warning::Skipping composer:monolog/monolog (unsupported ecosystem)'
+  assert_success
+  assert_line '::warning::Skipping composer:monolog/monolog (unsupported ecosystem)'
 }
