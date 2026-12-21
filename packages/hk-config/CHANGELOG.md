@@ -1,5 +1,25 @@
 # @gtbuchanan/hk-config
 
+## 0.9.0
+
+### Minor Changes
+
+- 0749164: Lint workflows at arbitre's `pedantic` profile by default
+
+  Workflows that passed at `correctness` can now fail the hook, and `hk fix`
+  applies the new rules' autofixes. Fix the findings, exempt a deliberate design
+  in `.github/arbitre.yaml`, or keep the old profile with
+  `arbitreWith("correctness")`.
+- 093b610: Replace jactionlint with arbitre, its v3 successor
+
+  `Workflows.jactionlint` and `jactionlintWith` are now `arbitre` and
+  `arbitreWith`, and `recommended` names the step `arbitre`. Replace the mise
+  tool with `"github:jdx/arbitre" = "3"` and rename `.github/jactionlint.yaml` to
+  `.github/arbitre.yaml`.
+- 2c89b6f: Bump the hk package imports to v2.18.0
+
+  Move your own `hk.pkl` `amends` URL to v2.18.0 in the same change.
+
 ## 0.8.0
 
 ### Minor Changes

@@ -1,5 +1,69 @@
 # @gtbuchanan/github-workflows
 
+## 3.0.0
+
+### Major Changes
+
+- 423262b: Run `ci.yml`'s build on a matrix of operating systems
+
+  A new `os` input takes a JSON list of runner labels, defaulting to
+  `["ubuntu-26.04"]`, and Build, Slow Tests and Coverage Merge run once per
+  label.
+
+  Breaking: require the new `Conclusion` job in place of your `ci.yml` checks.
+  The matrix jobs now report with their runner label, as `Build (ubuntu-26.04)`,
+  so a required `Build` no longer matches.
+
+### Minor Changes
+
+- e615b85: Run the repository's own mise tasks in CI
+
+  `ci.yml`'s Build, Slow Tests and E2E Test run gtb's mise aggregate in place of
+  turbo where the repository names its own mise tasks into the aggregate's
+  categories, such as a `test:shunit2:fast`. A repository without any keeps
+  running turbo directly.
+- 3e158fa: Add a `disable-tools` input to mise-setup
+
+  It takes a comma-separated list of mise tools to skip and exports it as
+  `MISE_DISABLE_TOOLS` for the rest of the job, shims included. Each disabled set
+  caches separately, so a job skipping tools neither shrinks the cache other jobs
+  restore nor restores tools it skips. A `MISE_DISABLE_TOOLS` already in the job's
+  environment applies when the input is empty, and the two disagreeing fails the
+  step.
+
+  `ci.yml`'s jobs pass `npm:renovate`, which hk-config has you pin for a step
+  only `pre-commit.yml` runs, so they no longer install or cache it.
+
+  Every cache key changes, so each job's first run after the upgrade starts from
+  an empty cache.
+- 7774e35: Add an opt-in Android build to the CI workflow
+
+  `ci.yml`'s `termux` input adds `Build (android)`, which runs `build:ci` through
+  `gtb termux run`. It needs a `@gtbuchanan/cli` that has the command.
+
+### Patch Changes
+
+- 63b5a6d: Cache Rust and .NET installs in mise-setup
+
+  mise installs Rust through rustup into `~/.rustup` and `~/.cargo`, and every
+  .NET SDK into a shared root, all outside the cached mise data directory, so a
+  job pinning either downloaded it again on every run. `mise-setup` now points
+  mise's `rust.rustup_home`, `rust.cargo_home` and `dotnet.dotnet_root` into the
+  cached directory. A `RUSTUP_HOME` or `CARGO_HOME` set in the repository's mise
+  `[env]` still takes precedence.
+- d19dd46: Upload a Cargo workspace's lcov coverage to Codecov
+
+  The `coverage` artifact now carries `dist/coverage/cargo/`, where
+  `@gtbuchanan/cli` writes a Cargo workspace's coverage, from both the Build
+  and the Coverage Merge job.
+- 068577e: Run changesets/action v2.2.0 in cd.yml
+- 7d4cf54: Install mise 2026.12.11 through mise-action v5.6.2 in mise-setup
+
+  The release stops mise from sending an exported github.com OAuth token to other
+  GitHub hosts, and extends `extract_max_ratio` to vfox plugins, conda packages
+  and `mise oci` layers. A mise `[env]` can no longer read the action's GitHub
+  token while the action exports it.
+
 ## 2.0.0
 
 ### Major Changes

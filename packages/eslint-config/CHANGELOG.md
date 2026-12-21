@@ -1,5 +1,21 @@
 # @gtbuchanan/eslint-config
 
+## 0.8.0
+
+### Minor Changes
+
+- 3dc12fb: Lint with eslint-plugin-unicorn v81
+
+  `unicorn/no-null` now also reports the `null` type, the recommended preset
+  gains `unicorn/prefer-string-coercion`, and `unicorn/prefer-default-parameters`
+  also flags a `?? fallback` after destructuring. Expect new warnings for each;
+  `--fix` rewrites most coercions and fallbacks, while a `null` type needs a hand
+  edit.
+
+### Patch Changes
+
+- b35bdfc: Require eslint-plugin-promise 7.3.0, the first release to accept ESLint 10
+
 ## 0.7.0
 
 ### Minor Changes
