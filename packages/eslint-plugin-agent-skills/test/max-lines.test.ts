@@ -12,7 +12,7 @@ const filename = '/repo/skills/my-skill/SKILL.md';
 /* Numbered so a miscount shows up as the wrong number in the message
    rather than as an off-by-one nobody can see. */
 const body = (lineCount: number): string => Array
-  .from({ length: lineCount }, (_unused, index) => `Line ${(index + 1).toString()}.`)
+  .from({ length: lineCount }, (_unused, index) => `Line ${String(index + 1)}.`)
   .join('\n');
 
 describe.concurrent('agent-skills/max-lines', () => {

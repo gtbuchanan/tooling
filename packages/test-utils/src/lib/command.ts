@@ -1,4 +1,4 @@
-import type { SpawnOptions, SpawnSyncOptions } from 'node:child_process';
+import type { SpawnOptions, SpawnSyncOptions, SpawnSyncReturns } from 'node:child_process';
 import { spawn, spawnSync } from 'cross-spawn';
 
 /**
@@ -90,7 +90,8 @@ export const npmInstallArgs = (
 export interface ExecFailure {
   readonly args: readonly string[];
   readonly command: string;
-  readonly status: number | null;
+  // Node reports no exit code for a child a signal killed
+  readonly status: SpawnSyncReturns<Buffer>['status'];
   readonly stderr: string;
   readonly stdout: string;
 }
@@ -122,12 +123,8 @@ export const formatExecError = (failure: ExecFailure): string => {
   return [summary, '', ...notice, ...tail].join('\n');
 };
 
-const decodeStream = (stream: string | Buffer | null): string => {
-  if (stream === null) {
-    return '';
-  }
-  return typeof stream === 'string' ? stream : stream.toString('utf8');
-};
+const decodeStream = (stream: string | Buffer): string =>
+  (typeof stream === 'string' ? stream : stream.toString('utf8'));
 
 /*
  * Captured rather than discarded, so a failure carries its cause. 10MB is

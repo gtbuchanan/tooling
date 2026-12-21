@@ -246,19 +246,19 @@ export const toolchainTurboSettings = (
 ): TurboSettings => {
   const settings = toolchains.flatMap(({ turbo }) =>
     (turbo === undefined ? [] : [turbo(discovery)]));
-  const overrides = settings.flatMap(({ overrides: declared }) => declared ?? []);
+  const overrides = settings.flatMap(({ overrides: declared = [] }) => declared);
   const publishers = toolchains
     .flatMap(({ registrations }) => registrations)
     .flatMap(registration => ('commandFor' in registration ? [registration.leaf] : []));
 
   return {
-    futureFlags: distinct(settings.flatMap(({ futureFlags }) => futureFlags ?? [])),
+    futureFlags: distinct(settings.flatMap(({ futureFlags = [] }) => futureFlags)),
     overrides: distinctOverrides([
       ...overrides,
       ...publishingCommands(publishers, overrides, discovery.cli),
     ]),
-    runsUnder: distinct(settings.flatMap(({ runsUnder }) => runsUnder ?? [])),
-    tasks: distinctTasks(settings.flatMap(({ tasks }) => tasks ?? [])),
+    runsUnder: distinct(settings.flatMap(({ runsUnder = [] }) => runsUnder)),
+    tasks: distinctTasks(settings.flatMap(({ tasks = [] }) => tasks)),
   };
 };
 
@@ -267,14 +267,14 @@ export const toolchainTurboSettings = (
  */
 export const toolchainCapabilities = (
   toolchains: readonly Toolchain[],
-): readonly Capability[] => toolchains.flatMap(({ detects }) => detects ?? []);
+): readonly Capability[] => toolchains.flatMap(({ detects = [] }) => detects);
 
 /**
  * Every probe the toolchains declare, which is what discovery collects.
  */
 export const toolchainProbes = (
   toolchains: readonly Toolchain[],
-): readonly Probe<unknown>[] => toolchains.flatMap(({ probes }) => probes ?? []);
+): readonly Probe<unknown>[] => toolchains.flatMap(({ probes = [] }) => probes);
 
 /**
  * Every toolchain's plan, in registry order.

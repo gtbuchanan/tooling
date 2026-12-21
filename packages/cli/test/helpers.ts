@@ -346,8 +346,8 @@ const TurboJsonSchema = v.looseObject({
  */
 export const readTurboTasks = (root: string): Record<string, unknown> => {
   const raw: unknown = JSON.parse(readFileSync(path.join(root, 'turbo.json'), 'utf8'));
-  const { tasks } = v.parse(TurboJsonSchema, raw);
-  return tasks ?? {};
+  const { tasks = {} } = v.parse(TurboJsonSchema, raw);
+  return tasks;
 };
 
 /**
@@ -355,8 +355,8 @@ export const readTurboTasks = (root: string): Record<string, unknown> => {
  */
 export const readScripts = (pkgDir: string): Record<string, string> => {
   const raw: unknown = JSON.parse(readFileSync(path.join(pkgDir, 'package.json'), 'utf8'));
-  const { scripts } = v.parse(ManifestSchema, raw);
-  return scripts ?? {};
+  const { scripts = {} } = v.parse(ManifestSchema, raw);
+  return scripts;
 };
 
 /**
