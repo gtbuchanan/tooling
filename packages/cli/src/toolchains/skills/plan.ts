@@ -4,7 +4,6 @@ import { type Document, type Pair, YAMLMap, isMap, isScalar, parseDocument } fro
 import { isGtbBuild } from '#src/core/discovery.js';
 import type { Manifest } from '#src/core/manifest.js';
 import { localeComparer } from '#src/core/sort.js';
-import { readParsedManifest } from '#src/core/workspace.js';
 import type { Finding, PlanContext } from '#src/tasks/toolchain.js';
 import { skills } from '#src/toolchains/skills/capabilities.js';
 import { directDependencies, skillNames } from '#src/toolchains/skills/skill-dirs.js';
@@ -47,7 +46,7 @@ const hasSkills = (dir: string | undefined): boolean =>
  */
 const approvedDependencies = ({ discovery }: PlanContext): readonly string[] => {
   const projects: readonly Project[] = [
-    { dir: discovery.rootDir, manifest: readParsedManifest(discovery.rootDir) },
+    { dir: discovery.rootDir, manifest: discovery.root.manifest },
     ...discovery.packages,
   ];
   const dependencies = new Set(projects.flatMap(project => directDependencies(project.manifest)));

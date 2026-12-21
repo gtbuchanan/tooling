@@ -61,6 +61,15 @@ describe.concurrent(miseSkills, () => {
     });
   });
 
+  // A repository with no Node project runs gtb from mise
+  it('lists the skills of a root with no package.json', async ({ expect }) => {
+    const root = createTempDir();
+    const skill = build.packageName();
+    addSkill(root, skill);
+
+    await expect(skillsOf(root)).resolves.toStrictEqual({ [skill]: `skills/${skill}` });
+  });
+
   it('lists the skills of a package no project depends on', async ({ expect }) => {
     const skill = build.packageName();
     const { relativeDir, root } = createMonorepo(skill, false);

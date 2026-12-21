@@ -2,7 +2,6 @@ import path from 'node:path';
 import type { WorkspaceDiscovery } from '#src/core/discovery.js';
 import { toPosixRelative } from '#src/core/paths.js';
 import { localeComparer } from '#src/core/sort.js';
-import { readParsedManifest } from '#src/core/workspace.js';
 import type { Finding } from '#src/tasks/toolchain.js';
 import { skills } from '#src/toolchains/skills/capabilities.js';
 import { directDependencies, skillNames } from '#src/toolchains/skills/skill-dirs.js';
@@ -43,7 +42,7 @@ export interface MiseSkills {
 export const miseSkills = (discovery: WorkspaceDiscovery): MiseSkills => {
   const { packages, root, rootDir } = discovery;
   const dependencies = new Set([
-    readParsedManifest(rootDir),
+    root.manifest,
     ...packages.map(pkg => pkg.manifest),
   ].flatMap(directDependencies));
   const dirs = new Set([

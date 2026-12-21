@@ -444,7 +444,7 @@ export const makeDiscovery = (
     packageGlobs: isMonorepo
       ? [{ dirs: packages.map(({ dir }) => dir), pattern: 'packages/*' }]
       : [],
-    root: { capabilities, hkFiles, miseFiles, name: 'root', probes },
+    root: { capabilities, hkFiles, manifest: {}, miseFiles, name: 'root', probes },
     rootDir: '/fake/root',
   };
 };

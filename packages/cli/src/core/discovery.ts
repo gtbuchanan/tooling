@@ -96,6 +96,11 @@ export interface WorkspaceRoot {
    */
   readonly hkFiles: readonly string[];
   /**
+   * The root's `package.json`, or `{}` when it has none, as in a repository
+   * that runs gtb from mise with no Node project of its own.
+   */
+  readonly manifest: Manifest;
+  /**
    * The mise config and lockfiles present at the root, as sorted POSIX paths
    * relative to it. They pin the toolchain every task runs on.
    */
@@ -141,11 +146,18 @@ export interface WorkspaceDiscovery {
 const isFile = (file: string): boolean =>
   statSync(file, { throwIfNoEntry: false })?.isFile() === true;
 
+const isMissing = (error: unknown): boolean =>
+  error instanceof Error && 'code' in error && error.code === 'ENOENT';
+
+// A directory with no package.json has an empty manifest; a broken one is an error
 const parseManifest = (dir: string): Manifest => {
   try {
     return readParsedManifest(dir);
-  } catch {
-    return {};
+  } catch (error) {
+    if (isMissing(error)) {
+      return {};
+    }
+    throw error;
   }
 };
 
@@ -264,6 +276,7 @@ export const discoverWorkspace = async (
     root: {
       capabilities: rootCapabilities,
       hkFiles: presentAtRoot(hkFileCandidates),
+      manifest: rootManifest,
       miseFiles,
       name: rootManifest.name ?? path.basename(ctx.rootDir),
       probes: await collectProbes(probes, {
