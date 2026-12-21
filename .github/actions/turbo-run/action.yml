@@ -25,8 +25,11 @@ runs:
     # tasks named into its categories, which turbo alone would skip. It runs
     # only where it has such members, so a repository adding none keeps the
     # install skip below. A CLI too old to generate the aggregate, as when
-    # Renovate bumps these workflows before the CLI, falls back to turbo.
+    # Renovate bumps these workflows before the CLI, falls back to turbo. A
+    # repository with no Node project has no turbo, so where its aggregate
+    # has no members there is nothing to run.
     - env:
+        HAS_LOCKFILE: ${{ hashFiles('pnpm-lock.yaml') != '' }}
         TASK: ${{ inputs.task }}
       id: route
       name: Choose the runner
@@ -35,6 +38,9 @@ runs:
         if mise tasks info "$TASK" --json 2>/dev/null \
           | jq -e '(.depends + .depends_post) | length > 0' >/dev/null; then
           runner=mise
+        elif [ "$HAS_LOCKFILE" != true ]; then
+          runner=none
+          echo "::notice::No pnpm-lock.yaml and no $TASK task to run; skipping"
         fi
         echo "runner=$runner" >> "$GITHUB_OUTPUT"
       shell: bash
@@ -49,7 +55,8 @@ runs:
     # platform-specific input, as a vitest suite usually doesn't, so legs of
     # an OS matrix would replay each other's results. The prefix gives each OS
     # and architecture entries of its own.
-    - uses: rharkor/caching-for-turbo@74fd4fd6e8e7771af315fea79708a924fa9107f5 # v2.5.4
+    - if: ${{ steps.route.outputs.runner != 'none' }}
+      uses: rharkor/caching-for-turbo@74fd4fd6e8e7771af315fea79708a924fa9107f5 # v2.5.4
       with:
         cache-prefix: turbogha_${{ runner.os }}-${{ runner.arch }}_
 
@@ -94,7 +101,10 @@ runs:
     # rust-cache assumes target/ and wants the path relative to the
     # workspace, so a target-dir in .cargo/config.toml has to be passed in.
     - id: cargo-target
-      if: ${{ steps.cache-check.outputs.hit != 'true' && hashFiles('Cargo.lock') != '' }}
+      if: >-
+        ${{ steps.route.outputs.runner != 'none'
+        && steps.cache-check.outputs.hit != 'true'
+        && hashFiles('Cargo.lock') != '' }}
       name: Resolve Cargo target directory
       run: |
         # A job without cargo, or a target outside the workspace, skips the cache
@@ -114,8 +124,10 @@ runs:
         workspaces: . -> ${{ steps.cargo-target.outputs.dir }}
 
     # The mise route always installs: the aggregate runs gtb from node_modules,
-    # and turbo's dry run covers turbo's tasks, not the repository's own
-    - if: ${{ steps.cache-check.outputs.hit != 'true' }}
+    # and turbo's dry run covers turbo's tasks, not the repository's own. A
+    # repository with no Node project has nothing to install, and its
+    # aggregate runs the gtb it pins in mise.
+    - if: ${{ steps.cache-check.outputs.hit != 'true' && hashFiles('pnpm-lock.yaml') != '' }}
       uses: gtbuchanan/tooling/.github/actions/pnpm-tasks@main
 
     - env:

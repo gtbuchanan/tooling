@@ -447,10 +447,20 @@ re-downloads the changed binary. Repo-specific behavior is customized
 through `package.json` scripts backed by `gtb` leaf commands.
 
 - **`ci.yml`** — Build, slow tests, e2e tests, and coverage merging.
-  All jobs use `turbo-run` to skip `pnpm install` on full cache hits.
+  The task-running jobs use `turbo-run` to skip `pnpm install` on full
+  cache hits.
   Inputs: `os` (a JSON list of runner labels, default
   `["ubuntu-26.04"]`), `run-e2e` (default `true`), `run-slow-tests`
-  (default `false`), `termux` (default `false`, below). Build, Slow Tests and Coverage Merge run as a
+  (default `false`), `termux` (default `false`, below), `coverage`
+  (default `true`). With `coverage` off, no leg uploads a report and
+  Codecov Upload and Coverage Merge skip, for a repository whose tasks
+  measure none; a missing report otherwise fails the leg, which is what
+  catches coverage that silently stopped being written. A repository with
+  no Node project, no `pnpm-lock.yaml`, gets no pnpm install anywhere: its
+  aggregates, `gtb verify`, `gtb termux run` and the Codecov upload run the
+  gtb it pins in mise, and `turbo-run` skips a task with no aggregate
+  members, which only turbo could otherwise run. Build, Slow Tests and
+  Coverage Merge run as a
   matrix over `os`; Config Check and E2E Test stay on Ubuntu,
   since the tarballs e2e tests are the same on every OS. Each leg uploads
   `coverage-<os>` (its final report), because each holds only the code
