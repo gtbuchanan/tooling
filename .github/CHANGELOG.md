@@ -1,5 +1,25 @@
 # @gtbuchanan/github-workflows
 
+## 3.1.0
+
+### Minor Changes
+
+- a875c04: Cache Cargo dependency builds in CI
+
+  On a turbo miss, `turbo-run` restores a root Cargo workspace's dependency
+  builds through `Swatinem/rust-cache`. Forgejo needs runner v13.2.2 or later.
+
+  After upgrading, Rust tasks miss turbo's cache once, since `turbo-run` now
+  sets `CARGO_INCREMENTAL=0`, and `mise-setup` misses its cache once.
+- 2bf91eb: Run CI for a repository with no Node project or coverage
+
+  `ci.yml` takes a `coverage` input, default `true`. Set it `false` in a
+  repository whose tasks measure no coverage, and the Build legs upload none
+  and Codecov Upload skips. A repository with no `pnpm-lock.yaml` gets no pnpm
+  install: `gtb verify`, Build (android) and the Codecov upload run the gtb it
+  pins in mise, and a task with no gtb mise aggregate members, such as E2E Test's
+  in a repository with no e2e suite, is skipped.
+
 ## 3.0.0
 
 ### Major Changes
