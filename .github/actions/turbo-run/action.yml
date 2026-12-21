@@ -47,7 +47,7 @@ runs:
 
     - id: turbo-version
       if: ${{ steps.route.outputs.runner == 'turbo' }}
-      uses: gtbuchanan/tooling/.github/actions/pnpm-resolve-pinned@main
+      uses: gtbuchanan/tooling/.github/actions/pnpm-resolve-pinned@v3.1.0
       with:
         package: turbo
 
@@ -128,7 +128,7 @@ runs:
     # repository with no Node project has nothing to install, and its
     # aggregate runs the gtb it pins in mise.
     - if: ${{ steps.cache-check.outputs.hit != 'true' && hashFiles('pnpm-lock.yaml') != '' }}
-      uses: gtbuchanan/tooling/.github/actions/pnpm-tasks@main
+      uses: gtbuchanan/tooling/.github/actions/pnpm-tasks@v3.1.0
 
     - env:
         TURBO_GLOBAL_WARNING_DISABLED: '1'
