@@ -17,7 +17,7 @@ const linter = new Linter({ cwd });
 const recommended = [...configs.recommended];
 
 const buildBody = (lineCount: number): string => Array
-  .from({ length: lineCount }, (_unused, index) => `Line ${(index + 1).toString()}.`)
+  .from({ length: lineCount }, (_unused, index) => `Line ${String(index + 1)}.`)
   .join('\n');
 
 /* One estimated token per 4 characters. Kept on a single line so a line

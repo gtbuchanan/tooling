@@ -89,16 +89,16 @@ export const createFixture = () => {
   })}\n`;
 
   const run = async ({
-    config,
+    config = requireConfig,
     env,
     files,
     flags = [],
     supportFiles = {},
-    tsconfig: tsconfigOverride,
+    tsconfig: tsconfigOverride = tsconfig,
   }: RunOptions) => {
     const runDir = mkdtempSync(path.join(fixture.projectDir, 'run-'));
-    writeFileSync(path.join(runDir, 'eslint.config.ts'), config ?? requireConfig);
-    writeFileSync(path.join(runDir, 'tsconfig.json'), tsconfigOverride ?? tsconfig);
+    writeFileSync(path.join(runDir, 'eslint.config.ts'), config);
+    writeFileSync(path.join(runDir, 'tsconfig.json'), tsconfigOverride);
     writeFileSync(path.join(runDir, 'tsconfig.root.json'), tsconfigRoot);
 
     const fileNames = Object.keys(files);
