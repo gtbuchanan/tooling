@@ -15,10 +15,10 @@ export const testBatsFast = defineCommand({
   run: async ({ rawArgs }) => {
     const shell = await batsShell(process.platform, async () => capture('git', ['--exec-path']));
     await run(shell, {
-      args: [batsScript, '--recursive', 'test', ...rawArgs],
+      args: [batsScript(), '--recursive', 'test', ...rawArgs],
       env: {
         ...process.env,
-        BATS_LIB_PATH: batsLibPath(process.platform, batsLibDirs, process.env['BATS_LIB_PATH']),
+        BATS_LIB_PATH: batsLibPath(process.platform, batsLibDirs(), process.env['BATS_LIB_PATH']),
       },
     });
   },

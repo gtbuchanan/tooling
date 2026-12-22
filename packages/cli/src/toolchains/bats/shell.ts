@@ -26,9 +26,11 @@ export const batsShell = async (
  * The path to the bats script of the `bats` package gtb depends on.
  * @remarks
  * Run through {@link batsShell} rather than the package's bin, whose Windows
- * shim runs a bare `bash`.
+ * shim runs a bare `bash`. Resolved when called rather than when the module
+ * loads, which every gtb command does, so an install missing bats fails only
+ * the task that runs it.
  */
-export const batsScript: string = require.resolve('bats/bin/bats');
+export const batsScript = (): string => require.resolve('bats/bin/bats');
 
 /**
  * `filePath` as the bash from {@link batsShell} spells it on `platform`.
@@ -60,7 +62,8 @@ export const batsLibPath = (
 
 /**
  * The directories holding the bats libraries gtb depends on, each the
- * `node_modules` a library sits in, as `bats_load_library` expects.
+ * `node_modules` a library sits in, as `bats_load_library` expects. Resolved
+ * when called, for the reason {@link batsScript} is.
  */
-export const batsLibDirs: readonly string[] = ['bats-assert', 'bats-support']
+export const batsLibDirs = (): readonly string[] => ['bats-assert', 'bats-support']
   .map(library => path.dirname(path.dirname(require.resolve(`${library}/package.json`))));

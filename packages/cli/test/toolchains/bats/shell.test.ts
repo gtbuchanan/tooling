@@ -41,13 +41,13 @@ describe.concurrent(batsShell, () => {
   });
 });
 
-describe.concurrent('batsScript', () => {
+describe.concurrent(batsScript, () => {
   it('is the bats package\'s own script', ({ expect }) => {
-    expect(batsScript).toMatch(/[\/\\]bats[\/\\]bin[\/\\]bats$/v);
+    expect(batsScript()).toMatch(/[\/\\]bats[\/\\]bin[\/\\]bats$/v);
   });
 
   it('is a bash script', ({ expect }) => {
-    expect(readFileSync(batsScript, 'utf8')).toMatch(/^#!\/usr\/bin\/env bash\n/v);
+    expect(readFileSync(batsScript(), 'utf8')).toMatch(/^#!\/usr\/bin\/env bash\n/v);
   });
 });
 
@@ -86,8 +86,8 @@ describe.concurrent(batsLibPath, () => {
   });
 });
 
-describe.concurrent('batsLibDirs', () => {
+describe.concurrent(batsLibDirs, () => {
   it.for(['bats-assert', 'bats-support'])('finds %s', (library, { expect }) => {
-    expect(batsLibDirs.some(dir => existsSync(path.join(dir, library, 'load.bash')))).toBe(true);
+    expect(batsLibDirs().some(dir => existsSync(path.join(dir, library, 'load.bash')))).toBe(true);
   });
 });
