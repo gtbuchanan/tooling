@@ -17,6 +17,12 @@ import { planTestScripts } from '#src/toolchains/rust/plan.js';
 import { releaseBuildOverrides } from '#src/toolchains/rust/release-build.js';
 import { planCargoWorkspace } from '#src/toolchains/rust/workspace-plan.js';
 
+/*
+ * The task turbo runs `cargo test` for, which the workspace's `check` waits
+ * on and gtb's coverage command replaces.
+ */
+const cargoTest = 'test';
+
 // clippy's arguments after the package selection, shared by the workspace and each crate
 const clippyFlags = ['--locked', '--all-targets', '--', '-D', 'warnings'];
 
@@ -31,17 +37,24 @@ const crateNamesOf = (metadata: CargoMetadata): readonly string[] =>
  * and covers the unfiltered run CI makes. Each crate's `lint` takes the same
  * flags, so a run filtered to one crate rejects what CI rejects. Without
  * the metadata name turbo runs nothing, so there is nothing to override.
+ *
+ * The workspace package sits at the root, where the JavaScript tasks `lint`
+ * and `check` depend on have no command but hash every file in the
+ * repository, so an edit anywhere reran the workspace's clippy. Its own
+ * edges keep only the Cargo tasks.
  */
 const lintOverrides = (name: string, metadata: CargoMetadata): readonly TaskOverride[] => [
   {
     command: ['cargo', 'clippy', '--workspace', ...clippyFlags],
+    dependsOn: [],
     package: name,
-    task: 'lint',
+    task: Aggregate.lint,
   },
+  { dependsOn: [Aggregate.lint, cargoTest], package: name, task: Aggregate.check },
   ...crateNamesOf(metadata).map((crate): TaskOverride => ({
     command: ['cargo', 'clippy', `--package=${crate}`, ...clippyFlags],
     package: crate,
-    task: 'lint',
+    task: Aggregate.lint,
   })),
 ];
 
@@ -57,7 +70,7 @@ const testOverride = (name: string, cli: CliSource): TaskOverride => ({
   outputs: [`${path.posix.dirname(cargoCoverageReport.path)}/**`],
   package: name,
   reports: [cargoCoverageReport],
-  task: 'test',
+  task: cargoTest,
 });
 
 /*
@@ -101,7 +114,7 @@ export const rustToolchain: Toolchain = {
         futureFlags: ['experimentalCargoWorkspaces'],
         overrides: [...workspaceOverrides(discovery), ...releaseBuildOverrides(discovery)],
         runsUnder: [Aggregate.check, Aggregate.lint],
-        tasks: [{ aggregates: [Aggregate.check, Aggregate.coverageMerge], name: 'test' }],
+        tasks: [{ aggregates: [Aggregate.check, Aggregate.coverageMerge], name: cargoTest }],
       }
     : {}),
 };

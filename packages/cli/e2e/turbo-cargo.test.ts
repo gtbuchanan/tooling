@@ -210,6 +210,27 @@ describe('Cargo workspaces through turbo', () => {
     expect(second.stdout).toContain(`${workspace.workspaceName}:test: cache hit`);
   });
 
+  /*
+   * The workspace package sits at the root, where a JavaScript task it
+   * depended on hashed every file, so a docs edit reran clippy.
+   */
+  it('keeps check\'s Cargo tasks cached across an edit outside the crates', async ({
+    expect,
+  }) => {
+    using fixture = createProjectFixture({ packageName: '@gtbuchanan/cli' });
+    const workspace = writeCargoWorkspace(path.join(fixture.projectDir, 'workspace'), true);
+    await fixture.run('gtb', ['sync', '-C', workspace.dir]);
+    const args = checkArgs(workspace);
+    await fixture.run('gtb', args);
+    writeText(workspace.dir, 'README.md', `# ${build.packageName()}\n`);
+
+    const result = await fixture.run('gtb', args);
+
+    expect(result).toSucceed();
+    expect(result.stdout).toContain(`${workspace.workspaceName}:lint: cache hit`);
+    expect(result.stdout).toContain(`${workspace.workspaceName}:check: cache hit`);
+  });
+
   // Termux's rust can't run instrumented tests (termux/termux-packages#34019)
   it.skipIf(isAndroid)('writes the workspace\'s lcov coverage', async ({ expect }) => {
     using fixture = createProjectFixture({ packageName: '@gtbuchanan/cli' });

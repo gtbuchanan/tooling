@@ -37,6 +37,7 @@ const namedWorkspace = (name: string, metadata: CargoMetadata = noCrates): Works
 
 const workspaceLint = (name: string) => ({
   command: ['cargo', 'clippy', '--workspace', '--locked', '--all-targets', '--', '-D', 'warnings'],
+  dependsOn: [],
   package: name,
   task: 'lint',
 });
@@ -47,10 +48,31 @@ describe.concurrent('rustToolchain turbo settings', () => {
 
     const command = ['cargo', 'clippy', '--workspace', '--locked', '--all-targets'];
 
-    expect(turboSettings(namedWorkspace(name))?.overrides).toContainEqual({
+    expect(turboSettings(namedWorkspace(name))?.overrides).toContainEqual(expect.objectContaining({
       command: [...command, '--', '-D', 'warnings'],
       package: name,
       task: 'lint',
+    }));
+  });
+
+  /*
+   * The workspace package sits at the root, so the JavaScript tasks it
+   * inherits hash every file there into its lint, though none has a command.
+   */
+  it('lints the workspace without waiting on JavaScript tasks', ({ expect }) => {
+    const name = build.packageName();
+
+    expect(turboSettings(namedWorkspace(name))?.overrides)
+      .toContainEqual(expect.objectContaining({ dependsOn: [], package: name, task: 'lint' }));
+  });
+
+  it('checks the workspace after its own lint and tests alone', ({ expect }) => {
+    const name = build.packageName();
+
+    expect(turboSettings(namedWorkspace(name))?.overrides).toContainEqual({
+      dependsOn: ['lint', 'test'],
+      package: name,
+      task: 'check',
     });
   });
 
