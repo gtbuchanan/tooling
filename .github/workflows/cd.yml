@@ -38,7 +38,7 @@ jobs:
       # Asking for `workflows` fails token creation where the App lacks it,
       # so the App needs it even in a repository with no `.github` package.
       - id: app-token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ vars.APP_ID }}
           permission-contents: write
@@ -75,7 +75,7 @@ jobs:
       - uses: gtbuchanan/tooling/.github/actions/mise-setup@main
 
       - id: app-token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           # Input rename only — `client-id` replaces the deprecated `app-id`,
           # and the JWT `iss` claim it feeds accepts an App ID either way.
