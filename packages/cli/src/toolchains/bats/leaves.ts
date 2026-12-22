@@ -4,10 +4,13 @@ import { sourceNeeds } from '#src/tasks/needs.js';
 import { batsTests } from '#src/toolchains/bats/capabilities.js';
 
 /*
- * Turbo's strict env mode hides a variable no task declares, and gtb puts its
- * libraries ahead of the caller's BATS_LIB_PATH rather than in place of it.
+ * Turbo's strict env mode hides a variable no task declares. gtb puts its
+ * libraries ahead of the caller's BATS_LIB_PATH rather than in place of it,
+ * and reads BATS_NO_PARALLELIZE_ACROSS_FILES to run the suites one at a time.
  */
-const batsTask = (): LeafTask => ({ env: ['BATS_LIB_PATH'] });
+const batsTask = (): LeafTask => ({
+  env: ['BATS_LIB_PATH', 'BATS_NO_PARALLELIZE_ACROSS_FILES'],
+});
 
 /**
  * bats over the package's suites under `test/`.

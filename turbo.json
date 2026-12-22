@@ -232,7 +232,8 @@
         "transit"
       ],
       "env": [
-        "BATS_LIB_PATH"
+        "BATS_LIB_PATH",
+        "BATS_NO_PARALLELIZE_ACROSS_FILES"
       ]
     },
     "test:e2e": {

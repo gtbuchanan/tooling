@@ -32,6 +32,13 @@ describe.concurrent(generateTurboJson, () => {
     expect(result.tasks['test:bats:fast']?.env ?? []).toContain('BATS_LIB_PATH');
   });
 
+  // The serial opt-out has to reach gtb, which reads it to schedule the suites
+  it('passes BATS_NO_PARALLELIZE_ACROSS_FILES to test:bats:fast', ({ expect }) => {
+    const result = generateTurboJson(turboContext(withSuites()));
+
+    expect(result.tasks['test:bats:fast']?.env ?? []).toContain('BATS_NO_PARALLELIZE_ACROSS_FILES');
+  });
+
   it('test:bats:fast depends on transit', ({ expect }) => {
     const result = generateTurboJson(turboContext(withSuites()));
 

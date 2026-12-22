@@ -28,6 +28,13 @@ describe.concurrent(capture, () => {
 });
 
 describe.concurrent(execute, () => {
+  it('runs the child with the environment it\'s given', async ({ expect }) => {
+    const script = 'process.stdout.write(process.env.GTB_EXECUTE_TEST ?? "unset")';
+
+    await expect(execute(process.execPath, ['-e', script], { env: { GTB_EXECUTE_TEST: 'set' } }))
+      .resolves.toHaveProperty('stdout', 'set');
+  });
+
   /*
    * Output past one pipe chunk arrives in pieces that can split a multi-byte
    * character, which decoding each piece on its own would corrupt.

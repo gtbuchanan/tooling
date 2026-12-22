@@ -114,6 +114,10 @@ export interface ExecuteOptions {
    */
   readonly encoding?: 'latin1' | 'utf8';
   /**
+   * The child's whole environment. The parent's when omitted.
+   */
+  readonly env?: NodeJS.ProcessEnv;
+  /**
    * Written to the child's stdin, which is closed afterwards. Without it the
    * child gets no stdin at all.
    */
@@ -191,6 +195,7 @@ export const execute = async (
   new Promise((resolve, reject) => {
     const child = spawn(command, [...args], {
       ...(options.cwd !== undefined && { cwd: options.cwd }),
+      ...(options.env !== undefined && { env: options.env }),
       stdio: [options.input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
     });
     /*
