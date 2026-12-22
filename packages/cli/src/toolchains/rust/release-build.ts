@@ -2,7 +2,7 @@ import path from 'node:path';
 import type { WorkspaceDiscovery } from '#src/core/discovery.js';
 import { readProbe } from '#src/core/probe.js';
 import { type TaskPath, fromRoot } from '#src/tasks/leaf.js';
-import type { CommandOverride } from '#src/tasks/toolchain.js';
+import type { TaskOverride } from '#src/tasks/toolchain.js';
 import { type Crate, cargoMetadata } from '#src/toolchains/rust/metadata.js';
 
 /*
@@ -25,7 +25,7 @@ const binaryOutputs = (releaseDir: string, binaries: readonly string[]): readonl
     return [fromRoot(file), fromRoot(`${file}.exe`)];
   });
 
-const releaseBuild = (releaseDir: string, { binaries, name }: Crate): CommandOverride => ({
+const releaseBuild = (releaseDir: string, { binaries, name }: Crate): TaskOverride => ({
   command: ['cargo', 'build', '--release', '--locked', `--package=${name}`],
   outputs: binaryOutputs(releaseDir, binaries),
   package: name,
@@ -47,7 +47,7 @@ const releaseBuild = (releaseDir: string, { binaries, name }: Crate): CommandOve
 export const releaseBuildOverrides = ({
   root,
   rootDir,
-}: WorkspaceDiscovery): readonly CommandOverride[] => {
+}: WorkspaceDiscovery): readonly TaskOverride[] => {
   const metadata = readProbe(root.probes, cargoMetadata);
   if (metadata.kind !== 'resolved') {
     return [];

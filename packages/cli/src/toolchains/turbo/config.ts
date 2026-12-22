@@ -89,7 +89,8 @@ export const workspaceTasks = ({ graph, settings }: TurboContext): readonly Task
 
   /*
    * turbo takes a package's own entry in place of the task's, merging
-   * nothing, so each override starts from the task's entry to keep its edges.
+   * nothing, so each override starts from the task's entry to keep the edges
+   * it doesn't replace.
    * It's cached unless that entry opts out, as an upload does.
    */
   const byName = new Map([...declared, ...undeclared]);
@@ -97,12 +98,13 @@ export const workspaceTasks = ({ graph, settings }: TurboContext): readonly Task
   return [
     ...declared,
     ...undeclared,
-    ...overrides.map(({ command, outputs, package: pkg, task }): TaskEntry => [
+    ...overrides.map(({ command, dependsOn, outputs, package: pkg, task }): TaskEntry => [
       `${pkg}#${task}`,
       {
         cache: true,
         ...byName.get(task),
-        command,
+        ...(command !== undefined && { command }),
+        ...(dependsOn !== undefined && { dependsOn }),
         ...(outputs !== undefined && { outputs: outputs.map(turboPath) }),
       },
     ]),
@@ -111,10 +113,11 @@ export const workspaceTasks = ({ graph, settings }: TurboContext): readonly Task
 
 /*
  * An override's command needs turbo's task-command flag, so the flag follows
- * the overrides rather than each toolchain having to ask for it.
+ * the commands rather than each toolchain having to ask for it.
  */
 const futureFlagsOf = ({ futureFlags, overrides }: TurboSettings): readonly FutureFlag[] =>
-  (overrides.length > 0 && !futureFlags.includes('experimentalTaskCommand')
+  (overrides.some(({ command }) => command !== undefined) &&
+    !futureFlags.includes('experimentalTaskCommand')
     ? [...futureFlags, 'experimentalTaskCommand']
     : futureFlags);
 

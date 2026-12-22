@@ -2,7 +2,7 @@ import * as build from '@gtbuchanan/test-utils/builders';
 import { describe, it } from 'vitest';
 import type { WorkspaceDiscovery } from '#src/core/discovery.js';
 import {
-  type CommandOverride,
+  type TaskOverride,
   type ToolTask,
   type Toolchain,
   toolchainTurboSettings,
@@ -69,13 +69,13 @@ describe.concurrent(toolchainTurboSettings, () => {
       .toThrow(`'${name}'`);
   });
 
-  it('collects every toolchain\'s command overrides in registry order', ({ expect }) => {
-    const first: CommandOverride = {
+  it('collects every toolchain\'s task overrides in registry order', ({ expect }) => {
+    const first: TaskOverride = {
       command: [build.packageName()],
       package: build.packageName(),
       task: 'lint',
     };
-    const second: CommandOverride = { ...first, task: 'check' };
+    const second: TaskOverride = { ...first, task: 'check' };
     const toolchains: readonly Toolchain[] = [
       { registrations: [], turbo: () => ({ overrides: [second] }) },
       { registrations: [], turbo: () => ({ overrides: [first] }) },
@@ -88,7 +88,7 @@ describe.concurrent(toolchainTurboSettings, () => {
 
   // turbo.json holds one entry per key, so the last override would silently win
   it('rejects two overrides of one task in one package', ({ expect }) => {
-    const override: CommandOverride = {
+    const override: TaskOverride = {
       command: [build.packageName()],
       package: build.packageName(),
       task: 'lint',

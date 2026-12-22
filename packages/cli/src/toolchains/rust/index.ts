@@ -4,7 +4,7 @@ import { gtbCommand } from '#src/core/gtb-command.js';
 import { readProbe } from '#src/core/probe.js';
 import { Aggregate } from '#src/tasks/aggregates.js';
 import { taskCommandName } from '#src/tasks/leaf.js';
-import type { CommandOverride, Toolchain } from '#src/tasks/toolchain.js';
+import type { TaskOverride, Toolchain } from '#src/tasks/toolchain.js';
 import * as capabilities from '#src/toolchains/rust/capabilities.js';
 import {
   cargoCoverageReport,
@@ -32,13 +32,13 @@ const crateNamesOf = (metadata: CargoMetadata): readonly string[] =>
  * flags, so a run filtered to one crate rejects what CI rejects. Without
  * the metadata name turbo runs nothing, so there is nothing to override.
  */
-const lintOverrides = (name: string, metadata: CargoMetadata): readonly CommandOverride[] => [
+const lintOverrides = (name: string, metadata: CargoMetadata): readonly TaskOverride[] => [
   {
     command: ['cargo', 'clippy', '--workspace', ...clippyFlags],
     package: name,
     task: 'lint',
   },
-  ...crateNamesOf(metadata).map((crate): CommandOverride => ({
+  ...crateNamesOf(metadata).map((crate): TaskOverride => ({
     command: ['cargo', 'clippy', `--package=${crate}`, ...clippyFlags],
     package: crate,
     task: 'lint',
@@ -52,7 +52,7 @@ const lintOverrides = (name: string, metadata: CargoMetadata): readonly CommandO
  * built-in `test` name keeps turbo hashing the toolchain and Cargo's
  * environment, which a task named by gtb would lose.
  */
-const testOverride = (name: string, cli: CliSource): CommandOverride => ({
+const testOverride = (name: string, cli: CliSource): TaskOverride => ({
   command: [...gtbCommand(cli), taskCommandName, testCargoName],
   outputs: [`${path.posix.dirname(cargoCoverageReport.path)}/**`],
   package: name,
@@ -66,7 +66,7 @@ const testOverride = (name: string, cli: CliSource): CommandOverride => ({
  */
 const workspaceOverrides = (
   { cli, root, rootDir }: WorkspaceDiscovery,
-): readonly CommandOverride[] => {
+): readonly TaskOverride[] => {
   const name = cargoWorkspaceName(readCargoManifest(rootDir));
 
   return name === undefined

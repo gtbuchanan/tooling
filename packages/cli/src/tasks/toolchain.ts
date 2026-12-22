@@ -108,19 +108,32 @@ export type FutureFlag = 'experimentalCargoWorkspaces' | 'experimentalTaskComman
 export const monorepoFlags: readonly FutureFlag[] = ['experimentalCargoWorkspaces'];
 
 /**
- * A command replacing the one turbo supplies for a task in one package, as
- * a Cargo workspace's own `lint` runs clippy over every target rather than
- * turbo's default ones. Keyed to the package, since a command on the bare
- * task would run in every package, JavaScript ones included.
+ * The argument array turbo spawns for a task, with no shell.
  */
-export interface CommandOverride {
+export type TaskCommandLine = readonly [string, ...string[]];
+
+/**
+ * What a task override replaces: the command turbo supplies, the task's
+ * dependencies, or both. One replacing neither would only copy the task's
+ * entry, so it can't be written.
+ * @remarks
+ * Without a `command` turbo keeps supplying its own, and `dependsOn`
+ * replaces the task's own dependencies.
+ */
+export type TaskReplacement =
+  | { readonly command: TaskCommandLine; readonly dependsOn?: readonly string[] }
+  | { readonly command?: TaskCommandLine; readonly dependsOn: readonly string[] };
+
+/**
+ * A task's entry in one package, as a Cargo workspace's own `lint` runs
+ * clippy over every target rather than turbo's default ones. Keyed to the
+ * package, since a command on the bare task would run in every package,
+ * JavaScript ones included.
+ */
+export type TaskOverride = TaskReplacement & {
   /**
-   * The argument array turbo spawns in place of its own, with no shell.
-   */
-  readonly command: readonly [string, ...string[]];
-  /**
-   * The files the command leaves for turbo to cache and restore, replacing
-   * the task's own. Without them a cache hit replays the log alone.
+   * The files the task leaves for turbo to cache and restore, replacing the
+   * task's own. Without them a cache hit replays the log alone.
    */
   readonly outputs?: readonly TaskPath[];
   /**
@@ -128,12 +141,12 @@ export interface CommandOverride {
    */
   readonly package: string;
   /**
-   * The reports the command writes, relative to the package, which a leaf
+   * The reports the task writes, relative to the package, which a leaf
    * publishing their kind uploads from that package as it does a leaf's.
    */
   readonly reports?: readonly Report[];
   readonly task: string;
-}
+};
 
 /**
  * A task turbo supplies the command for on a toolchain's behalf, as it runs
@@ -155,7 +168,7 @@ export interface TurboSettings {
    * from the task's own entry and is cached explicitly, like the tasks a
    * tool runs under.
    */
-  readonly overrides: readonly CommandOverride[];
+  readonly overrides: readonly TaskOverride[];
   /**
    * Aggregates the toolchain's tool runs a task of its own under, one turbo
    * supplies the command for rather than a leaf, as turbo runs clippy under
@@ -224,8 +237,8 @@ const distinctTasks = (tasks: readonly ToolTask[]): readonly ToolTask[] => {
  * same package would silently replace the first.
  */
 const distinctOverrides = (
-  overrides: readonly CommandOverride[],
-): readonly CommandOverride[] => {
+  overrides: readonly TaskOverride[],
+): readonly TaskOverride[] => {
   const keys = overrides.map(override => `${override.package}#${override.task}`);
   const repeated = [...new Set(keys.filter((key, index) => keys.indexOf(key) !== index))];
   if (repeated.length > 0) {

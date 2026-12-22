@@ -2,7 +2,7 @@ import * as build from '@gtbuchanan/test-utils/builders';
 import { describe, it } from 'vitest';
 import type { WorkspaceDiscovery } from '#src/core/discovery.js';
 import { fromRoot } from '#src/tasks/leaf.js';
-import type { CommandOverride, TurboSettings } from '#src/tasks/toolchain.js';
+import type { TaskOverride, TurboSettings } from '#src/tasks/toolchain.js';
 import { coverageCodecovUploadLeaf } from '#src/toolchains/codecov/leaves.js';
 import { generateTurboJson } from '#src/toolchains/turbo/config.js';
 import { vitestTests } from '#src/toolchains/vitest/capabilities.js';
@@ -12,16 +12,16 @@ import { turboContext } from '#test/turbo-context.js';
 // A monorepo whose packages no leaf applies to
 const leaflessDiscovery = (): WorkspaceDiscovery => makeDiscovery(monorepoOf());
 
-const settingsWith = (...overrides: readonly CommandOverride[]): TurboSettings =>
+const settingsWith = (...overrides: readonly TaskOverride[]): TurboSettings =>
   ({ futureFlags: [], overrides, runsUnder: [], tasks: [] });
 
-const overrideOf = (): CommandOverride => ({
+const overrideOf = (): TaskOverride => ({
   command: ['cargo', build.packageName()],
   package: build.packageName(),
   task: 'lint',
 });
 
-describe.concurrent('generateTurboJson (command overrides)', () => {
+describe.concurrent('generateTurboJson (task overrides)', () => {
   it('declares an override under its package with its command, cached', ({ expect }) => {
     const override = overrideOf();
 
@@ -49,6 +49,42 @@ describe.concurrent('generateTurboJson (command overrides)', () => {
     const result = generateTurboJson(turboContext(leaflessDiscovery(), settings));
 
     expect(result.tasks[`${override.package}#lint`]).toHaveProperty('dependsOn', [toolTask]);
+  });
+
+  /*
+   * A task with no command in a package still hashes into its dependents,
+   * so a package can drop the edges that reach no work of its own.
+   */
+  it('replaces the dependencies of the task it overrides where it names them', ({ expect }) => {
+    const toolTask = build.packageName();
+    const override: TaskOverride = { ...overrideOf(), dependsOn: [] };
+    const settings: TurboSettings = {
+      ...settingsWith(override),
+      runsUnder: ['lint'],
+      tasks: [{ aggregates: ['lint'], name: toolTask }],
+    };
+
+    const result = generateTurboJson(turboContext(leaflessDiscovery(), settings));
+
+    expect(result.tasks[`${override.package}#lint`]).toHaveProperty('dependsOn', []);
+  });
+
+  it('keeps turbo\'s own command where an override names none', ({ expect }) => {
+    const { package: pkg, task } = overrideOf();
+    const override: TaskOverride = { dependsOn: [], package: pkg, task };
+
+    const result = generateTurboJson(turboContext(leaflessDiscovery(), settingsWith(override)));
+
+    expect(result.tasks[`${pkg}#${task}`]).toStrictEqual({ cache: true, dependsOn: [] });
+  });
+
+  it('leaves task commands off for overrides naming no command', ({ expect }) => {
+    const { package: pkg, task } = overrideOf();
+    const settings = settingsWith({ dependsOn: [], package: pkg, task });
+
+    const result = generateTurboJson(turboContext(leaflessDiscovery(), settings));
+
+    expect(result).not.toHaveProperty('futureFlags');
   });
 
   it('declares the outputs an override leaves', ({ expect }) => {
