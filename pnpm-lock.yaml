@@ -197,7 +197,7 @@ catalogs:
       version: 2.1.2
     '@eslint/markdown':
       specifier: ^9.0.0
-      version: 9.0.0
+      version: 9.1.0
     '@faker-js/faker':
       specifier: ^10.4.0
       version: 10.6.0
@@ -493,7 +493,7 @@ importers:
         version: 2.1.2
       '@eslint/markdown':
         specifier: 'catalog:'
-        version: 9.0.0
+        version: 9.1.0
       '@gtbuchanan/eslint-plugin-agent-skills':
         specifier: workspace:*
         version: link:../eslint-plugin-agent-skills
@@ -611,7 +611,7 @@ importers:
         version: 2.1.2
       '@eslint/markdown':
         specifier: 'catalog:'
-        version: 9.0.0
+        version: 9.1.0
       '@gtbuchanan/vitest-config':
         specifier: workspace:*
         version: link:../vitest-config
@@ -977,8 +977,8 @@ packages:
     resolution: {integrity: sha512-PwlV4KEEAD+Yni9wBIFb7/Pv/Hl0QoncfgkrDV5QixenlOFSzuNA9OCq4TXwbQxaII6ouMWSdAxvpvA/frW7OA==}
     engines: {node: ^20.19.0 || ^22.13.0 || >=24}
 
-  '@eslint/markdown@9.0.0':
-    resolution: {integrity: sha512-287jt3NwhChN7TLsWq44IB5vUAKwwNXafzLlR1CMcQK5/4mAwbwwAzqr/S7gCYRRJOSHCgGXzIV9uPCh1P810A==}
+  '@eslint/markdown@9.1.0':
+    resolution: {integrity: sha512-LTAw8cb6GD1xDL5ivJQB8hnm4XKzNayGFP7mFsGfiPP4aUc9OGtrfFiDOPyqVqpqGJQ8dPT5eOmXDN4ATMQP9Q==}
     engines: {node: ^20.19.0 || ^22.13.0 || >=24}
 
   '@eslint/object-schema@3.0.5':
@@ -3679,7 +3679,7 @@ snapshots:
       '@humanwhocodes/momoa': 3.3.13
       natural-compare: 1.4.0
 
-  '@eslint/markdown@9.0.0':
+  '@eslint/markdown@9.1.0':
     dependencies:
       '@eslint/core': 1.2.1
       '@eslint/plugin-kit': 0.7.3
