@@ -58,6 +58,18 @@ The override keeps turbo's own `build` name, since turbo hashes the Rust toolcha
 
 A crate without a binary target keeps turbo's dev `build`, which stays uncached: a library leaves nothing to restore.
 
+## Publishing crates to crates.io
+
+`gtb publish` publishes each member crate of the root Cargo workspace whose version crates.io lacks, then creates a `<crate>@<version>` GitHub release for it, with the notes taken from the crate's own `CHANGELOG.md` where one holds that version. A crate with `publish = false` is skipped, and so is one whose `publish` list leaves out `crates-io`, with a log line naming its registries, since gtb publishes to crates.io alone. gtb reads which versions crates.io holds from its sparse index, so a re-run publishes only what a failed one left behind and backfills the missing releases.
+
+The crates go out in one `cargo publish --locked --no-verify --registry crates-io --package=…` run, which orders them by their dependencies and waits for each to reach the index before publishing the crates that depend on it. A crate that fails stops the run, since its dependents can't publish without it. That needs Cargo 1.90 or later. `--no-verify` skips cargo's build of each archive, which [`pack:cargo`](#packaging-crates-under-pack) already ran, so a publish fails only on what concerns publishing.
+
+cargo publishes only an archive it builds itself, so before that run gtb builds the pending crates' archives as `cargo publish` will, with `cargo package --no-verify` and no `--allow-dirty`, and compares each with the one `pack:cargo` left in `dist/packages/cargo/`. cargo builds an archive byte for byte the same from the same commit, `Cargo.lock` and toolchain, so a difference means something changed between the two, and gtb publishes none of the pending crates, naming each that differs, as it does one `pack` left no archive for. Run `pack` before `gtb publish`, as `cd.yml` does. The crates crates.io already holds still get their releases.
+
+The version published is whatever each crate's `Cargo.toml` declares. Changesets versions only `package.json` packages, so nothing in gtb bumps a crate: raise the version by hand in the pull request that changes the crate.
+
+Every crate without `publish = false` is published, as every npm package that isn't `private` is, so mark each crate the repository keeps to itself: without a token, cargo fails the run. cargo authenticates from `CARGO_REGISTRY_TOKEN`. A local `gtb publish` takes it from the environment, or from `cargo login`'s credentials file.
+
 ## Caching Cargo tasks
 
 turbo disables caching for every Cargo task wherever Cargo config exists outside the repository, such as a `~/.cargo/config.toml`, because it cannot hash that config. `gtb sync` sets `cache: true` on `check`, `lint` and `test` to restore it, which trusts out-of-repository config not to change what a task produces.

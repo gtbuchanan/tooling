@@ -546,9 +546,13 @@ through `package.json` scripts backed by `gtb` leaf commands.
   - **`gtb publish`** runs `changeset publish` (npm, honoring the ambient
     OIDC + `NPM_CONFIG_PROVENANCE` env), then creates a GitHub release per
     published npm package, and then dispatches every non-npm channel (the
-    Pkl zip to a `hk-config@<ver>` GitHub release, and the `.github/`
-    package to a `v<ver>` release), using the assets the `pack` step
-    already built. The API-side releases are what land the
+    Pkl zip to a `hk-config@<ver>` GitHub release, the `.github/`
+    package to a `v<ver>` release, and each Cargo crate whose version
+    crates.io lacks to crates.io and a `<crate>@<ver>` release), using the
+    assets the `pack` step already built. cargo publishes only an archive it
+    builds itself, so the crate channel rebuilds each pending crate's and
+    refuses to publish unless it matches, byte for byte, the one `pack:cargo`
+    verified. The API-side releases are what land the
     release tags on GitHub — `changeset publish` only creates tags in the
     local clone, and changesets/action (which would push them) never runs
     the publish phase here. Creating releases instead of pushing tags keeps
