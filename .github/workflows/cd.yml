@@ -10,7 +10,7 @@ jobs:
     # Data API write goes through the App token below.
     permissions:
       contents: read
-      id-token: write # npm trusted publishing (OIDC)
+      id-token: write # npm and crates.io trusted publishing (OIDC)
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -49,9 +49,12 @@ jobs:
       # releases that land each published package's release tag (changesets
       # only tags the local clone), then every non-npm channel. OIDC trusted
       # publishing + provenance flow through the ambient env set here (the
-      # `release` environment + `id-token: write` grant them); GH_TOKEN covers
-      # the release creation.
+      # `release` environment + `id-token: write` grant them); gtb requests
+      # its own OIDC token for crates.io's trusted publishing when a crate is
+      # pending;
+      # GH_TOKEN covers the release creation.
       - env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           NPM_CONFIG_PROVENANCE: 'true'
           PNPM_GTB_COMMAND: ${{ inputs.gtb-from-source && 'run' || 'exec' }}
@@ -164,6 +167,13 @@ on:
           comes from the `release` environment both jobs run in, but only for
           a name the caller passed. Optional because that caller-side value
           is empty.
+        required: false
+      CARGO_REGISTRY_TOKEN:
+        description: >-
+          crates.io API token with the publish-update scope, plus
+          publish-new to publish a crate's first release. Needed off
+          github.com, since crates.io's trusted publishing trusts no other
+          OIDC issuer; where set, it is used in place of trusted publishing.
         required: false
 
 permissions:

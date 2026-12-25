@@ -68,7 +68,9 @@ cargo publishes only an archive it builds itself, so before that run gtb builds 
 
 The version published is whatever each crate's `Cargo.toml` declares. Changesets versions only `package.json` packages, so nothing in gtb bumps a crate: raise the version by hand in the pull request that changes the crate.
 
-Every crate without `publish = false` is published, as every npm package that isn't `private` is, so mark each crate the repository keeps to itself: without a token, cargo fails the run. cargo authenticates from `CARGO_REGISTRY_TOKEN`. A local `gtb publish` takes it from the environment, or from `cargo login`'s credentials file.
+Every crate without `publish = false` is published, as every npm package that isn't `private` is, so mark each crate the repository keeps to itself.
+
+gtb authenticates cargo only when a crate is pending. A `CARGO_REGISTRY_TOKEN` in the environment wins. Otherwise, on a GitHub Actions job granted `id-token: write`, gtb trades a job OIDC token for one from crates.io's trusted publishing and revokes it when cargo finishes. Configure a trusted publisher for each crate on crates.io, and publish a crate's first release by hand, since trusted publishing covers only a crate that already exists. Anywhere else cargo falls back to `cargo login`'s credentials. crates.io trusts no OIDC issuer but GitHub's, so CD on Forgejo passes `cd.yml`'s `CARGO_REGISTRY_TOKEN` secret.
 
 ## Caching Cargo tasks
 

@@ -1,5 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { faker } from '@faker-js/faker';
 import * as build from '@gtbuchanan/test-utils/builders';
 import type { ExecResult } from '#src/core/process.js';
 import type { CrateReleaseDeps } from '#src/release/crate-release.js';
@@ -63,10 +64,17 @@ export interface CrateStubOptions {
    * Each crate's versions already in the index; a crate left out answers 404.
    */
   readonly indexed?: Readonly<Record<string, readonly string[]>>;
+  // What crates.io answers the token exchange with, 200 by default
+  readonly exchangeStatus?: number;
   readonly indexStatus?: number;
   readonly logger?: ReturnType<typeof captureLogger>['logger'];
   readonly members: readonly MetadataPackage[];
   readonly metadataExit?: number;
+  /**
+   * Sets GitHub's OIDC variables, so the crates.io token comes from trusted
+   * publishing.
+   */
+  readonly oidc?: boolean;
   readonly packageExit?: number;
   readonly publishExit?: number;
   /**
@@ -83,6 +91,10 @@ export interface CrateStub {
   readonly createCalls: () => readonly StubCall[];
   readonly deps: CrateReleaseDeps;
   readonly fetched: () => readonly string[];
+  // The environment each `cargo publish` ran with, undefined for the process's own
+  readonly publishEnvs: () => readonly (NodeJS.ProcessEnv | undefined)[];
+  // The token crates.io's trusted publishing hands out
+  readonly token: string;
 }
 
 // A repository whose root holds a virtual Cargo workspace
@@ -93,6 +105,21 @@ export const createCargoRoot = (): string => {
 
   return root;
 };
+
+const indexUrl = 'https://index.crates.io/';
+
+const oidcRequestUrl = 'https://token.actions.example/request?api-version=2.0';
+
+const oidcEnv = {
+  ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'request-token',
+  ACTIONS_ID_TOKEN_REQUEST_URL: oidcRequestUrl,
+};
+
+// GitHub's ID token, or crates.io's token, whose 200 also answers the revoke
+const answerAuth = (url: string, token: string, exchangeStatus = 200): Response =>
+  (url.startsWith('https://token.actions.example/')
+    ? Response.json({ value: 'id-token' })
+    : Response.json({ token }, { status: exchangeStatus }));
 
 const archiveName = ({ name, version = '0.1.0' }: MetadataPackage): string =>
   `${name}-${version}.crate`;
@@ -142,6 +169,8 @@ export const stubCrateDeps = (root: string, options: CrateStubOptions): CrateStu
   });
   const cargoCalls: StubCall[] = [];
   const fetched: string[] = [];
+  const publishEnvs: (NodeJS.ProcessEnv | undefined)[] = [];
+  const token = faker.string.alphanumeric(32);
   const publishFailures = [...(options.publishFailures ?? [])];
   const publishResult = (): ExecResult => {
     const stderr = publishFailures.shift();
@@ -176,16 +205,23 @@ export const stubCrateDeps = (root: string, options: CrateStubOptions): CrateStu
     createCalls: github.createCalls,
     deps: {
       ...github.deps,
+      env: options.oidc === true ? oidcEnv : {},
       execute: (command, args, executeOptions) => {
         if (command !== 'cargo') {
           return github.deps.execute(command, args, executeOptions);
         }
         cargoCalls.push({ args: [...args], command });
+        if (args[0] === 'publish') {
+          publishEnvs.push(executeOptions?.env);
+        }
 
         return Promise.resolve(cargoResult(args));
       },
       fetch: (url) => {
         fetched.push(url);
+        if (!url.startsWith(indexUrl)) {
+          return Promise.resolve(answerAuth(url, token, options.exchangeStatus));
+        }
         const name = url.split('/').at(-1) ?? '';
         const versions = options.indexed?.[name];
         const status = options.indexStatus ?? (versions === undefined ? 404 : 200);
@@ -197,6 +233,8 @@ export const stubCrateDeps = (root: string, options: CrateStubOptions): CrateStu
       },
     },
     fetched: () => fetched,
+    publishEnvs: () => publishEnvs,
+    token,
   };
 };
 

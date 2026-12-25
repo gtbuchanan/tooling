@@ -75,7 +75,7 @@ export const publish = defineCommand({
       nonNpmChannels: [
         () => executePublishPkl(deps),
         () => executePublishWorkflows(deps),
-        () => executePublishCrates({ ...deps, fetch }),
+        () => executePublishCrates({ ...deps, env: process.env, fetch }),
       ],
       releaseNpm: () => executePublishNpmReleases(deps),
       run,

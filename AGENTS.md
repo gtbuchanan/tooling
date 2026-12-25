@@ -601,6 +601,15 @@ through `package.json` scripts backed by `gtb` leaf commands.
     because the tag is taken counts as released rather than failing the
     run: that also covers a tag reserved by a _deleted_ immutable release,
     which no listing can report.
+  - **`gtb publish` authenticates to crates.io itself**, and only once the
+    index shows a crate pending, so a repository with nothing to publish
+    there needs no crates.io setup. On github.com it trades a job OIDC token
+    (audience `crates.io`) for a trusted-publishing token and revokes it when
+    cargo finishes. crates.io trusts no other OIDC issuer, so a Forgejo
+    caller passes the optional `CARGO_REGISTRY_TOKEN` secret, which wins
+    wherever it is set. `rust-lang/crates-io-auth-action` is the rejected
+    alternative: it exchanges on every run, which fails for a crate with no
+    trusted publisher, so `cd.yml` needed an opt-in input to keep it off.
   - The `gtb-from-source` input (default `false`) flips the gtb invocation:
     consumers run their installed bin (`pnpm exec gtb`); the only repo that
     vendors `@gtbuchanan/cli` as a workspace package (tooling itself) sets it

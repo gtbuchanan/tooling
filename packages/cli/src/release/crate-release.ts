@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import * as v from 'valibot';
 import { discoverWorkspace } from '#src/core/discovery.js';
+import { type CratesIoTokenDeps, withCratesIoToken } from '#src/release/crates-io-token.js';
 import { type GithubReleaseDeps, publishReleases } from '#src/release/github-release.js';
 import { capabilities } from '#src/toolchains/index.js';
 import { cargoWorkspace } from '#src/toolchains/rust/capabilities.js';
@@ -9,11 +10,10 @@ import { cargoPackDestination } from '#src/toolchains/rust/commands/pack-cargo.j
 
 /**
  * Injected side effects for {@link executePublishCrates}: the GitHub-release
- * deps, plus `fetch` for reading crates.io's index.
+ * deps, plus `fetch` and `env` for reading crates.io's index and
+ * authenticating to it.
  */
-export interface CrateReleaseDeps extends GithubReleaseDeps {
-  readonly fetch: (url: string) => Promise<Response>;
-}
+export interface CrateReleaseDeps extends CratesIoTokenDeps, GithubReleaseDeps {}
 
 /**
  * A workspace member crate cargo may publish to crates.io.
@@ -229,15 +229,16 @@ const existingCrate = (
  * waits for each to reach the index before publishing its dependents. It
  * skips cargo's verify build, which `pack:cargo` ran on the very archives
  * the run was just checked to build, so the publish fails only on what
- * concerns publishing. It names crates.io as the registry, since cargo
- * refuses one run over crates whose `publish` lists differ. A crate cargo
- * reports as already on crates.io is published, so the run goes again
+ * concerns publishing. It names crates.io as the registry, since cargo refuses one
+ * run over crates whose `publish` lists differ. A crate
+ * cargo reports as already on crates.io is published, so the run goes again
  * without it; any other failure stops the run, since a crate's dependents
  * can't publish without it.
  */
 const publishToCratesIo = async (
   deps: CrateReleaseDeps,
   crates: readonly PublishableCrate[],
+  env: NodeJS.ProcessEnv | undefined,
 ): Promise<PublishResult> => {
   if (crates.length === 0) {
     return { kind: 'published' };
@@ -253,7 +254,7 @@ const publishToCratesIo = async (
       'crates-io',
       ...crates.map(({ name }) => `--package=${name}`),
     ],
-    { cwd: deps.cwd },
+    { cwd: deps.cwd, ...(env !== undefined && { env }) },
   );
   if (exitCode === 0) {
     const names = crates.map(({ name, version }) => `${name}@${version}`);
@@ -268,7 +269,7 @@ const publishToCratesIo = async (
   }
   deps.logger.info(`${existing} is already on crates.io — skipping`);
 
-  return publishToCratesIo(deps, crates.filter(({ name }) => name !== existing));
+  return publishToCratesIo(deps, crates.filter(({ name }) => name !== existing), env);
 };
 
 const readArchive = (file: string): Buffer | undefined => {
@@ -326,10 +327,11 @@ const archiveMismatch = async (
 };
 
 /*
- * Checks the pending crates' archives against `pack`'s first, so a crate
- * whose archive changed never reaches crates.io. A failed check counts as a
- * failed publish, so the crates crates.io already holds still get their
- * releases.
+ * Checks the pending crates' archives against `pack`'s first, then
+ * authenticates, so a run with nothing to publish needs no credentials and
+ * one whose archives changed asks for none. A failed check or a failure to
+ * authenticate counts as a failed publish, so the crates crates.io already
+ * holds still get their releases.
  */
 const publishPending = async (
   deps: CrateReleaseDeps,
@@ -341,10 +343,18 @@ const publishPending = async (
   }
 
   const mismatch = await archiveMismatch(deps, pending, targetDirectory);
+  if (mismatch !== undefined) {
+    return { error: mismatch, kind: 'failed' };
+  }
 
-  return mismatch === undefined
-    ? publishToCratesIo(deps, pending)
-    : { error: mismatch, kind: 'failed' };
+  try {
+    return await withCratesIoToken(deps, async env => publishToCratesIo(deps, pending, env));
+  } catch (error) {
+    return {
+      error: new Error(`publishing to crates.io failed: ${String(error)}`, { cause: error }),
+      kind: 'failed',
+    };
+  }
 };
 
 /*
@@ -381,10 +391,11 @@ const releaseAfterFailure = async (
  * npm package's.
  *
  * A pending crate's archive has to match the one `pack:cargo` left in
- * `dist/packages/cargo/`, so `pack` runs first. cargo authenticates from
- * `CARGO_REGISTRY_TOKEN`, which CD sets from crates.io's trusted publishing.
- * The version is whatever `Cargo.toml` holds: nothing in gtb bumps it. A
- * crate restricted to other registries is logged and skipped.
+ * `dist/packages/cargo/`, so `pack` runs first. cargo authenticates as
+ * {@link withCratesIoToken} arranges, which it does only when a crate is
+ * pending, so a run with nothing to publish needs no credentials. A crate
+ * restricted to other registries is logged and skipped.
+ * The version is whatever `Cargo.toml` holds: nothing in gtb bumps it.
  */
 export const executePublishCrates = async (deps: CrateReleaseDeps): Promise<void> => {
   const discovery = await discoverWorkspace({ capabilities, cwd: deps.cwd });

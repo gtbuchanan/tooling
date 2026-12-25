@@ -56,6 +56,21 @@ describe.concurrent('executePublishCrates against pack\'s archives', () => {
       .rejects.toThrow(`pack left no archive for ${name}@0.1.0`);
   });
 
+  // Nothing reaches crates.io, so there is nothing to authenticate for
+  it('mints no crates.io token where an archive differs', async ({ expect }) => {
+    const name = build.packageName();
+    const stub = stubCrateDeps(createCargoRoot(), {
+      archiveDrift: [name],
+      members: [{ name }],
+      oidc: true,
+    });
+
+    await expect(executePublishCrates(stub.deps)).rejects.toThrow(Error);
+
+    expect(stub.fetched().filter(url => !url.startsWith('https://index.crates.io/')))
+      .toStrictEqual([]);
+  });
+
   it('still releases the crates crates.io holds where an archive differs', async ({ expect }) => {
     const [released, drifted] = [build.packageName(), build.packageName()];
     const stub = stubCrateDeps(createCargoRoot(), {
