@@ -114,7 +114,7 @@ runs:
       with:
         cache: false
         github_token: ${{ github.server_url == 'https://github.com' && github.token || '' }}
-        version: 2026.12.11
+        version: 2026.12.15
 
     # Prune unreferenced tool versions on inexact cache restore so the
     # re-saved cache does not grow unbounded across mise.lock changes
