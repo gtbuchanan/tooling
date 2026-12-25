@@ -312,9 +312,7 @@ name: PR
 concurrency:
   cancel-in-progress: true # a push supersedes the PR's earlier runs
   group: ${{ github.workflow }}-caller-${{ github.event.pull_request.number }}
-on:
-  pull_request:
-    branches: [main]
+on: pull_request # every base, so a stacked pull request gets checks too
 permissions:
   contents: read
 jobs:

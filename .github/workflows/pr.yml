@@ -53,9 +53,9 @@ name: PR
 # leaf jobs (Build, E2E Test, Dependency Review, ...). Consumers copy
 # this file, swapping `./` for
 # `gtbuchanan/tooling/.github/workflows/<name>@<tag>`.
-on:
-  pull_request:
-    branches: [main]
+# Every base, not just main: a pull request stacked on another one's branch
+# needs its checks as much as one targeting main does.
+on: pull_request
 
 permissions:
   contents: read
