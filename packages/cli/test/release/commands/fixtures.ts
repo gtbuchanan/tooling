@@ -4,7 +4,7 @@ import path from 'node:path';
 import { faker } from '@faker-js/faker';
 import { createGitEnv, runCommand } from '@gtbuchanan/test-utils';
 import * as build from '@gtbuchanan/test-utils/builders';
-import type { ExecResult, RunOptions } from '#src/core/process.js';
+import type { ExecResult } from '#src/core/process.js';
 import type { CatalogGateDeps } from '#src/release/commands/changeset.js';
 import { createTempDir, writeJson } from '#test/helpers.js';
 
@@ -35,7 +35,7 @@ export const publishedConsumer = (packageName: string, dependency: string) => ({
 });
 
 /**
- * A `changeset status` that reports a changeset exists.
+ * A changesets status check that finds a changeset.
  */
 const statusPasses = (): Promise<void> => Promise.resolve();
 
@@ -48,7 +48,7 @@ export const depsFor = (
 ): CatalogGateDeps => ({
   execute: (_command, args) =>
     Promise.resolve(responses[args[2] ?? ''] ?? fail('unexpected call')),
-  run: statusPasses,
+  checkStatus: statusPasses,
 });
 
 /**
@@ -185,39 +185,47 @@ export const updateRef = async (repo: string, ref: string, commit: string): Prom
 };
 
 /**
- * One recorded `run` invocation.
+ * Loads HEAD's tree into the index, as a checkout leaves it, since
+ * {@link commitAll} commits without touching the index.
  */
-export interface SpawnedCommand {
-  readonly command: string;
-  readonly options?: RunOptions;
+export const readHeadIntoIndex = async (repo: string): Promise<void> => {
+  await git(repo, ['read-tree', 'HEAD']);
+};
+
+/**
+ * One recorded changesets status check.
+ */
+export interface StatusCheck {
+  readonly base: string;
+  readonly cwd: string;
 }
 
 /**
- * Deps that record every git invocation and every spawned command alongside a
+ * Deps that record every git invocation and every status check alongside a
  * fixed base revision.
  */
 export const recordingDeps = (
   baseWorkspace: string,
 ): CatalogGateDeps & {
   readonly calls: string[][];
-  readonly spawned: SpawnedCommand[];
+  readonly statusChecks: StatusCheck[];
 } => {
   const calls: string[][] = [];
-  const spawned: SpawnedCommand[] = [];
+  const statusChecks: StatusCheck[] = [];
 
   return {
     calls,
+    checkStatus: (cwd, base) => {
+      statusChecks.push({ base, cwd });
+
+      return Promise.resolve();
+    },
     execute: (_command, args) => {
       calls.push([...args]);
 
       return Promise.resolve(depsShowing(baseWorkspace).execute(_command, args));
     },
-    run: (command, options) => {
-      spawned.push({ command, ...(options !== undefined && { options }) });
-
-      return Promise.resolve();
-    },
-    spawned,
+    statusChecks,
   };
 };
 

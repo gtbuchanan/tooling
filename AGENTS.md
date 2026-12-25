@@ -526,7 +526,8 @@ through `package.json` scripts backed by `gtb` leaf commands.
   passes. Both phases go through `gtb`, so the caller must depend on
   `@gtbuchanan/cli`:
   - **`gtb version`** is changesets/action's `version-script` command —
-    `changeset version` then a full sync, in one process so any regenerated
+    the pending changesets, applied through changesets' library packages
+    rather than its CLI, then a full sync, in one process so any regenerated
     `PklProject` lands in the same version commit/PR (keeping `gtb verify`
     drift-free). Every other step rewrites what a drift-free `main` already
     holds, which `CI / Config Check` keeps true. The chaining lives inside `gtb`
@@ -535,7 +536,7 @@ through `package.json` scripts backed by `gtb` leaf commands.
     to changesets as bogus args. It ends with `hk fix --unstaged` over the
     files those two steps wrote: the changesets changelog generator indents
     blank continuation lines of a multi-paragraph summary, and
-    `changeset version` formats the CHANGELOGs only when it finds a
+    changesets formats the CHANGELOGs only when it finds a
     root-installed formatter, which a consumer may lack. Without the fix the
     release PR fails its own `Pre-Commit` check. `.changeset/config.json`
     sets `"format": false` so hk is the only formatter: changesets' `auto`
@@ -543,6 +544,13 @@ through `package.json` scripts backed by `gtb` leaf commands.
     first, without eslint-config's options. The changesets toolchain's plan
     owns that one key, so `gtb sync` sets it and `gtb verify` fails without
     it, in any gtb-built repo with a `.changeset/config.json`.
+    The CLI exports no programmatic `version` or `status`, so
+    `release/changesets.ts` carries the CLI's orchestration around the
+    libraries: config validation, the empty-changesets refusal, and the
+    changed-packages test `status` makes.
+    Upstream checks added to those commands reach gtb only when copied
+    there. The libraries are what let a changeset name a package the CLI
+    doesn't know about.
   - **`gtb publish`** runs `changeset publish` (npm, honoring the ambient
     OIDC + `NPM_CONFIG_PROVENANCE` env), then creates a GitHub release per
     published npm package, and then dispatches every non-npm channel (the
@@ -617,7 +625,7 @@ through `package.json` scripts backed by `gtb` leaf commands.
     bin these jobs don't build. This mirrors the `gtbPrefix` repo-shape
     resolution used for generated scripts and mise tasks.
 - **`changeset-check.yml`** — Runs `gtb changeset check`, which gates
-  releasability twice in one command: `changeset status` for the stock "a
+  releasability twice in one command: changesets' status check for the stock "a
   changeset exists" requirement (use `pnpm changeset --empty` for PRs that
   don't need a version bump), then a catalog gate for what `status`
   structurally cannot see, since a catalog bump edits only the workspace root.
@@ -625,8 +633,8 @@ through `package.json` scripts backed by `gtb` leaf commands.
   skill. That base is `HEAD^1`, the first parent of the `pull_request`
   event's merge commit, which a `fetch-depth: 2` checkout already holds; a
   guard fails the job on any other checkout, so callers must run it from
-  `pull_request`. The job installs — gtb needs `node_modules` either way, and it shells
-  out to the installed `changeset` bin. The caller must depend on
+  `pull_request`. The job installs, since gtb needs `node_modules` either
+  way. The caller must depend on
   `@gtbuchanan/cli`; the `gtb-from-source` input (default `false`) selects
   workspace-source execution (`pnpm run gtb`) over the installed bin
   (`pnpm exec gtb`), exactly as in `cd.yml`.

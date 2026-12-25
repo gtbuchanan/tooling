@@ -183,12 +183,33 @@ settings:
 
 catalogs:
   default:
+    '@changesets/apply-release-plan':
+      specifier: ^8.2.0
+      version: 8.2.0
+    '@changesets/assemble-release-plan':
+      specifier: ^7.1.0
+      version: 7.1.0
     '@changesets/cli':
       specifier: ^3.0.0
       version: 3.2.0
     '@changesets/config':
       specifier: ^4.0.1
       version: 4.1.0
+    '@changesets/git':
+      specifier: ^4.0.2
+      version: 4.0.2
+    '@changesets/pre':
+      specifier: ^3.0.1
+      version: 3.0.1
+    '@changesets/read':
+      specifier: ^1.1.0
+      version: 1.1.0
+    '@changesets/should-skip-package':
+      specifier: ^1.0.1
+      version: 1.0.1
+    '@changesets/types':
+      specifier: ^7.1.0
+      version: 7.1.0
     '@eslint-community/eslint-plugin-eslint-comments':
       specifier: ^4.7.2
       version: 4.8.1
@@ -201,6 +222,9 @@ catalogs:
     '@faker-js/faker':
       specifier: ^10.4.0
       version: 10.6.0
+    '@manypkg/get-packages':
+      specifier: ^3.1.0
+      version: 3.1.0
     '@prettier/plugin-xml':
       specifier: ^3.4.2
       version: 3.4.2
@@ -409,9 +433,33 @@ importers:
 
   packages/cli:
     dependencies:
+      '@changesets/apply-release-plan':
+        specifier: 'catalog:'
+        version: 8.2.0
+      '@changesets/assemble-release-plan':
+        specifier: 'catalog:'
+        version: 7.1.0
       '@changesets/config':
         specifier: 'catalog:'
         version: 4.1.0
+      '@changesets/git':
+        specifier: 'catalog:'
+        version: 4.0.2
+      '@changesets/pre':
+        specifier: 'catalog:'
+        version: 3.0.1
+      '@changesets/read':
+        specifier: 'catalog:'
+        version: 1.1.0
+      '@changesets/should-skip-package':
+        specifier: 'catalog:'
+        version: 1.0.1
+      '@changesets/types':
+        specifier: 'catalog:'
+        version: 7.1.0
+      '@manypkg/get-packages':
+        specifier: 'catalog:'
+        version: 3.1.0
       bats:
         specifier: 'catalog:'
         version: 1.13.0
