@@ -149,15 +149,17 @@ const defaultDeps: CatalogGateDeps = {
 };
 
 /**
- * Reads `pnpm-workspace.yaml` as of HEAD's merge base with the base ref.
+ * Reads `file`, a path under the workspace root, as of HEAD's merge base with
+ * the base ref.
  *
- * A base that genuinely predates the file resolves to `''` (every catalog
- * entry then reads as newly added), but any *other* git failure throws rather
- * than being folded into that same empty answer. Collapsing the two would turn
- * a transient git error into a report that every catalog entry in the
+ * A base that genuinely predates the file resolves to `''` (every entry the
+ * gate reads from it then reads as newly added), but any *other* git failure
+ * throws rather than being folded into that same empty answer. Collapsing the
+ * two would turn a transient git error into a report that every entry in the
  * workspace just changed — the loudest possible false positive.
  */
-export const readBaseWorkspace = async (
+export const readBaseFile = async (
+  file: string,
   base: string,
   cwd: string,
   deps: CatalogGateDeps,
@@ -212,20 +214,30 @@ export const readBaseWorkspace = async (
    * `ls-tree` pathspecs are cwd-relative by default, and `<rev>:./<path>` is
    * the cwd-relative form for `git show`.
    */
-  const listed = await git(['ls-tree', '--name-only', forkPoint, '--', workspaceFileName]);
+  const listed = await git(['ls-tree', '--name-only', forkPoint, '--', file]);
   if (listed.exitCode !== 0) {
     throw new Error(`git ls-tree ${described} failed: ${listed.stderr}`);
   }
   if (listed.stdout === '') {
     return '';
   }
-  const shown = await git(['show', `${forkPoint}:./${workspaceFileName}`]);
+  const shown = await git(['show', `${forkPoint}:./${file}`]);
   if (shown.exitCode !== 0) {
-    throw new Error(`git show ${described}:./${workspaceFileName} failed: ${shown.stderr}`);
+    throw new Error(`git show ${described}:./${file} failed: ${shown.stderr}`);
   }
 
   return shown.stdout;
 };
+
+/**
+ * Reads `pnpm-workspace.yaml` as of HEAD's merge base with the base ref, as
+ * {@link readBaseFile} does.
+ */
+export const readBaseWorkspace = (
+  base: string,
+  cwd: string,
+  deps: CatalogGateDeps,
+): Promise<string> => readBaseFile(workspaceFileName, base, cwd, deps);
 
 /**
  * Options for {@link runChangesetCheck}.
