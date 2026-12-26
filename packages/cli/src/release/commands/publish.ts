@@ -2,6 +2,7 @@ import { defineCommand } from 'citty';
 import { rootNames } from '#src/core/command-names.js';
 import { createLogger } from '#src/core/logger.js';
 import { type RunOptions, execute, run } from '#src/core/process.js';
+import { executePublishCrates } from '#src/release/crate-release.js';
 import { executePublishNpmReleases } from '#src/release/npm-release.js';
 import { executePublishPkl } from '#src/release/pkl-release.js';
 import { executePublishWorkflows } from '#src/release/workflow-release.js';
@@ -57,8 +58,9 @@ export const executePublish = async ({
 /**
  * `gtb publish` — publishes all packages for the current release: npm via
  * changesets (plus per-package GitHub releases/tags), then every non-npm
- * channel: the Pkl packages ({@link executePublishPkl}) and the reusable
- * workflows ({@link executePublishWorkflows}). A future channel adds its own
+ * channel: the Pkl packages ({@link executePublishPkl}), the reusable
+ * workflows ({@link executePublishWorkflows}) and the Cargo crates
+ * ({@link executePublishCrates}). A future channel adds its own
  * `executePublish*` to the list.
  */
 export const publish = defineCommand({
@@ -73,6 +75,7 @@ export const publish = defineCommand({
       nonNpmChannels: [
         () => executePublishPkl(deps),
         () => executePublishWorkflows(deps),
+        () => executePublishCrates({ ...deps, env: process.env, fetch }),
       ],
       releaseNpm: () => executePublishNpmReleases(deps),
       run,
