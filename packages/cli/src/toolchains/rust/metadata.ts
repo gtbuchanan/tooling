@@ -31,7 +31,13 @@ export interface Crate {
    * writes the binary under, less any `.exe`.
    */
   readonly binaries: readonly string[];
+  /**
+   * Whether cargo may publish it to crates.io: false where it declares
+   * `publish = false` or a `publish` list leaving crates.io out.
+   */
+  readonly isCratesIoPublishable: boolean;
   readonly name: string;
+  readonly version: string;
 }
 
 /**
@@ -50,10 +56,16 @@ const StringsSchema = v.array(v.string());
 
 const TargetSchema = v.looseObject({ kind: StringsSchema, name: v.string() });
 
+// The registry name a `publish` list gives crates.io
+const cratesIo = 'crates-io';
+
+// cargo reports `publish = false` as an empty list and an unrestricted crate as null
 const PackageSchema = v.looseObject({
   id: v.string(),
   name: v.string(),
+  publish: v.nullable(StringsSchema),
   targets: v.array(TargetSchema),
+  version: v.string(),
 });
 
 const MetadataOutputSchema = v.looseObject({
@@ -65,12 +77,14 @@ const MetadataOutputSchema = v.looseObject({
 type Package = v.InferOutput<typeof PackageSchema>;
 
 // A target is a binary where cargo gives it the `bin` kind; libraries, tests and examples aren't
-const crateOf = ({ name, targets }: Package): Crate => ({
+const crateOf = ({ name, publish, targets, version }: Package): Crate => ({
   binaries: targets
     .filter(({ kind }) => kind.includes('bin'))
     .map(target => target.name)
     .toSorted(localeComparer),
+  isCratesIoPublishable: publish?.includes(cratesIo) ?? true,
   name,
+  version,
 });
 
 const parseJson = (text: string): unknown => {
@@ -144,12 +158,21 @@ const runCargoMetadata = (dir: string): CargoRun => {
   };
 };
 
-const collectCargoMetadata = ({ capabilities, dir }: ProbeSource): CargoMetadata =>
-  (capabilities.has(cargoWorkspace)
-    ? interpretCargoMetadata(runCargoMetadata(dir))
-    : { kind: 'absent' });
+/**
+ * What `cargo metadata` reports about the Cargo workspace at `dir`.
+ */
+export const readCargoMetadata = (dir: string): CargoMetadata =>
+  interpretCargoMetadata(runCargoMetadata(dir));
 
-const CrateSchema = v.object({ binaries: StringsSchema, name: v.string() });
+const collectCargoMetadata = ({ capabilities, dir }: ProbeSource): CargoMetadata =>
+  (capabilities.has(cargoWorkspace) ? readCargoMetadata(dir) : { kind: 'absent' });
+
+const CrateSchema = v.object({
+  binaries: StringsSchema,
+  isCratesIoPublishable: v.boolean(),
+  name: v.string(),
+  version: v.string(),
+});
 
 const CargoMetadataSchema = v.variant('kind', [
   v.object({ kind: v.literal('absent') }),

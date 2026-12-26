@@ -28,6 +28,16 @@ An unfiltered run takes the workspace package's command; `--filter` and `--affec
 
 Never make a Cargo task depend on its own `^` task (`test` on `^test`): the workspace package depends on every crate, so an unfiltered run would then run each crate's command and the workspace-wide one too.
 
+## Packaging crates under `pack`
+
+`pack` waits on `pack:cargo`, which runs `gtb task pack:cargo` on the workspace package. The leaf runs `cargo package --locked --allow-dirty --registry crates-io` with a `--package` for every member crate bound for crates.io. cargo verifies each crate's `.crate` archive by building it as crates.io would serve it, so a file `include` leaves out, a dependency that resolves only through its path, or a build script that edits sources fails `build:ci` rather than a publish. The verify build downloads the crates' dependencies from crates.io, as any build does.
+
+cargo writes the archives into its target directory, which config can move and which keeps every version it ever packaged. The leaf empties `dist/packages/cargo/` and copies only the current version of each crate there. That directory is the task's turbo output, so a cache hit restores it, and `ci.yml` uploads it in the `packages` artifact.
+
+The crates go through one run, never one crate at a time, since only then does cargo serve a sibling crates.io doesn't hold yet from the archive it just built. That needs Cargo 1.90 or later. A crate declaring `publish = false` stays out, since cargo refuses to package a path dependency without a `version`, as an internal crate's may be, and so does one whose `publish` list leaves out `crates-io`, since gtb publishes to crates.io alone. `--registry` is what lets one run cover crates whose `publish` lists differ, which cargo otherwise refuses. `--allow-dirty` packages the working tree, which is what turbo hashes, where cargo would otherwise refuse uncommitted changes. With no crate to package, or where `cargo metadata` failed, the task runs nothing.
+
+`pack:cargo` is gtb's name, which turbo maps to no Cargo command, so unlike `lint` and `test` its hash leaves out the Rust toolchain and Cargo's environment, and a cache hit can replay a verdict reached under another `RUSTFLAGS`. The workspace package hashes every file in the repository, so pin the toolchain in one, as `rust-toolchain.toml` or mise's config does, and a toolchain change at least moves the hash.
+
 ## Rust tests under `check`
 
 `check` also waits on turbo's own `test` task. Unfiltered, it runs `gtb task test:cargo` on the workspace package, which runs `cargo llvm-cov --workspace --locked --lcov`; under `--filter` or `--affected` it runs `cargo test --package=…` for each crate, with no coverage. That covers unit, integration and doc tests alike. gtb does not split Rust tests into fast and slow buckets: every test runs under `check`, and an expensive one can opt out the way libtest provides, with `#[ignore]`, which `cargo test -- --ignored` runs.

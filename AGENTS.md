@@ -464,7 +464,9 @@ through `package.json` scripts backed by `gtb` leaf commands.
   `coverage-<os>` (its final report), because each holds only the code
   that compiled on its OS and every leg writes the same paths; Codecov
   merges the uploads, counting a line covered if any leg covered it. The
-  first label uploads `packages` (e2e tarballs). When `run-slow-tests` is
+  first label uploads `packages` (e2e tarballs, and the root Cargo
+  workspace's `.crate` archives, which have only the root path). When
+  `run-slow-tests` is
   enabled, fast and slow coverage are merged per OS in a separate
   `coverage` job. Codecov Upload is one Ubuntu job that downloads every
   `coverage-*` artifact and uploads each in turn, one job and one CLI

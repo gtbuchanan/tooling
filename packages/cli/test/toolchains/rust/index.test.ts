@@ -3,7 +3,7 @@ import path from 'node:path';
 import * as build from '@gtbuchanan/test-utils/builders';
 import { describe, it } from 'vitest';
 import type { WorkspaceDiscovery } from '#src/core/discovery.js';
-import { toolchainTurboSettings } from '#src/tasks/toolchain.js';
+import { taskSubCommands, toolchainTurboSettings } from '#src/tasks/toolchain.js';
 import { toolchains } from '#src/toolchains/index.js';
 import { cargoWorkspace } from '#src/toolchains/rust/capabilities.js';
 import { rustToolchain } from '#src/toolchains/rust/index.js';
@@ -88,6 +88,67 @@ describe.concurrent('rustToolchain turbo settings', () => {
     });
   });
 
+  // The leaf copies the archives out of cargo's target directory, which config can move
+  it('packages the crates bound for crates.io through gtb into dist/packages/cargo', ({
+    expect,
+  }) => {
+    const name = build.packageName();
+    const metadata: CargoMetadata = {
+      crates: [{
+        binaries: [],
+        isCratesIoPublishable: true,
+        name: build.packageName(),
+        version: '0.1.0',
+      }],
+      kind: 'resolved',
+      targetDirectory: '/fake/target',
+    };
+
+    expect(turboSettings(namedWorkspace(name, metadata))?.overrides).toContainEqual({
+      command: ['gtb', 'task', 'pack:cargo'],
+      dependsOn: [],
+      outputs: ['dist/packages/cargo/**'],
+      package: name,
+      task: 'pack:cargo',
+    });
+  });
+
+  it('registers the leaf pack:cargo runs', ({ expect }) => {
+    expect(Object.keys(taskSubCommands([rustToolchain]))).toContain('pack:cargo');
+  });
+
+  it('packs nothing where no crate is publishable', ({ expect }) => {
+    const metadata: CargoMetadata = {
+      crates: [{
+        binaries: [],
+        isCratesIoPublishable: false,
+        name: build.packageName(),
+        version: '0.1.0',
+      }],
+      kind: 'resolved',
+      targetDirectory: '/fake/target',
+    };
+    const tasks = turboSettings(namedWorkspace(build.packageName(), metadata))?.overrides
+      ?.map(({ task }) => task);
+
+    expect(tasks).not.toContain('pack:cargo');
+  });
+
+  it('packs nothing where cargo metadata failed', ({ expect }) => {
+    const metadata: CargoMetadata = { kind: 'failed', message: 'cargo metadata failed' };
+    const tasks = turboSettings(namedWorkspace(build.packageName(), metadata))?.overrides
+      ?.map(({ task }) => task);
+
+    expect(tasks).not.toContain('pack:cargo');
+  });
+
+  it('packs the workspace from pack', ({ expect }) => {
+    const discovery = cargoWorkspaceWith('');
+
+    expect(turboSettings(discovery)?.tasks)
+      .toContainEqual({ aggregates: ['pack'], name: 'pack:cargo' });
+  });
+
   // The report the test override declares is what pulls in the upload
   it('uploads the workspace\'s coverage to Codecov', ({ expect }) => {
     const name = build.packageName();
@@ -100,7 +161,7 @@ describe.concurrent('rustToolchain turbo settings', () => {
   it('lints every target of each member crate, denying warnings', ({ expect }) => {
     const crate = build.packageName();
     const discovery = namedWorkspace(build.packageName(), {
-      crates: [{ binaries: [], name: crate }],
+      crates: [{ binaries: [], isCratesIoPublishable: true, name: crate, version: '0.1.0' }],
       kind: 'resolved',
       targetDirectory: '/fake/target',
     });
@@ -129,7 +190,12 @@ describe.concurrent('rustToolchain turbo settings', () => {
     const crate = build.packageName();
     const discovery = namedWorkspace(build.packageName());
     const metadata: CargoMetadata = {
-      crates: [{ binaries: [build.packageName()], name: crate }],
+      crates: [{
+        binaries: [build.packageName()],
+        isCratesIoPublishable: true,
+        name: crate,
+        version: '0.1.0',
+      }],
       kind: 'resolved',
       targetDirectory: path.join(discovery.rootDir, 'target'),
     };
@@ -176,10 +242,8 @@ describe.concurrent('rustToolchain turbo settings', () => {
   it('runs turbo\'s built-in Cargo test from check and coverage:merge', ({ expect }) => {
     const discovery = cargoWorkspaceWith('');
 
-    expect(turboSettings(discovery)).toHaveProperty(
-      'tasks',
-      [{ aggregates: ['check', 'coverage:merge'], name: 'test' }],
-    );
+    expect(turboSettings(discovery)?.tasks)
+      .toContainEqual({ aggregates: ['check', 'coverage:merge'], name: 'test' });
   });
 
   it('asks for nothing where only a package is a Cargo workspace', ({ expect }) => {
