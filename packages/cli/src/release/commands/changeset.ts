@@ -144,7 +144,7 @@ export interface CatalogGateDeps {
 }
 
 const defaultDeps: CatalogGateDeps = {
-  checkStatus: (cwd, base) => checkChangesetStatus(cwd, base, createLogger()),
+  checkStatus: (cwd, base) => checkChangesetStatus(cwd, base, createLogger(), execute),
   execute,
 };
 

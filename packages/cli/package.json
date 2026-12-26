@@ -45,6 +45,7 @@
     "hosted-git-info": "catalog:",
     "package-manager-detector": "catalog:",
     "smol-toml": "catalog:",
+    "toml-eslint-parser": "catalog:",
     "valibot": "catalog:",
     "yaml": "catalog:"
   },

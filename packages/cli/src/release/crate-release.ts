@@ -395,7 +395,7 @@ const releaseAfterFailure = async (
  * {@link withCratesIoToken} arranges, which it does only when a crate is
  * pending, so a run with nothing to publish needs no credentials. A crate
  * restricted to other registries is logged and skipped.
- * The version is whatever `Cargo.toml` holds: nothing in gtb bumps it.
+ * The version is whatever `Cargo.toml` holds, which `gtb version` bumps.
  */
 export const executePublishCrates = async (deps: CrateReleaseDeps): Promise<void> => {
   const discovery = await discoverWorkspace({ capabilities, cwd: deps.cwd });

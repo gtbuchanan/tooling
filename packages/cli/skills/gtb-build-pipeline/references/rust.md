@@ -66,11 +66,26 @@ The crates go out in one `cargo publish --locked --no-verify --registry crates-i
 
 cargo publishes only an archive it builds itself, so before that run gtb builds the pending crates' archives as `cargo publish` will, with `cargo package --no-verify` and no `--allow-dirty`, and compares each with the one `pack:cargo` left in `dist/packages/cargo/`. cargo builds an archive byte for byte the same from the same commit, `Cargo.lock` and toolchain, so a difference means something changed between the two, and gtb publishes none of the pending crates, naming each that differs, as it does one `pack` left no archive for. Run `pack` before `gtb publish`, as `cd.yml` does. The crates crates.io already holds still get their releases.
 
-The version published is whatever each crate's `Cargo.toml` declares. Changesets versions only `package.json` packages, so nothing in gtb bumps a crate: raise the version by hand in the pull request that changes the crate.
+The version published is whatever each crate's `Cargo.toml` declares, which [`gtb version`](#versioning-crates-with-changesets) bumps.
 
 Every crate without `publish = false` is published, as every npm package that isn't `private` is, so mark each crate the repository keeps to itself.
 
 gtb authenticates cargo only when a crate is pending. A `CARGO_REGISTRY_TOKEN` in the environment wins. Otherwise, on a GitHub Actions job granted `id-token: write`, gtb trades a job OIDC token for one from crates.io's trusted publishing and revokes it when cargo finishes. Configure a trusted publisher for each crate on crates.io, and publish a crate's first release by hand, since trusted publishing covers only a crate that already exists. Anywhere else cargo falls back to `cargo login`'s credentials. crates.io trusts no OIDC issuer but GitHub's, so CD on Forgejo passes `cd.yml`'s `CARGO_REGISTRY_TOKEN` secret.
+
+## Versioning crates with changesets
+
+A changeset releases a member crate of the root Cargo workspace by its name, as it does an npm package, and `gtb version` applies it: the crate's `[package]` version moves, as do the requirements on it in the crates that depend on it by path, `[dev-dependencies]`, `[target.<cfg>]` tables and the root's `[workspace.dependencies]` included, keeping each requirement's operator. Its `CHANGELOG.md` gets the entry, and `cargo update --workspace` then moves the members' entries in `Cargo.lock`, and no third-party one. It reads the registry index for the rest, so the version job needs network access to the registries the lockfile names. Every other byte of each manifest stays as it was.
+
+changesets versions only `package.json` packages, so gtb hands it each crate as one, staged outside the repository and written back once changesets has applied the release. That makes changesets' rules the crates' rules: a dependent whose requirement a release leaves is released too, a `[dev-dependencies]` one only has its requirement moved, a crate with `publish = false` counts as private, and `fixed`, `linked` and `ignore` in `.changeset/config.json` can name crates for `gtb version`.
+
+Only gtb sees the crates. The changesets CLI reads `package.json` packages alone, so `changeset add` lists no crate: write a crate's changeset by hand. The CLI also warns about a crate named in `fixed`, `linked` or `ignore` wherever it reads the config, `changeset publish` under `gtb publish` included.
+
+A crate sharing a name with an npm package of the workspace fails every run, since changesets releases by name alone. A release that would move a crate gtb can't version fails before writing anything, naming each reason, and a release that leaves the crate alone goes ahead:
+
+- a crate taking its version from the workspace (`version.workspace = true`), or declaring none
+- a crate another member requires in a form other than one caret, tilde or exact version, such as `">=0.1, <0.3"`
+
+A path dependency without a version reaches no registry, so changesets never sees it.
 
 ## Caching Cargo tasks
 

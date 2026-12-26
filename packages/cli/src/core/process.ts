@@ -178,6 +178,15 @@ const isBrokenPipe = ({ code }: NodeJS.ErrnoException): boolean =>
   code !== undefined && brokenPipeCodes.has(code);
 
 /**
+ * The shape of {@link execute}, for the side effects a caller injects.
+ */
+export type Execute = (
+  command: string,
+  args: readonly string[],
+  options?: ExecuteOptions,
+) => Promise<ExecResult>;
+
+/**
  * Spawns a command and resolves its outcome instead of throwing on failure,
  * so the caller can branch on *why* it failed rather than only that it did.
  * Prefer this over {@link capture} whenever a non-zero exit is a meaningful

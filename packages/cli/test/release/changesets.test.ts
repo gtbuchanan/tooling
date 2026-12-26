@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import * as build from '@gtbuchanan/test-utils/builders';
 import { describe, it } from 'vitest';
+import type { Execute } from '#src/core/process.js';
 import { applyChangesets, checkChangesetStatus } from '#src/release/changesets.js';
 import { captureLogger, createTempDir, writeJson } from '#test/helpers.js';
 import {
@@ -74,12 +75,16 @@ const readVersion = (pkgDir: string): unknown =>
   (JSON.parse(readFileSync(path.join(pkgDir, 'package.json'), 'utf8')) as { version?: unknown })
     .version;
 
+// These workspaces hold no Cargo workspace, so running any command fails the test
+const noCommands: Execute = command =>
+  Promise.reject(new Error(`unexpected command: ${command}`));
+
 const applyQuietly = (root: string): Promise<void> =>
-  applyChangesets(root, captureLogger().logger);
+  applyChangesets(root, captureLogger().logger, noCommands);
 
 // Each status check diffs against the `base` branch its fixture commits
 const checkQuietly = (root: string): Promise<void> =>
-  checkChangesetStatus(root, 'base', captureLogger().logger);
+  checkChangesetStatus(root, 'base', captureLogger().logger, noCommands);
 
 describe.concurrent(applyChangesets, () => {
   it('bumps the version a changeset releases', async ({ expect }) => {
@@ -123,7 +128,7 @@ describe.concurrent(applyChangesets, () => {
     writeChangeset(workspace.root, { [workspace.name]: 'patch' });
     const captured = captureLogger();
 
-    await applyChangesets(workspace.root, captured.logger);
+    await applyChangesets(workspace.root, captured.logger, noCommands);
 
     expect(captured.err()).toContain(missing);
   });

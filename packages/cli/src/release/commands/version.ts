@@ -2,7 +2,7 @@ import { defineCommand } from 'citty';
 import { type RunSyncOptions, runSync } from '#src/codegen/commands/sync.js';
 import { rootNames } from '#src/core/command-names.js';
 import { createLogger } from '#src/core/logger.js';
-import { type RunOptions, run } from '#src/core/process.js';
+import { type RunOptions, execute, run } from '#src/core/process.js';
 import { applyChangesets } from '#src/release/changesets.js';
 
 /**
@@ -55,7 +55,7 @@ export const version = defineCommand({
     name: rootNames.version,
   },
   run: () => executeVersion({
-    applyChangesets: () => applyChangesets(process.cwd(), createLogger()),
+    applyChangesets: () => applyChangesets(process.cwd(), createLogger(), execute),
     run,
     sync: runSync,
   }),

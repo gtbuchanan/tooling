@@ -550,7 +550,16 @@ through `package.json` scripts backed by `gtb` leaf commands.
     changed-packages test `status` makes.
     Upstream checks added to those commands reach gtb only when copied
     there. The libraries are what let a changeset name a package the CLI
-    doesn't know about.
+    doesn't know about: the root Cargo workspace's crates, which
+    `release/workspace-crates.ts` reads from `cargo metadata` as changesets
+    packages. Changesets reads and writes only `package.json`, so
+    `release/crate-versions.ts` stages one per crate outside the repository,
+    then writes the version and moved requirements changesets left there into
+    the `Cargo.toml`s and refreshes `Cargo.lock` with `cargo update --workspace`,
+    which moves no third-party entry but reads the index for them, so it can't
+    be `--offline` on a fresh runner. `toolchains/rust/cargo-toml.ts` makes those edits
+    by splicing each value's source range from `toml-eslint-parser`, since a
+    TOML serializer drops comments and reorders keys.
   - **`gtb publish`** runs `changeset publish` (npm, honoring the ambient
     OIDC + `NPM_CONFIG_PROVENANCE` env), then creates a GitHub release per
     published npm package, and then dispatches every non-npm channel (the
