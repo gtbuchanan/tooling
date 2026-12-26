@@ -80,7 +80,13 @@ changesets versions only `package.json` packages, so gtb hands it each crate as 
 
 `gtb changeset check` counts a crate as changed when the pull request touches a file under its directory that `changedFilePatterns` in `.changeset/config.json` counts, matched relative to the crate as for an npm package, so a crate change needs a changeset like any other. A pattern such as `!tests/**` written for npm's `test/` doesn't cover Cargo's `tests/`, so add one where crate tests shouldn't count. A file belongs to the deepest package holding it, crate or npm, so an edit to a nested crate counts against that crate alone.
 
-The check doesn't yet see an edit outside every crate's directory, such as a bump in the root's `[workspace.dependencies]` that a crate inherits through `workspace = true`, or a `Cargo.lock` change. Add a changeset for the crates such a change reaches.
+The root's `[workspace]` tables lie outside every crate's directory, so the check reads them separately, as it does a pnpm catalog: it diffs them between HEAD and its merge base with the base ref, and fails for each published crate inheriting an added or changed entry that no changeset releases, since cargo writes what a crate inherits into the manifest it publishes. It reads three tables:
+
+- `[workspace.dependencies]`, inherited through `workspace = true` under `[dependencies]`, `[build-dependencies]` or their `[target.<cfg>]` tables. Under `[dev-dependencies]` it doesn't count, since a dev-dependency reaches no one depending on the crate. A change to an entry's requirement, features or source counts, and `dep = "1"` rewritten as `dep = { version = "1" }` doesn't.
+- `[workspace.package]`, each field inherited through `<field>.workspace = true`, such as `rust-version` or `license`. `version` doesn't count, since `gtb version` can't bump it.
+- `[workspace.lints]`, inherited whole through `lints.workspace = true`, so any change to it counts.
+
+A `Cargo.lock` change isn't counted, as a `pnpm-lock.yaml` one isn't: an update within the declared requirement touches only the lockfile.
 
 Only gtb sees the crates. The changesets CLI reads `package.json` packages alone, so `changeset add` lists no crate: write a crate's changeset by hand. The CLI also warns about a crate named in `fixed`, `linked` or `ignore` wherever it reads the config, `changeset publish` under `gtb publish` included.
 

@@ -634,18 +634,19 @@ through `package.json` scripts backed by `gtb` leaf commands.
     bin these jobs don't build. This mirrors the `gtbPrefix` repo-shape
     resolution used for generated scripts and mise tasks.
 - **`changeset-check.yml`** — Runs `gtb changeset check`, which gates
-  releasability twice in one command: changesets' status check for the stock "a
+  releasability in one command: changesets' status check for the stock "a
   changeset exists" requirement (use `pnpm changeset --empty` for PRs that
-  don't need a version bump), then a catalog gate for what `status`
-  structurally cannot see, since a catalog bump edits only the workspace root.
-  One command so both resolve the same base ref; see the `gtb-build-pipeline`
-  skill. The status check counts the root Cargo workspace's crates as
-  packages, and `release/changesets.ts` matches the changed files against
-  each crate's directory itself, since changesets' own lookup reads only
-  `package.json`. That base is `HEAD^1`, the first parent of the `pull_request`
-  event's merge commit, which a `fetch-depth: 2` checkout already holds; a
-  guard fails the job on any other checkout, so callers must run it from
-  `pull_request`. The job installs, since gtb needs `node_modules` either
+  don't need a version bump), then a catalog gate and a gate on what crates
+  inherit from the root Cargo workspace (`release/cargo-workspace-gate.ts`)
+  for what `status` structurally cannot see, since either change edits only
+  the workspace root. One command so all of them resolve the same base ref; see
+  the `gtb-build-pipeline` skill. The status check counts the root Cargo
+  workspace's crates as packages, and `release/changesets.ts` matches the
+  changed files against each crate's directory itself, since changesets' own
+  lookup reads only `package.json`. That base is `HEAD^1`, the first parent
+  of the `pull_request` event's merge commit, which a `fetch-depth: 2`
+  checkout already holds; a guard fails the job on any other checkout, so
+  callers must run it from `pull_request`. The job installs, since gtb needs `node_modules` either
   way. The caller must depend on
   `@gtbuchanan/cli`; the `gtb-from-source` input (default `false`) selects
   workspace-source execution (`pnpm run gtb`) over the installed bin

@@ -36,6 +36,21 @@ export interface InternalDependency {
 }
 
 /**
+ * What a member crate takes from the root's `[workspace]` tables, each of
+ * which cargo writes into the manifest it publishes for the crate.
+ *
+ * - `dependency`: a `{ workspace = true }` entry outside `[dev-dependencies]`,
+ *   from `[workspace.dependencies]`.
+ * - `lints`: `lints.workspace = true`, the whole of `[workspace.lints]`.
+ * - `package`: a `<field>.workspace = true` in `[package]`, from
+ *   `[workspace.package]`.
+ */
+export type InheritedEntry =
+  | { readonly kind: 'dependency'; readonly name: string }
+  | { readonly kind: 'lints' }
+  | { readonly field: string; readonly kind: 'package' };
+
+/**
  * Why gtb can't release a crate, should a release plan move it.
  */
 export interface ReleaseRefusal {
@@ -54,6 +69,11 @@ export interface WorkspaceCrate {
    * Its dependencies on other members, less those {@link refusals} names.
    */
   readonly dependencies: readonly InternalDependency[];
+  /**
+   * What it takes from the root's `[workspace]` tables, a dependency
+   * whether it is a member or comes from a registry.
+   */
+  readonly inherited: readonly InheritedEntry[];
   readonly package: Package;
   /**
    * The releases it keeps gtb from making: its own, where gtb can't bump
@@ -169,24 +189,67 @@ const versionRefusal = (name: string, manifest: unknown): ReleaseRefusal | undef
   };
 };
 
-// A crate's dependency tables, its `[target.<cfg>]` ones included
-const dependencyTablesOf = (manifest: unknown): readonly Record<string, unknown>[] => {
+const everyKind = ['build-dependencies', 'dependencies', 'dev-dependencies'] as const;
+
+// A dev-dependency builds only the crate's own tests and examples
+const runtimeKinds = ['build-dependencies', 'dependencies'] as const;
+
+type DependencyKind = (typeof everyKind)[number];
+
+// A crate's dependency tables of `kinds`, its `[target.<cfg>]` ones included
+const dependencyTablesOf = (
+  manifest: unknown,
+  kinds: readonly DependencyKind[],
+): readonly Record<string, unknown>[] => {
   const result = v.safeParse(DependencyTablesSchema, manifest);
   if (!result.success) {
     return [];
   }
 
-  const { 'build-dependencies': build, dependencies, 'dev-dependencies': dev, target = {} } =
-    result.output;
-
   return [
-    ...[build, dependencies, dev].filter(table => table !== undefined),
-    ...Object.values(target).flatMap(dependencyTablesOf),
+    ...kinds.map(kind => result.output[kind]).filter(table => table !== undefined),
+    ...Object.values(result.output.target ?? {})
+      .flatMap(table => dependencyTablesOf(table, kinds)),
   ];
 };
 
 const isInheritedIn = (manifest: unknown, key: string): boolean =>
-  dependencyTablesOf(manifest).some(table => v.is(InheritedSchema, table[key]));
+  dependencyTablesOf(manifest, everyKind).some(table => v.is(InheritedSchema, table[key]));
+
+const inheritedKeysOf = (table: Record<string, unknown>): readonly string[] =>
+  Object.entries(table)
+    .filter(([, entry]) => v.is(InheritedSchema, entry))
+    .map(([key]) => key);
+
+const InheritingTablesSchema = v.looseObject({
+  lints: v.optional(v.unknown()),
+  package: v.optional(TableSchema),
+});
+
+/*
+ * `version.workspace = true` stays out: gtb version refuses to bump it, so a
+ * changeset demanded for it would release nothing.
+ */
+const inheritedFieldsOf = (manifest: unknown): readonly InheritedEntry[] => {
+  const result = v.safeParse(InheritingTablesSchema, manifest);
+  if (!result.success) {
+    return [];
+  }
+
+  return [
+    ...inheritedKeysOf(result.output.package ?? {})
+      .filter(field => field !== 'version')
+      .map(field => ({ field, kind: 'package' }) as const),
+    ...(v.is(InheritedSchema, result.output.lints) ? [{ kind: 'lints' } as const] : []),
+  ];
+};
+
+const inheritedDependenciesOf = (manifest: unknown): readonly InheritedEntry[] => [
+  ...new Set(dependencyTablesOf(manifest, runtimeKinds).flatMap(inheritedKeysOf)),
+].map(name => ({ kind: 'dependency', name }));
+
+const inheritedOf = (manifest: unknown): readonly InheritedEntry[] =>
+  [...inheritedDependenciesOf(manifest), ...inheritedFieldsOf(manifest)];
 
 // A path dependency without a version, reported as `*`, never reaches a registry
 const isInternal = (dependency: MetadataDependency, memberNames: ReadonlySet<string>): boolean =>
@@ -251,6 +314,7 @@ const crateOf = (
 
   return {
     dependencies,
+    inherited: inheritedOf(manifest),
     package: {
       dir,
       packageJson: packageJsonOf(member, dependencies),

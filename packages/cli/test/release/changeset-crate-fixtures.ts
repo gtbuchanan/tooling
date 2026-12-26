@@ -20,6 +20,10 @@ export type DependencyShape = 'inherited' | 'inline' | 'table';
  * One member crate's dependency on another.
  */
 export interface CrateDependency {
+  /**
+   * Whether it comes from a registry rather than being another member.
+   */
+  readonly isExternal?: true;
   readonly kind?: 'build' | 'dev';
   readonly name: string;
   /**
@@ -31,6 +35,10 @@ export interface CrateDependency {
    */
   readonly requirement?: string;
   readonly shape?: DependencyShape;
+  /**
+   * The `cfg` expression of the `[target]` table declaring it.
+   */
+  readonly target?: string;
 }
 
 /**
@@ -38,6 +46,12 @@ export interface CrateDependency {
  */
 export interface CrateSpec {
   readonly dependencies?: readonly CrateDependency[];
+  /**
+   * The `[package]` fields, `version` aside, it takes from the root's
+   * `[workspace.package]`.
+   */
+  readonly inheritedFields?: readonly string[];
+  readonly inheritsLints?: true;
   readonly inheritsVersion?: boolean;
   /**
    * Whether its `[package]` table leaves `version` out, which cargo reads
@@ -63,6 +77,21 @@ export interface CrateWorkspaceOptions {
    * The name of an npm package to put beside the crates.
    */
   readonly npmPackage?: string;
+  readonly workspace?: RootTables;
+}
+
+/**
+ * Contents for the root's `[workspace.package]` and `[workspace.lints]`.
+ */
+export interface RootTables {
+  /**
+   * The lines of `[workspace.lints]`, such as `rust.unsafe_code = "forbid"`.
+   */
+  readonly lints?: readonly string[];
+  /**
+   * `[workspace.package]` field → its string value.
+   */
+  readonly package?: Readonly<Record<string, string>>;
 }
 
 /**
@@ -85,21 +114,24 @@ const defaultVersion = '0.1.0';
 const relativeDirOf = ({ name, parent }: CrateSpec): string =>
   (parent === undefined ? name : `${parent}/${name}`);
 
-const tableOf = (kind: CrateDependency['kind']): string =>
-  (kind === undefined ? 'dependencies' : `${kind}-dependencies`);
+const tableOf = ({ kind, target }: CrateDependency): string => {
+  const table = kind === undefined ? 'dependencies' : `${kind}-dependencies`;
+
+  return target === undefined ? table : `target.'${target}'.${table}`;
+};
 
 const keyOf = (dependency: CrateDependency): string => dependency.rename ?? dependency.name;
 
 const inlineFields = (dependency: CrateDependency, pathTo: string): string => [
   ...(dependency.rename === undefined ? [] : [`package = "${dependency.name}"`]),
-  `path = "${pathTo}"`,
+  ...(dependency.isExternal === true ? [] : [`path = "${pathTo}"`]),
   ...(dependency.requirement === undefined ? [] : [`version = "${dependency.requirement}"`]),
 ].join(', ');
 
 const dependencyLines = (dependency: CrateDependency): string => {
   const key = keyOf(dependency);
   if (dependency.shape === 'inherited') {
-    return `[${tableOf(dependency.kind)}]\n${key} = { workspace = true }\n`;
+    return `[${tableOf(dependency)}]\n${key} = { workspace = true }\n`;
   }
   const relative = `../${dependency.name}`;
   if (dependency.shape === 'table') {
@@ -107,10 +139,10 @@ const dependencyLines = (dependency: CrateDependency): string => {
       ? ''
       : `version = "${dependency.requirement}"\n`;
 
-    return `[${tableOf(dependency.kind)}.${key}]\npath = "${relative}"\n${version}`;
+    return `[${tableOf(dependency)}.${key}]\npath = "${relative}"\n${version}`;
   }
 
-  return `[${tableOf(dependency.kind)}]\n${key} = { ${inlineFields(dependency, relative)} }\n`;
+  return `[${tableOf(dependency)}]\n${key} = { ${inlineFields(dependency, relative)} }\n`;
 };
 
 const versionLines = (crate: CrateSpec): readonly string[] => {
@@ -129,7 +161,9 @@ const crateManifest = (crate: CrateSpec): string => [
   ...versionLines(crate),
   'edition = "2024"',
   ...(crate.publish === false ? ['publish = false'] : []),
+  ...(crate.inheritedFields ?? []).map(field => `${field}.workspace = true`),
   '',
+  ...(crate.inheritsLints === true ? ['[lints]', 'workspace = true', ''] : []),
   ...(crate.dependencies ?? []).map(dependencyLines),
 ].join('\n');
 
@@ -137,19 +171,27 @@ const inheritedOf = (crates: readonly CrateSpec[]): readonly CrateDependency[] =
   crates.flatMap(({ dependencies = [] }) =>
     dependencies.filter(({ shape }) => shape === 'inherited'));
 
-const rootManifest = (crates: readonly CrateSpec[]): string => {
+/**
+ * The root `Cargo.toml` of a Cargo workspace of `crates`, whose
+ * `[workspace.dependencies]` holds every entry they inherit.
+ */
+export const rootManifest = (crates: readonly CrateSpec[], tables: RootTables = {}): string => {
   const inherited = inheritedOf(crates).map(dependency =>
     `${keyOf(dependency)} = { ${inlineFields(dependency, `crates/${dependency.name}`)} }`);
+  const fields = Object.entries({
+    ...(crates.some(({ inheritsVersion }) => inheritsVersion === true) &&
+      { version: defaultVersion }),
+    ...tables.package,
+  }).map(([field, value]) => `${field} = "${value}"`);
 
   return [
     '[workspace]',
     `members = [${crates.map(crate => `"crates/${relativeDirOf(crate)}"`).join(', ')}]`,
     'resolver = "3"',
     '',
-    ...(crates.some(({ inheritsVersion }) => inheritsVersion === true)
-      ? ['[workspace.package]', `version = "${defaultVersion}"`, '']
-      : []),
+    ...(fields.length === 0 ? [] : ['[workspace.package]', ...fields, '']),
     ...(inherited.length === 0 ? [] : ['[workspace.dependencies]', ...new Set(inherited), '']),
+    ...(tables.lints === undefined ? [] : ['[workspace.lints]', ...tables.lints, '']),
   ].join('\n');
 };
 
@@ -173,7 +215,7 @@ const metadataOf = (root: string, crates: readonly CrateSpec[]): string => {
       dependencies: (crate.dependencies ?? []).map(dependency => ({
         kind: dependency.kind ?? null,
         name: dependency.name,
-        path: path.join(root, 'crates', dependency.name),
+        ...(dependency.isExternal !== true && { path: path.join(root, 'crates', dependency.name) }),
         rename: dependency.rename ?? null,
         req: reportedRequirement(dependency.requirement),
       })),
@@ -206,8 +248,9 @@ const writeNpmSide = (root: string, options: CrateWorkspaceOptions): void => {
   });
 };
 
-const writeCargoSide = (root: string, crates: readonly CrateSpec[]): void => {
-  writeFileSync(path.join(root, 'Cargo.toml'), rootManifest(crates));
+const writeCargoSide = (root: string, options: CrateWorkspaceOptions): void => {
+  const { crates } = options;
+  writeFileSync(path.join(root, 'Cargo.toml'), rootManifest(crates, options.workspace));
   writeFileSync(path.join(root, 'Cargo.lock'), 'version = 4\n');
   for (const crate of crates) {
     const dir = path.join(root, 'crates', relativeDirOf(crate));
@@ -224,7 +267,7 @@ const writeCargoSide = (root: string, crates: readonly CrateSpec[]): void => {
 export const createCrateWorkspace = (options: CrateWorkspaceOptions): CrateWorkspace => {
   const root = createTempDir();
   writeNpmSide(root, options);
-  writeCargoSide(root, options.crates);
+  writeCargoSide(root, options);
   const calls: (readonly string[])[] = [];
   const metadata = metadataOf(root, options.crates);
 

@@ -289,7 +289,7 @@ describe.concurrent(changesetCheckCommand, () => {
     );
 
     expect(exitCode).toBe(0);
-    expect(captured.out()).toContain('no uncovered catalog changes');
+    expect(captured.out()).toContain('no uncovered catalog or Cargo workspace changes');
   });
 
   it('exits non-zero and reports the drift plus a remedy', async ({ expect }) => {

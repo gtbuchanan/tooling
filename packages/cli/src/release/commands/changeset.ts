@@ -1,12 +1,17 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { readConfig } from '@changesets/config';
+import { type Packages, getPackages } from '@manypkg/get-packages';
 import { defineCommand } from 'citty';
 import { parseIgnoreArgs } from '#src/codegen/commands/verify.js';
 import { rootNames } from '#src/core/command-names.js';
 import { type WorkspacePackage, discoverWorkspace } from '#src/core/discovery.js';
 import { type Logger, createLogger } from '#src/core/logger.js';
-import { type ExecResult, execute } from '#src/core/process.js';
+import { type ExecResult, type Execute, execute } from '#src/core/process.js';
+import {
+  type CrateConsumer,
+  checkWorkspaceInheritanceGate,
+} from '#src/release/cargo-workspace-gate.js';
 import {
   type CatalogConsumer,
   diffCatalogs,
@@ -16,9 +21,11 @@ import {
   parseChangesetPackages,
 } from '#src/release/catalog-gate.js';
 import { checkChangesetStatus } from '#src/release/changesets.js';
+import { type WorkspaceCrate, readWorkspaceCrates } from '#src/release/workspace-crates.js';
 import { capabilities } from '#src/toolchains/index.js';
 import { published } from '#src/toolchains/npm/capabilities.js';
 import { catalogDependenciesOf } from '#src/toolchains/npm/manifest.js';
+import { cargoManifestFile } from '#src/toolchains/rust/manifest.js';
 
 const workspaceFileName = 'pnpm-workspace.yaml';
 const changesetDirName = '.changeset';
@@ -29,6 +36,12 @@ const toCatalogConsumer = (pkg: WorkspacePackage): CatalogConsumer => ({
   catalogDependencies: catalogDependenciesOf(pkg),
   isPublished: pkg.capabilities.has(published),
   name: pkg.name,
+});
+
+const toCrateConsumer = (crate: WorkspaceCrate): CrateConsumer => ({
+  inherited: crate.inherited,
+  isPublished: crate.package.packageJson.private !== true,
+  name: crate.package.packageJson.name,
 });
 
 /**
@@ -100,12 +113,16 @@ const orWhenAbsent = <T>(read: () => T, absent: T): T => {
  * Read through changesets' own config loader, because it resolves `ignore`
  * entries as ordered globs (negation included) against the workspace's
  * package names. A copy of that matching would drift from the releases it has
- * to agree with.
+ * to agree with. `packages` carries the crates too, as it does for
+ * `gtb version`, since the loader would otherwise match only npm's.
  */
-const readConfiguredIgnores = async (rootDir: string): Promise<readonly string[]> => {
+const readConfiguredIgnores = async (
+  rootDir: string,
+  packages: Packages,
+): Promise<readonly string[]> => {
   let result: Awaited<ReturnType<typeof readConfig>>;
   try {
-    result = await readConfig(rootDir);
+    result = await readConfig(rootDir, packages);
   } catch (error) {
     if (isNotFound(error)) {
       return [];
@@ -140,7 +157,10 @@ export interface CatalogGateDeps {
    * as `changeset status --since` does.
    */
   readonly checkStatus: (cwd: string, base: string) => Promise<void>;
-  readonly execute: (command: string, args: readonly string[]) => Promise<ExecResult>;
+  /**
+   * Runs git, and cargo where the root holds a Cargo workspace.
+   */
+  readonly execute: Execute;
 }
 
 const defaultDeps: CatalogGateDeps = {
@@ -248,15 +268,36 @@ export interface RunChangesetCheckOptions {
   readonly ignored?: ReadonlySet<string>;
 }
 
+const checkCrates = async (
+  rootDir: string,
+  base: string,
+  inputs: Pick<CheckCatalogGateInputs, 'changesetSources' | 'ignored'> & {
+    readonly crates: readonly WorkspaceCrate[];
+  },
+  deps: CatalogGateDeps,
+): Promise<readonly string[]> => {
+  if (inputs.crates.length === 0) {
+    return [];
+  }
+
+  return checkWorkspaceInheritanceGate({
+    ...inputs,
+    baseManifest: await readBaseFile(cargoManifestFile, base, rootDir, deps),
+    crates: inputs.crates.map(toCrateConsumer),
+    headManifest: readFileSync(path.join(rootDir, cargoManifestFile), 'utf8'),
+  });
+};
+
 /**
- * Reads the workspace and git state, then applies both gates: changesets'
+ * Reads the workspace and git state, then applies the gates: changesets'
  * status check for the stock "a changeset exists" requirement, then
- * {@link checkCatalogGate} for the catalog changes it cannot see. Both resolve
- * the same base ref, which is why they share one command.
+ * {@link checkCatalogGate} and {@link checkWorkspaceInheritanceGate} for the
+ * root-level dependency changes it cannot see. All of them resolve the same
+ * base ref, which is why they share one command.
  *
- * The status check runs first because its failure subsumes the catalog
- * gate's: with no changesets present, every catalog finding would be
- * uncovered too, so reporting both is redundant noise.
+ * The status check runs first because its failure subsumes the others': with
+ * no changesets present, every finding of theirs would be uncovered too, so
+ * reporting both is redundant noise.
  */
 export const runChangesetCheck = async (
   options: RunChangesetCheckOptions,
@@ -265,18 +306,33 @@ export const runChangesetCheck = async (
   const discovery = await discoverWorkspace({ capabilities, cwd: options.cwd ?? process.cwd() });
   const base = options.base ?? defaultBaseRef;
   await deps.checkStatus(discovery.rootDir, base);
+  /*
+   * The same crate reader `gtb version` and the status check use, which reads
+   * none where the root holds no Cargo workspace, so a repository without one
+   * never needs cargo or reads a `Cargo.toml`.
+   */
+  const npmPackages = await getPackages(discovery.rootDir);
+  const crates = await readWorkspaceCrates(discovery.rootDir, npmPackages, deps.execute);
+  const packages = {
+    ...npmPackages,
+    packages: [...npmPackages.packages, ...crates.map(crate => crate.package)],
+  };
   const ignored = new Set([
-    ...(await readConfiguredIgnores(discovery.rootDir)),
+    ...(await readConfiguredIgnores(discovery.rootDir, packages)),
     ...(options.ignored ?? []),
   ]);
+  const changesetSources = readChangesetSources(discovery.rootDir);
 
-  return checkCatalogGate({
-    baseWorkspace: await readBaseWorkspace(base, discovery.rootDir, deps),
-    changesetSources: readChangesetSources(discovery.rootDir),
-    headWorkspace: readHeadWorkspace(discovery.rootDir),
-    ignored,
-    packages: discovery.packages.map(toCatalogConsumer),
-  });
+  return [
+    ...checkCatalogGate({
+      baseWorkspace: await readBaseWorkspace(base, discovery.rootDir, deps),
+      changesetSources,
+      headWorkspace: readHeadWorkspace(discovery.rootDir),
+      ignored,
+      packages: discovery.packages.map(toCatalogConsumer),
+    }),
+    ...(await checkCrates(discovery.rootDir, base, { changesetSources, crates, ignored }, deps)),
+  ];
 };
 
 /**
@@ -320,7 +376,7 @@ export const changesetCheckCommand = async (
   }
 
   if (drift.length === 0) {
-    logger.info('changeset check passed — no uncovered catalog changes');
+    logger.info('changeset check passed — no uncovered catalog or Cargo workspace changes');
 
     return 0;
   }
@@ -345,12 +401,12 @@ const check = defineCommand({
       type: 'string',
     },
     since: {
-      description: `Base ref to diff the catalog against (defaults to ${defaultBaseRef})`,
+      description: `Base ref to diff against (defaults to ${defaultBaseRef})`,
       type: 'string',
     },
   },
   meta: {
-    description: 'Require a changeset for catalog changes that reach published packages',
+    description: 'Require a changeset for root dependency changes that reach published packages',
     name: 'check',
   },
   run: async ({ rawArgs, args }) => {
