@@ -3,12 +3,20 @@ allowBuilds:
   unrs-resolver: false
 
 catalog:
+  '@changesets/apply-release-plan': ^8.2.0
+  '@changesets/assemble-release-plan': ^7.1.0
   '@changesets/cli': ^3.0.0
   '@changesets/config': ^4.0.1
+  '@changesets/git': ^4.0.2
+  '@changesets/pre': ^3.0.1
+  '@changesets/read': ^1.1.0
+  '@changesets/should-skip-package': ^1.0.1
+  '@changesets/types': ^7.1.0
   '@eslint-community/eslint-plugin-eslint-comments': ^4.7.2
   '@eslint/json': ^2.0.1
   '@eslint/markdown': ^9.0.0
   '@faker-js/faker': ^10.4.0
+  '@manypkg/get-packages': ^3.1.0
   '@prettier/plugin-xml': ^3.4.2
   '@stylistic/eslint-plugin': ^6.0.0
   '@tsconfig/strictest': ^2.0.8

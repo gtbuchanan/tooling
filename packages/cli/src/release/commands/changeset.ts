@@ -6,7 +6,7 @@ import { parseIgnoreArgs } from '#src/codegen/commands/verify.js';
 import { rootNames } from '#src/core/command-names.js';
 import { type WorkspacePackage, discoverWorkspace } from '#src/core/discovery.js';
 import { type Logger, createLogger } from '#src/core/logger.js';
-import { type ExecResult, type RunOptions, execute, run } from '#src/core/process.js';
+import { type ExecResult, execute } from '#src/core/process.js';
 import {
   type CatalogConsumer,
   diffCatalogs,
@@ -15,6 +15,7 @@ import {
   parseCatalogs,
   parseChangesetPackages,
 } from '#src/release/catalog-gate.js';
+import { checkChangesetStatus } from '#src/release/changesets.js';
 import { capabilities } from '#src/toolchains/index.js';
 import { published } from '#src/toolchains/npm/capabilities.js';
 import { catalogDependenciesOf } from '#src/toolchains/npm/manifest.js';
@@ -134,11 +135,18 @@ const readHeadWorkspace = (rootDir: string): string =>
  * stays testable.
  */
 export interface CatalogGateDeps {
+  /**
+   * Fails when a versionable package changed since `base` with no changeset,
+   * as `changeset status --since` does.
+   */
+  readonly checkStatus: (cwd: string, base: string) => Promise<void>;
   readonly execute: (command: string, args: readonly string[]) => Promise<ExecResult>;
-  readonly run: (command: string, options?: RunOptions) => Promise<void>;
 }
 
-const defaultDeps: CatalogGateDeps = { execute, run };
+const defaultDeps: CatalogGateDeps = {
+  checkStatus: (cwd, base) => checkChangesetStatus(cwd, base, createLogger()),
+  execute,
+};
 
 /**
  * Reads `pnpm-workspace.yaml` as of HEAD's merge base with the base ref.
@@ -229,40 +237,14 @@ export interface RunChangesetCheckOptions {
 }
 
 /**
- * Runs `changeset status`, which fails when a versionable package changed and
- * no changeset exists at all. Delegated to changesets rather than
- * reimplemented, and run with inherited stdio so its own diagnostics reach the
- * user verbatim.
- *
- * This runs first because its failure subsumes the catalog gate's: with no
- * changesets present, every catalog finding would be uncovered too, so
- * reporting both is redundant noise.
- */
-const runChangesetStatus = async (
-  base: string,
-  cwd: string,
-  deps: CatalogGateDeps,
-): Promise<void> => {
-  try {
-    await deps.run('pnpm', {
-      args: ['exec', 'changeset', 'status', `--since=${base}`],
-      cwd,
-    });
-  } catch {
-    /*
-     * Deliberately not "changeset status failed": `pnpm exec` verifies the
-     * workspace's dependencies first, so this also fires when that step fails
-     * and changesets never ran.
-     */
-    throw new Error('changeset status did not pass — see the output above');
-  }
-};
-
-/**
- * Reads the workspace and git state, then applies both gates: `changeset
- * status` for the stock "a changeset exists" requirement, then
+ * Reads the workspace and git state, then applies both gates: changesets'
+ * status check for the stock "a changeset exists" requirement, then
  * {@link checkCatalogGate} for the catalog changes it cannot see. Both resolve
  * the same base ref, which is why they share one command.
+ *
+ * The status check runs first because its failure subsumes the catalog
+ * gate's: with no changesets present, every catalog finding would be
+ * uncovered too, so reporting both is redundant noise.
  */
 export const runChangesetCheck = async (
   options: RunChangesetCheckOptions,
@@ -270,7 +252,7 @@ export const runChangesetCheck = async (
 ): Promise<readonly string[]> => {
   const discovery = await discoverWorkspace({ capabilities, cwd: options.cwd ?? process.cwd() });
   const base = options.base ?? defaultBaseRef;
-  await runChangesetStatus(base, discovery.rootDir, deps);
+  await deps.checkStatus(discovery.rootDir, base);
   const ignored = new Set([
     ...(await readConfiguredIgnores(discovery.rootDir)),
     ...(options.ignored ?? []),

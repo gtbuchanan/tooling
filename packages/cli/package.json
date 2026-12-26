@@ -27,7 +27,15 @@
     "typecheck:ts": "pnpm run gtb task typecheck:ts"
   },
   "dependencies": {
+    "@changesets/apply-release-plan": "catalog:",
+    "@changesets/assemble-release-plan": "catalog:",
     "@changesets/config": "catalog:",
+    "@changesets/git": "catalog:",
+    "@changesets/pre": "catalog:",
+    "@changesets/read": "catalog:",
+    "@changesets/should-skip-package": "catalog:",
+    "@changesets/types": "catalog:",
+    "@manypkg/get-packages": "catalog:",
     "bats": "catalog:",
     "bats-assert": "catalog:",
     "bats-support": "catalog:",

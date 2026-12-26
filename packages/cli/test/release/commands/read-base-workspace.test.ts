@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import * as build from '@gtbuchanan/test-utils/builders';
 import { describe, it } from 'vitest';
-import { execute, run } from '#src/core/process.js';
+import { execute } from '#src/core/process.js';
 import { readBaseWorkspace } from '#src/release/commands/changeset.js';
 import { createTempDir } from '#test/helpers.js';
 import {
@@ -14,6 +14,9 @@ import {
   ok,
   updateRef,
 } from '#test/release/commands/fixtures.js';
+
+// The real git, with no status check, which readBaseWorkspace never makes
+const realGit = { checkStatus: () => Promise.resolve(), execute };
 
 describe.concurrent(readBaseWorkspace, () => {
   it('returns the base revision of the workspace file', async ({ expect }) => {
@@ -95,7 +98,7 @@ describe.concurrent(readBaseWorkspace, () => {
     const commit = await commitAll(repo);
     await updateRef(repo, 'HEAD', commit);
 
-    const result = await readBaseWorkspace(commit, workspaceRoot, { execute, run });
+    const result = await readBaseWorkspace(commit, workspaceRoot, realGit);
 
     expect(result).toBe(source.trim());
   });
@@ -119,7 +122,7 @@ describe.concurrent(readBaseWorkspace, () => {
     writeFileSync(path.join(repo, 'README.md'), build.packageName());
     await updateRef(repo, 'HEAD', await commitAll(repo, fork));
 
-    const result = await readBaseWorkspace('base', repo, { execute, run });
+    const result = await readBaseWorkspace('base', repo, realGit);
 
     expect(result).toBe(forked.trim());
   });

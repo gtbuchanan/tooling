@@ -6,34 +6,41 @@ interface RunCall {
   readonly command: string;
 }
 
+const settle = (): Promise<void> => Promise.resolve();
+
 describe.concurrent(executeVersion, () => {
-  it('awaits changeset version before the sync', async ({ expect }) => {
+  it('awaits the changesets before the sync', async ({ expect }) => {
     const order: string[] = [];
-    let hasRunFinished = false;
+    let hasApplied = false;
 
     await executeVersion({
-      run: async () => {
-        order.push('run:start');
+      applyChangesets: async () => {
+        order.push('apply:start');
         await Promise.resolve();
-        hasRunFinished = true;
-        order.push('run:end');
+        hasApplied = true;
+        order.push('apply:end');
       },
-      // `sync` must not start until `run` settled
+      run: settle,
+      // `sync` must not start until the changesets are applied
       sync: async () => {
-        expect(hasRunFinished).toBe(true);
+        expect(hasApplied).toBe(true);
 
         order.push('sync');
         await Promise.resolve();
       },
     });
 
-    expect(order.slice(0, 3)).toStrictEqual(['run:start', 'run:end', 'sync']);
+    expect(order).toStrictEqual(['apply:start', 'apply:end', 'sync']);
   });
 
   it('fixes the unstaged files with hk after the sync', async ({ expect }) => {
-    const calls: (RunCall | 'sync')[] = [];
+    const calls: (RunCall | 'apply' | 'sync')[] = [];
 
     await executeVersion({
+      applyChangesets: async () => {
+        calls.push('apply');
+        await Promise.resolve();
+      },
       run: async (command, options) => {
         await Promise.resolve();
         calls.push({ args: options?.args ?? [], command });
@@ -44,11 +51,7 @@ describe.concurrent(executeVersion, () => {
       },
     });
 
-    expect(calls).toStrictEqual([
-      { args: ['exec', 'changeset', 'version'], command: 'pnpm' },
-      'sync',
-      { args: ['fix', '--unstaged'], command: 'hk' },
-    ]);
+    expect(calls).toStrictEqual(['apply', 'sync', { args: ['fix', '--unstaged'], command: 'hk' }]);
   });
 
   // The fix runs over what the sync wrote, so it can't start until the sync settles
@@ -56,6 +59,7 @@ describe.concurrent(executeVersion, () => {
     const order: string[] = [];
 
     await executeVersion({
+      applyChangesets: settle,
       run: async (command) => {
         await Promise.resolve();
         order.push(command);
@@ -68,6 +72,6 @@ describe.concurrent(executeVersion, () => {
       },
     });
 
-    expect(order).toStrictEqual(['pnpm', 'sync:end', 'hk']);
+    expect(order).toStrictEqual(['sync:end', 'hk']);
   });
 });

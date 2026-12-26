@@ -18,6 +18,9 @@ import {
   recordingDeps,
 } from '#test/release/commands/fixtures.js';
 
+// What the status check reports when a package changed with no changeset
+const missingChangeset = 'no changesets were found';
+
 describe.concurrent(checkCatalogGate, () => {
   it('reports a published consumer of a re-ranged entry', ({ expect }) => {
     const dependency = build.packageName();
@@ -138,42 +141,34 @@ describe.concurrent(runChangesetCheck, () => {
     );
   });
 
-  it('runs changeset status against the same base ref', async ({ expect }) => {
+  it('checks changesets status against the same base ref', async ({ expect }) => {
     const workspace = createCatalogWorkspace();
     const deps = recordingDeps(workspace.baseWorkspace);
     const base = 'origin/release';
 
     await runChangesetCheck({ base, cwd: workspace.root }, deps);
 
-    expect(deps.spawned).toStrictEqual([
-      {
-        command: 'pnpm',
-        options: {
-          args: ['exec', 'changeset', 'status', `--since=${base}`],
-          cwd: workspace.root,
-        },
-      },
-    ]);
+    expect(deps.statusChecks).toStrictEqual([{ base, cwd: workspace.root }]);
   });
 
   /*
    * With no changesets at all, every catalog finding would be uncovered too,
    * so the stock gate's failure subsumes this one rather than doubling it.
    */
-  it('fails without diffing the catalog when changeset status fails', async ({ expect }) => {
+  it('fails without diffing the catalog when the status check fails', async ({ expect }) => {
     const workspace = createCatalogWorkspace();
     const gitCalls: string[][] = [];
     const deps: CatalogGateDeps = {
+      checkStatus: () => Promise.reject(new Error(missingChangeset)),
       execute: (_command, args) => {
         gitCalls.push([...args]);
 
         return Promise.resolve(ok(''));
       },
-      run: () => Promise.reject(new Error('exited with code 1')),
     };
 
     await expect(runChangesetCheck({ cwd: workspace.root }, deps))
-      .rejects.toThrow('changeset status');
+      .rejects.toThrow(missingChangeset);
     expect(gitCalls).toStrictEqual([]);
   });
 
@@ -335,8 +330,8 @@ describe.concurrent(changesetCheckCommand, () => {
     const workspace = createCatalogWorkspace();
     const captured = captureLogger();
     const deps: CatalogGateDeps = {
+      checkStatus: () => Promise.reject(new Error(missingChangeset)),
       execute: () => Promise.resolve(ok('')),
-      run: () => Promise.reject(new Error('exited with code 1')),
     };
 
     const exitCode = await changesetCheckCommand(
@@ -347,7 +342,7 @@ describe.concurrent(changesetCheckCommand, () => {
     );
 
     expect(exitCode).toBe(1);
-    expect(captured.err()).toContain('changeset status');
+    expect(captured.err()).toContain(missingChangeset);
   });
 
   it('honors a --ignore flag from raw args', async ({ expect }) => {
