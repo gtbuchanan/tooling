@@ -85,6 +85,20 @@ describe('Cargo workspaces through pack', () => {
     expect(hasArchive(workspace, dependent)).toBe(true);
   });
 
+  // turbo hashes no Cargo environment for a task name of gtb's, so pack:cargo names its own
+  it('reruns pack:cargo when RUSTFLAGS changes', async ({ expect }) => {
+    using fixture = createProjectFixture({ packageName: '@gtbuchanan/cli' });
+    const workspace = writeCargoWorkspace(path.join(fixture.projectDir, 'workspace'), false);
+    await fixture.run('gtb', ['sync', '-C', workspace.dir]);
+    await fixture.run('gtb', packArgs(workspace));
+
+    const result = await fixture.run('gtb', packArgs(workspace), {
+      env: { RUSTFLAGS: '--cfg gtb_e2e' },
+    });
+
+    expect(result.stdout).toContain(`${workspace.workspaceName}:pack:cargo: cache miss`);
+  });
+
   // gtb publishes to crates.io alone, so verifies only what goes there
   it('packs beside a crate restricted to another registry', async ({ expect }) => {
     using fixture = createProjectFixture({ packageName: '@gtbuchanan/cli' });

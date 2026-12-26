@@ -107,6 +107,17 @@ describe.concurrent('rustToolchain turbo settings', () => {
     expect(turboSettings(namedWorkspace(name, metadata))?.overrides).toContainEqual({
       command: ['gtb', 'task', 'pack:cargo'],
       dependsOn: [],
+      env: [
+        'CARGO_BUILD_*',
+        'CARGO_ENCODED_RUSTFLAGS',
+        'CARGO_PROFILE_*',
+        'CARGO_TARGET_*',
+        'RUSTC',
+        'RUSTC_WRAPPER',
+        'RUSTDOCFLAGS',
+        'RUSTFLAGS',
+        'RUSTUP_TOOLCHAIN',
+      ],
       outputs: ['dist/packages/cargo/**'],
       package: name,
       task: 'pack:cargo',

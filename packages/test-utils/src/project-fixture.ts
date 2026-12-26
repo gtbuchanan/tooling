@@ -2,8 +2,18 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { type TestAPI, it as base } from 'vitest';
-import { type CommandResult, exec, npmInstall, runCommand } from './lib/command.ts';
+import { type CommandResult, childEnv, exec, npmInstall, runCommand } from './lib/command.ts';
 import { pinned, resolveTarballs } from './lib/tarball.ts';
+
+/**
+ * Options for one {@link ProjectFixture.run}.
+ */
+export interface FixtureRunOptions {
+  /**
+   * Variables set for the command on top of the test's own environment.
+   */
+  readonly env?: Readonly<Record<string, string>>;
+}
 
 interface ProjectFixtureOptions {
   readonly packages?: readonly string[];
@@ -16,7 +26,11 @@ interface ProjectFixtureOptions {
  */
 export interface ProjectFixture {
   readonly projectDir: string;
-  readonly run: (command: string, args: readonly string[]) => Promise<CommandResult>;
+  readonly run: (
+    command: string,
+    args: readonly string[],
+    options?: FixtureRunOptions,
+  ) => Promise<CommandResult>;
   readonly writeFile: (name: string, content: string) => string;
   readonly [Symbol.dispose]: () => void;
 }
@@ -42,9 +56,13 @@ export const createProjectFixture = (
     return filePath;
   };
 
-  const run = (command: string, args: readonly string[]): Promise<CommandResult> => {
+  const run = (
+    command: string,
+    args: readonly string[],
+    { env }: FixtureRunOptions = {},
+  ): Promise<CommandResult> => {
     const binPath = path.join(projectDir, 'node_modules', '.bin', command);
-    return runCommand(binPath, args, { cwd: projectDir });
+    return runCommand(binPath, args, { cwd: projectDir, env: childEnv(env) });
   };
 
   return {

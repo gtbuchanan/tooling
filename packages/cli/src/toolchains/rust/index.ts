@@ -79,16 +79,33 @@ const testOverride = (name: string, cli: CliSource): TaskOverride => ({
 });
 
 /*
+ * turbo maps no Cargo command to `pack:cargo`, so it hashes none of the
+ * environment that changes what cargo builds, which the task names itself.
+ * Paths that differ between machines, as `CARGO_HOME`, stay out, since
+ * they'd only split the cache between CI and CD. The toolchain's version is
+ * hashed through the files that pin it, since the workspace package hashes
+ * every file in the repository.
+ */
+const packEnv = [
+  'CARGO_BUILD_*',
+  'CARGO_ENCODED_RUSTFLAGS',
+  'CARGO_PROFILE_*',
+  'CARGO_TARGET_*',
+  'RUSTC',
+  'RUSTC_WRAPPER',
+  'RUSTDOCFLAGS',
+  'RUSTFLAGS',
+  'RUSTUP_TOOLCHAIN',
+];
+
+/*
  * gtb's leaf builds each crate's `.crate` archive and verifies it by
  * building the archive as crates.io would serve it, so a file the archive
  * leaves out fails CI rather than the publish, and copies the archives to
- * the output turbo caches. turbo maps no Cargo command to it, so it hashes
- * no toolchain or Cargo environment either; the workspace package hashes
- * every file in the repository, the pinned toolchain's included, which a
- * cache hit replaying an older verdict has to live with. Its own edges keep
- * it from waiting on the JavaScript tasks, as the workspace's lint does.
- * With no crate to pack, or none known because cargo metadata failed, which
- * gtb verify reports, the task runs nothing.
+ * the output turbo caches. Its own edges keep it from waiting on the
+ * JavaScript tasks, as the workspace's lint does. With no crate to pack, or
+ * none known because cargo metadata failed, which gtb verify reports, the
+ * task runs nothing.
  */
 const packOverrides = (
   name: string,
@@ -102,6 +119,7 @@ const packOverrides = (
     ? [{
         command: [...gtbCommand(cli), taskCommandName, packCargoName],
         dependsOn: [],
+        env: packEnv,
         outputs: [`${cargoPackDestination}/**`],
         package: name,
         task: packCargoName,

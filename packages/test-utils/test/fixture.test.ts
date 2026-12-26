@@ -8,6 +8,7 @@ import {
 } from '#src/fixture.js';
 import {
   type ExecRunner,
+  childEnv,
   exec,
   formatExecError,
   isStaleMetadataFailure,
@@ -233,6 +234,19 @@ describe.concurrent(createGitEnv, () => {
     expect(env.GIT_AUTHOR_NAME).toBe(name);
     expect(env.GIT_COMMITTER_EMAIL).toBe(email);
     expect(env.GIT_COMMITTER_NAME).toBe(name);
+  });
+});
+
+describe.concurrent(childEnv, () => {
+  it('sets the given variables', ({ expect }) => {
+    const name = `GTB_TEST_${faker.string.alpha(8).toUpperCase()}`;
+    const value = faker.word.noun();
+
+    expect(childEnv({ [name]: value })).toHaveProperty(name, value);
+  });
+
+  it('keeps the test\'s own environment', ({ expect }) => {
+    expect(childEnv({})).toHaveProperty('PATH', process.env['PATH']);
   });
 });
 

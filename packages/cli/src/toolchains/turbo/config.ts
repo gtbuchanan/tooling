@@ -98,13 +98,14 @@ export const workspaceTasks = ({ graph, settings }: TurboContext): readonly Task
   return [
     ...declared,
     ...undeclared,
-    ...overrides.map(({ command, dependsOn, outputs, package: pkg, task }): TaskEntry => [
+    ...overrides.map(({ command, dependsOn, env, outputs, package: pkg, task }): TaskEntry => [
       `${pkg}#${task}`,
       {
         cache: true,
         ...byName.get(task),
         ...(command !== undefined && { command }),
         ...(dependsOn !== undefined && { dependsOn }),
+        ...(env !== undefined && { env }),
         ...(outputs !== undefined && { outputs: outputs.map(turboPath) }),
       },
     ]),

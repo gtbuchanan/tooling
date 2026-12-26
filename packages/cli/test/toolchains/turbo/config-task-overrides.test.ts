@@ -97,6 +97,15 @@ describe.concurrent('generateTurboJson (task overrides)', () => {
       .toHaveProperty('outputs', [`$TURBO_ROOT$/${binary}`, 'out/**']);
   });
 
+  it('hashes the environment variables an override names', ({ expect }) => {
+    const variable = build.packageName().toUpperCase().replaceAll('-', '_');
+    const override = { ...overrideOf(), env: [variable] };
+
+    const result = generateTurboJson(turboContext(leaflessDiscovery(), settingsWith(override)));
+
+    expect(result.tasks[`${override.package}#lint`]).toHaveProperty('env', [variable]);
+  });
+
   // An upload stays uncached, so every run reports to Codecov
   it('keeps the cache: false of the task it overrides', ({ expect }) => {
     const discovery = makeDiscovery([makePackage({ capabilities: new Set([vitestTests]) })]);

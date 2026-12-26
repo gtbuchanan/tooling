@@ -217,6 +217,14 @@ export const npmInstall = (
 };
 
 /**
+ * The environment a command runs with: the test's own, with `variables` set
+ * on top.
+ */
+export const childEnv = (
+  variables: Readonly<Record<string, string>> = {},
+): NodeJS.ProcessEnv => ({ ...process.env, ...variables });
+
+/**
  * Spawns a command, captures stdout/stderr, and returns the result.
  */
 export const runCommand = (

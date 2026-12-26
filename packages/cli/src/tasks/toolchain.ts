@@ -132,6 +132,12 @@ export type TaskReplacement =
  */
 export type TaskOverride = TaskReplacement & {
   /**
+   * Environment variables hashed into the task, wildcards allowed, for a
+   * task whose result they change though turbo hashes them for none of its
+   * own.
+   */
+  readonly env?: readonly string[];
+  /**
    * The files the task leaves for turbo to cache and restore, replacing the
    * task's own. Without them a cache hit replays the log alone.
    */
