@@ -78,6 +78,10 @@ A changeset releases a member crate of the root Cargo workspace by its name, as 
 
 changesets versions only `package.json` packages, so gtb hands it each crate as one, staged outside the repository and written back once changesets has applied the release. That makes changesets' rules the crates' rules: a dependent whose requirement a release leaves is released too, a `[dev-dependencies]` one only has its requirement moved, a crate with `publish = false` counts as private, and `fixed`, `linked` and `ignore` in `.changeset/config.json` can name crates for `gtb version`.
 
+`gtb changeset check` counts a crate as changed when the pull request touches a file under its directory that `changedFilePatterns` in `.changeset/config.json` counts, matched relative to the crate as for an npm package, so a crate change needs a changeset like any other. A pattern such as `!tests/**` written for npm's `test/` doesn't cover Cargo's `tests/`, so add one where crate tests shouldn't count. A file belongs to the deepest package holding it, crate or npm, so an edit to a nested crate counts against that crate alone.
+
+The check doesn't yet see an edit outside every crate's directory, such as a bump in the root's `[workspace.dependencies]` that a crate inherits through `workspace = true`, or a `Cargo.lock` change. Add a changeset for the crates such a change reaches.
+
 Only gtb sees the crates. The changesets CLI reads `package.json` packages alone, so `changeset add` lists no crate: write a crate's changeset by hand. The CLI also warns about a crate named in `fixed`, `linked` or `ignore` wherever it reads the config, `changeset publish` under `gtb publish` included.
 
 A crate sharing a name with an npm package of the workspace fails every run, since changesets releases by name alone. A release that would move a crate gtb can't version fails before writing anything, naming each reason, and a release that leaves the crate alone goes ahead:

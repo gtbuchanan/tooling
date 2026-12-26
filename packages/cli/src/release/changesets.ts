@@ -1,13 +1,15 @@
+import { realpathSync } from 'node:fs';
 import path from 'node:path';
 import { applyReleasePlan } from '@changesets/apply-release-plan';
 import { assembleReleasePlan } from '@changesets/assemble-release-plan';
 import { readConfig } from '@changesets/config';
-import { getChangedPackagesSinceRef } from '@changesets/git';
+import { getChangedFilesSince, getChangedPackagesSinceRef } from '@changesets/git';
 import { readPreState } from '@changesets/pre';
 import { readChangesets } from '@changesets/read';
 import { shouldSkipPackage } from '@changesets/should-skip-package';
 import type { Config } from '@changesets/types';
 import { type Package, type Packages, getPackages } from '@manypkg/get-packages';
+import picomatch from 'picomatch';
 import type { Logger } from '#src/core/logger.js';
 import type { Execute } from '#src/core/process.js';
 import {
@@ -132,6 +134,67 @@ export const applyChangesets = async (
   }
 };
 
+/*
+ * Whether `file` counts as a change under `patterns`, as changesets reads
+ * them: a pattern passes a file it matches, and a negated one after it
+ * withdraws that.
+ */
+const isCountedChange = (file: string, patterns: readonly string[]): boolean =>
+  patterns.reduce((isCounted, pattern) => (picomatch.scan(pattern).negated
+    ? isCounted && picomatch(pattern)(file)
+    : isCounted || picomatch(pattern)(file)), false);
+
+interface Owner {
+  readonly dir: string;
+  readonly name: string;
+}
+
+// A file's package: the deepest one whose directory holds it, as changesets assigns
+const ownerOf = (file: string, owners: readonly Owner[]): Owner | undefined =>
+  owners
+    .filter(({ dir }) => !path.relative(dir, file).startsWith('..'))
+    .toSorted((left, right) => right.dir.length - left.dir.length)
+    .at(0);
+
+/*
+ * The crates holding a file changed since `base`, which changesets' own
+ * lookup misses: it reads its packages from `package.json` alone. A file
+ * belongs to the deepest package holding it, crate or npm, and is matched
+ * relative to it, as changesets does for a package's.
+ *
+ * cargo reports each crate's directory resolved through any symlink, while
+ * git's paths keep the spelling of the root they were asked from, so both
+ * sides are resolved against the root's real path.
+ */
+const changedCrateNames = async (
+  packages: Packages,
+  crates: readonly WorkspaceCrate[],
+  base: string,
+  patterns: readonly string[],
+): Promise<readonly string[]> => {
+  if (crates.length === 0) {
+    return [];
+  }
+
+  const { rootDir } = packages;
+  const realRoot = realpathSync(rootDir);
+  const files = await getChangedFilesSince({ cwd: rootDir, fullPath: true, ref: base });
+  const owners = packages.packages
+    .map(({ dir, packageJson: { name } }) => ({ dir: realpathSync(dir), name }));
+  const crateNames = new Set(crates.map(crate => crate.package.packageJson.name));
+  const changed = files.map((file) => {
+    const real = path.join(realRoot, path.relative(rootDir, file));
+    const owner = ownerOf(real, owners);
+    const relative = owner === undefined ? '' : path.relative(owner.dir, real);
+    const isCounted = owner !== undefined && crateNames.has(owner.name) &&
+      isCountedChange(relative.replaceAll('\\', '/'), patterns);
+
+    return isCounted ? owner.name : undefined;
+  });
+
+  return [...new Set(changed.filter(name => name !== undefined))];
+};
+
 /**
  * Fails when a versionable package changed since `base` and no changeset
  * added since then releases anything, as `changeset status --since` does.
@@ -144,8 +207,8 @@ export const checkChangesetStatus = async (
   logger: Logger,
   execute: Execute,
 ): Promise<void> => {
-  const { config, packages } = await readChangesetWorkspace(cwd, logger, execute);
-  const [changesets, preState, changed] = await Promise.all([
+  const { config, crates, packages } = await readChangesetWorkspace(cwd, logger, execute);
+  const [changesets, preState, changed, changedCrates] = await Promise.all([
     readChangesets(packages.rootDir, base),
     readPreState(packages.rootDir),
     getChangedPackagesSinceRef({
@@ -153,9 +216,13 @@ export const checkChangesetStatus = async (
       cwd: packages.rootDir,
       ref: base,
     }),
+    changedCrateNames(packages, crates, base, config.changedFilePatterns),
   ]);
   const plan = assembleReleasePlan(changesets, packages, config, preState);
-  const changedNames = new Set(changed.map(({ packageJson }) => packageJson.name));
+  const changedNames = new Set([
+    ...changed.map(({ packageJson }) => packageJson.name),
+    ...changedCrates,
+  ]);
   const isVersionable = packages.packages
     .some(pkg => changedNames.has(pkg.packageJson.name) && !isSkipped(pkg, config));
   if (isVersionable && plan.changesets.length === 0) {

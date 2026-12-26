@@ -243,6 +243,9 @@ catalogs:
     '@types/node':
       specifier: ^26.0.0
       version: 26.6.12
+    '@types/picomatch':
+      specifier: ^4.0.3
+      version: 4.0.3
     '@vitest/coverage-v8':
       specifier: ^5.0.0
       version: 5.1.2
@@ -324,6 +327,9 @@ catalogs:
     package-manager-detector:
       specifier: ^1.10.0
       version: 1.10.0
+    picomatch:
+      specifier: ^4.0.7
+      version: 4.0.7
     prettier:
       specifier: ^3.8.3
       version: 3.10.3
@@ -487,6 +493,9 @@ importers:
       package-manager-detector:
         specifier: 'catalog:'
         version: 1.10.0
+      picomatch:
+        specifier: 'catalog:'
+        version: 4.0.7
       smol-toml:
         specifier: 'catalog:'
         version: 1.9.1
@@ -521,6 +530,9 @@ importers:
       '@types/hosted-git-info':
         specifier: 'catalog:'
         version: 3.0.5
+      '@types/picomatch':
+        specifier: 'catalog:'
+        version: 4.0.3
       eslint:
         specifier: 'catalog:'
         version: 10.17.0(jiti@2.7.0)
@@ -1699,6 +1711,9 @@ packages:
 
   '@types/node@26.6.12':
     resolution: {integrity: sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg==}
+
+  '@types/picomatch@4.0.3':
+    resolution: {integrity: sha512-iG0T6+nYJ9FAPmx9SsUlnwcq1ZVRuCXcVEvWnntoPlrOpwtSTKNDC9uVAxTsC3PUvJ+99n4RpAcNgBbHX3JSnQ==}
 
   '@types/unist@2.0.11':
     resolution: {integrity: sha512-CmBKiL6NNo/OqgmMn95Fk9Whlp2mtvIv+KNpQKN2F4SjvrEesubTRWGYSg+BnWZOnlCaSTU1sMpsBOzgbYhnsA==}
@@ -4131,6 +4146,8 @@ snapshots:
   '@types/node@26.6.12':
     dependencies:
       undici-types: 8.9.0
+
+  '@types/picomatch@4.0.3': {}
 
   '@types/unist@2.0.11': {}
 

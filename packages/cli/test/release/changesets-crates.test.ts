@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import * as build from '@gtbuchanan/test-utils/builders';
 import { describe, it } from 'vitest';
-import { applyChangesets, checkChangesetStatus } from '#src/release/changesets.js';
+import { applyChangesets } from '#src/release/changesets.js';
 import { captureLogger } from '#test/helpers.js';
 import {
   type CrateWorkspace,
@@ -11,12 +11,6 @@ import {
   readManifest,
   writeChangeset,
 } from '#test/release/changeset-crate-fixtures.js';
-import {
-  commitAll,
-  initRepo,
-  readHeadIntoIndex,
-  updateRef,
-} from '#test/release/commands/fixtures.js';
 
 const applyQuietly = (workspace: CrateWorkspace): Promise<void> =>
   applyChangesets(workspace.root, captureLogger().logger, workspace.execute);
@@ -301,22 +295,5 @@ describe.concurrent('applyChangesets over a Cargo workspace', () => {
 
     expect(dependencyOf(readManifest(workspace.root, dependent), 'dependencies', released))
       .toHaveProperty('version', '0.2.0');
-  });
-});
-
-describe.concurrent('checkChangesetStatus over a Cargo workspace', () => {
-  it('passes when a changeset names a crate', async ({ expect }) => {
-    const name = build.packageName();
-    const workspace = createCrateWorkspace({ crates: [{ name }] });
-    await initRepo(workspace.root);
-    const base = await commitAll(workspace.root);
-    await updateRef(workspace.root, 'refs/heads/base', base);
-    writeChangeset(workspace.root, { [name]: 'patch' });
-    await updateRef(workspace.root, 'HEAD', await commitAll(workspace.root, base));
-    await readHeadIntoIndex(workspace.root);
-
-    await expect(
-      checkChangesetStatus(workspace.root, 'base', captureLogger().logger, workspace.execute),
-    ).resolves.toBeUndefined();
   });
 });

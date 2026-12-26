@@ -44,6 +44,10 @@ export interface CrateSpec {
    * as 0.0.0.
    */
   readonly omitsVersion?: boolean;
+  /**
+   * The member crate whose directory holds this one's, where it nests.
+   */
+  readonly parent?: string;
   readonly name: string;
   readonly publish?: false;
   readonly version?: string;
@@ -76,6 +80,10 @@ export interface CrateWorkspace {
 }
 
 const defaultVersion = '0.1.0';
+
+// A crate's directory below `crates/`, under its parent's where it nests
+const relativeDirOf = ({ name, parent }: CrateSpec): string =>
+  (parent === undefined ? name : `${parent}/${name}`);
 
 const tableOf = (kind: CrateDependency['kind']): string =>
   (kind === undefined ? 'dependencies' : `${kind}-dependencies`);
@@ -135,7 +143,7 @@ const rootManifest = (crates: readonly CrateSpec[]): string => {
 
   return [
     '[workspace]',
-    'members = ["crates/*"]',
+    `members = [${crates.map(crate => `"crates/${relativeDirOf(crate)}"`).join(', ')}]`,
     'resolver = "3"',
     '',
     ...(crates.some(({ inheritsVersion }) => inheritsVersion === true)
@@ -157,8 +165,8 @@ const reportedRequirement = (requirement: string | undefined): string => {
 /* eslint-disable unicorn/no-null --
    cargo metadata reports an absent kind, rename and publish restriction as null */
 const metadataOf = (root: string, crates: readonly CrateSpec[]): string => {
-  const idOf = ({ name, version = defaultVersion }: CrateSpec): string =>
-    `path+file://${root}/crates/${name}#${version}`;
+  const idOf = (crate: CrateSpec): string =>
+    `path+file://${root}/crates/${relativeDirOf(crate)}#${crate.version ?? defaultVersion}`;
 
   return JSON.stringify({
     packages: crates.map(crate => ({
@@ -170,7 +178,7 @@ const metadataOf = (root: string, crates: readonly CrateSpec[]): string => {
         req: reportedRequirement(dependency.requirement),
       })),
       id: idOf(crate),
-      manifest_path: path.join(root, 'crates', crate.name, 'Cargo.toml'),
+      manifest_path: path.join(root, 'crates', relativeDirOf(crate), 'Cargo.toml'),
       name: crate.name,
       publish: crate.publish === false ? [] : null,
       targets: [],
@@ -202,7 +210,7 @@ const writeCargoSide = (root: string, crates: readonly CrateSpec[]): void => {
   writeFileSync(path.join(root, 'Cargo.toml'), rootManifest(crates));
   writeFileSync(path.join(root, 'Cargo.lock'), 'version = 4\n');
   for (const crate of crates) {
-    const dir = path.join(root, 'crates', crate.name);
+    const dir = path.join(root, 'crates', relativeDirOf(crate));
     mkdirSync(dir, { recursive: true });
     writeFileSync(path.join(dir, 'Cargo.toml'), crateManifest(crate));
   }
@@ -237,8 +245,8 @@ export const createCrateWorkspace = (options: CrateWorkspaceOptions): CrateWorks
 /**
  * The directory of the named member crate.
  */
-export const crateDir = (root: string, name: string): string =>
-  path.join(root, 'crates', name);
+export const crateDir = (root: string, name: string, parent?: string): string =>
+  path.join(root, 'crates', relativeDirOf({ name, ...(parent !== undefined && { parent }) }));
 
 /**
  * The parsed `Cargo.toml` of the named member crate, or of the workspace's

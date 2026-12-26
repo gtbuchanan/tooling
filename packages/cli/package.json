@@ -44,6 +44,7 @@
     "find-up-simple": "catalog:",
     "hosted-git-info": "catalog:",
     "package-manager-detector": "catalog:",
+    "picomatch": "catalog:",
     "smol-toml": "catalog:",
     "toml-eslint-parser": "catalog:",
     "valibot": "catalog:",
@@ -55,6 +56,7 @@
     "@gtbuchanan/test-utils": "workspace:*",
     "@gtbuchanan/vitest-config": "workspace:*",
     "@types/hosted-git-info": "catalog:",
+    "@types/picomatch": "catalog:",
     "eslint": "catalog:",
     "tsdown": "catalog:",
     "vitest": "catalog:"

@@ -639,7 +639,10 @@ through `package.json` scripts backed by `gtb` leaf commands.
   don't need a version bump), then a catalog gate for what `status`
   structurally cannot see, since a catalog bump edits only the workspace root.
   One command so both resolve the same base ref; see the `gtb-build-pipeline`
-  skill. That base is `HEAD^1`, the first parent of the `pull_request`
+  skill. The status check counts the root Cargo workspace's crates as
+  packages, and `release/changesets.ts` matches the changed files against
+  each crate's directory itself, since changesets' own lookup reads only
+  `package.json`. That base is `HEAD^1`, the first parent of the `pull_request`
   event's merge commit, which a `fetch-depth: 2` checkout already holds; a
   guard fails the job on any other checkout, so callers must run it from
   `pull_request`. The job installs, since gtb needs `node_modules` either
