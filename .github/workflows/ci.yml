@@ -21,13 +21,15 @@ jobs:
       # nothing, and the tarballs aren't consumed downstream — this artifact is
       # for inspection — so an empty match is not a failure or a warning.
       # Every leg packs the same tarballs, so the first OS the caller lists
-      # uploads them, whatever order the legs finish in.
+      # uploads them, whatever order the legs finish in. A Cargo workspace sits
+      # only at the root, where turbo reads it, so its archives have one path.
       - if: ${{ matrix.os == fromJSON(inputs.os)[0] }}
         uses: gtbuchanan/tooling/.github/actions/upload-artifact@main
         with:
           if-no-files-found: ignore
           name: packages
           path: |
+            dist/packages/cargo/*.crate
             dist/packages/npm/*.tgz
             packages/*/dist/packages/npm/*.tgz
 

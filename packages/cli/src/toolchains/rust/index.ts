@@ -7,6 +7,11 @@ import { taskCommandName } from '#src/tasks/leaf.js';
 import type { TaskOverride, Toolchain } from '#src/tasks/toolchain.js';
 import * as capabilities from '#src/toolchains/rust/capabilities.js';
 import {
+  cargoPackDestination,
+  packCargo,
+  packCargoName,
+} from '#src/toolchains/rust/commands/pack-cargo.js';
+import {
   cargoCoverageReport,
   testCargo,
   testCargoName,
@@ -74,6 +79,55 @@ const testOverride = (name: string, cli: CliSource): TaskOverride => ({
 });
 
 /*
+ * turbo maps no Cargo command to `pack:cargo`, so it hashes none of the
+ * environment that changes what cargo builds, which the task names itself.
+ * Paths that differ between machines, as `CARGO_HOME`, stay out, since
+ * they'd only split the cache between CI and CD. The toolchain's version is
+ * hashed through the files that pin it, since the workspace package hashes
+ * every file in the repository.
+ */
+const packEnv = [
+  'CARGO_BUILD_*',
+  'CARGO_ENCODED_RUSTFLAGS',
+  'CARGO_PROFILE_*',
+  'CARGO_TARGET_*',
+  'RUSTC',
+  'RUSTC_WRAPPER',
+  'RUSTDOCFLAGS',
+  'RUSTFLAGS',
+  'RUSTUP_TOOLCHAIN',
+];
+
+/*
+ * gtb's leaf builds each crate's `.crate` archive and verifies it by
+ * building the archive as crates.io would serve it, so a file the archive
+ * leaves out fails CI rather than the publish, and copies the archives to
+ * the output turbo caches. Its own edges keep it from waiting on the
+ * JavaScript tasks, as the workspace's lint does. With no crate to pack, or
+ * none known because cargo metadata failed, which gtb verify reports, the
+ * task runs nothing.
+ */
+const packOverrides = (
+  name: string,
+  metadata: CargoMetadata,
+  cli: CliSource,
+): readonly TaskOverride[] => {
+  const hasPublishable = metadata.kind === 'resolved' &&
+    metadata.crates.some(({ isCratesIoPublishable }) => isCratesIoPublishable);
+
+  return hasPublishable
+    ? [{
+        command: [...gtbCommand(cli), taskCommandName, packCargoName],
+        dependsOn: [],
+        env: packEnv,
+        outputs: [`${cargoPackDestination}/**`],
+        package: name,
+        task: packCargoName,
+      }]
+    : [];
+};
+
+/*
  * Without the metadata name turbo runs nothing, so there is nothing to
  * override.
  */
@@ -81,10 +135,15 @@ const workspaceOverrides = (
   { cli, root, rootDir }: WorkspaceDiscovery,
 ): readonly TaskOverride[] => {
   const name = cargoWorkspaceName(readCargoManifest(rootDir));
+  const metadata = readProbe(root.probes, cargoMetadata);
 
   return name === undefined
     ? []
-    : [...lintOverrides(name, readProbe(root.probes, cargoMetadata)), testOverride(name, cli)];
+    : [
+        ...lintOverrides(name, metadata),
+        ...packOverrides(name, metadata, cli),
+        testOverride(name, cli),
+      ];
 };
 
 /**
@@ -103,18 +162,25 @@ const workspaceOverrides = (
  * outside the repository, which it cannot hash, so declaring them also opts
  * them back in: that config is trusted not to change results. `build` stays
  * out, since turbo has no outputs to restore for a library crate.
+ * `pack:cargo` packages and verifies the workspace's crates under `pack`.
  */
 export const rustToolchain: Toolchain = {
   detects: Object.values(capabilities),
   plan: context => [...planCargoWorkspace(context), ...planTestScripts(context)],
   probes: [cargoMetadata],
-  registrations: [{ command: testCargo, name: testCargoName }],
+  registrations: [
+    { command: packCargo, name: packCargoName },
+    { command: testCargo, name: testCargoName },
+  ],
   turbo: discovery => (discovery.root.capabilities.has(capabilities.cargoWorkspace)
     ? {
         futureFlags: ['experimentalCargoWorkspaces'],
         overrides: [...workspaceOverrides(discovery), ...releaseBuildOverrides(discovery)],
         runsUnder: [Aggregate.check, Aggregate.lint],
-        tasks: [{ aggregates: [Aggregate.check, Aggregate.coverageMerge], name: cargoTest }],
+        tasks: [
+          { aggregates: [Aggregate.pack], name: packCargoName },
+          { aggregates: [Aggregate.check, Aggregate.coverageMerge], name: cargoTest },
+        ],
       }
     : {}),
 };

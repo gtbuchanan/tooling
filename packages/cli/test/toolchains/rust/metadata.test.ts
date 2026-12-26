@@ -17,7 +17,13 @@ interface Target {
 
 interface Package {
   readonly name: string;
+  /**
+   * The crate's registries: absent for unrestricted, `[]` for
+   * `publish = false`.
+   */
+  readonly publish?: readonly string[];
   readonly targets?: readonly Target[];
+  readonly version?: string;
 }
 
 interface OutputOptions {
@@ -29,10 +35,20 @@ interface OutputOptions {
 const defaultTargetDirectory = '/fake/root/target';
 
 // The package id cargo gives a crate, as `workspace_members` lists it
-const packageId = (name: string): string => `path+file:///fake/root/crates/${name}#${name}@0.1.0`;
+const packageId = (name: string, version = '0.1.0'): string =>
+  `path+file:///fake/root/crates/${name}#${name}@${version}`;
 
-const packageOf = ({ name, targets = [] }: Package) =>
-  ({ id: packageId(name), name, targets, version: '0.1.0' });
+/* eslint-disable-next-line unicorn/no-null --
+   cargo metadata reports an unrestricted crate's publish as null */
+const unrestricted = null;
+
+const packageOf = (pkg: Package) => ({
+  id: packageId(pkg.name, pkg.version),
+  name: pkg.name,
+  publish: pkg.publish ?? unrestricted,
+  targets: pkg.targets ?? [],
+  version: pkg.version ?? '0.1.0',
+});
 
 // `cargo metadata` output for a workspace of `members`, listing `others` beside them
 const metadataOutput = (options: OutputOptions): string => {
@@ -41,7 +57,7 @@ const metadataOutput = (options: OutputOptions): string => {
   return JSON.stringify({
     packages: [...members, ...others].map(packageOf),
     target_directory: targetDirectory,
-    workspace_members: members.map(({ name }) => packageId(name)),
+    workspace_members: members.map(({ name, version }) => packageId(name, version)),
   });
 };
 
@@ -55,12 +71,21 @@ const crateNamesOf = (run: CargoRun): readonly string[] => {
 };
 
 describe.concurrent(interpretCargoMetadata, () => {
+  it('reports a member crate\'s version', ({ expect }) => {
+    const version = build.semverVersion();
+    const output = metadataOutput({ members: [{ name: build.packageName(), version }] });
+    const result = interpretCargoMetadata(exited(output));
+
+    expect(result.kind === 'resolved' ? result.crates.map(crate => crate.version) : [])
+      .toStrictEqual([version]);
+  });
+
   it('names a workspace member\'s crate', ({ expect }) => {
     const name = build.packageName();
     const output = metadataOutput({ members: [{ name }] });
 
     expect(interpretCargoMetadata(exited(output))).toStrictEqual({
-      crates: [{ binaries: [], name }],
+      crates: [{ binaries: [], isCratesIoPublishable: true, name, version: '0.1.0' }],
       kind: 'resolved',
       targetDirectory: defaultTargetDirectory,
     });
@@ -110,6 +135,31 @@ describe.concurrent(interpretCargoMetadata, () => {
 
     expect(interpretCargoMetadata(exited(output)))
       .toHaveProperty(['crates', 0, 'binaries'], [binary]);
+  });
+
+  it('reads a crate declaring publish = false as not for crates.io', ({ expect }) => {
+    const output = metadataOutput({ members: [{ name: build.packageName(), publish: [] }] });
+
+    expect(interpretCargoMetadata(exited(output)))
+      .toHaveProperty(['crates', 0, 'isCratesIoPublishable'], false);
+  });
+
+  it('reads a crate restricted to other registries as not for crates.io', ({ expect }) => {
+    const output = metadataOutput({
+      members: [{ name: build.packageName(), publish: ['internal'] }],
+    });
+
+    expect(interpretCargoMetadata(exited(output)))
+      .toHaveProperty(['crates', 0, 'isCratesIoPublishable'], false);
+  });
+
+  it('reads a crate whose registries include crates.io as for crates.io', ({ expect }) => {
+    const output = metadataOutput({
+      members: [{ name: build.packageName(), publish: ['crates-io', 'internal'] }],
+    });
+
+    expect(interpretCargoMetadata(exited(output)))
+      .toHaveProperty(['crates', 0, 'isCratesIoPublishable'], true);
   });
 
   it('reports the directory cargo builds into', ({ expect }) => {
@@ -181,7 +231,12 @@ describe.concurrent('cargoMetadata probe', () => {
     const source = { capabilities: new Set([cargoWorkspace]), dir, miseFiles: [] };
 
     expect(cargoMetadata.collect(source)).toStrictEqual({
-      crates: [{ binaries: [name, 'zz-extra'], name }],
+      crates: [{
+        binaries: [name, 'zz-extra'],
+        isCratesIoPublishable: true,
+        name,
+        version: '0.1.0',
+      }],
       kind: 'resolved',
       targetDirectory: path.join(dir, 'target'),
     });

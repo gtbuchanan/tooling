@@ -37,8 +37,9 @@ describe.concurrent(releaseBuildOverrides, () => {
     const name = build.packageName();
     const binary = build.packageName();
     const file = `target/release/${binary}`;
+    const crates = [{ binaries: [binary], isCratesIoPublishable: true, name, version: '0.1.0' }];
 
-    expect(releaseBuildOverrides(workspaceOf([{ binaries: [binary], name }]))).toStrictEqual([{
+    expect(releaseBuildOverrides(workspaceOf(crates))).toStrictEqual([{
       command: releaseBuild(name),
       outputs: [fromRoot(file), fromRoot(`${file}.exe`)],
       package: name,
@@ -48,7 +49,9 @@ describe.concurrent(releaseBuildOverrides, () => {
 
   it('caches every binary of a crate', ({ expect }) => {
     const name = build.packageName();
-    const discovery = workspaceOf([{ binaries: ['first', 'second'], name }]);
+    const discovery = workspaceOf([
+      { binaries: ['first', 'second'], isCratesIoPublishable: true, name, version: '0.1.0' },
+    ]);
 
     expect(releaseBuildOverrides(discovery)).toHaveProperty([0, 'outputs'], [
       fromRoot('target/release/first'),
@@ -62,8 +65,8 @@ describe.concurrent(releaseBuildOverrides, () => {
   it('leaves a crate without a binary on turbo\'s build', ({ expect }) => {
     const binaryCrate = build.packageName();
     const crates = [
-      { binaries: [], name: build.packageName() },
-      { binaries: ['bin'], name: binaryCrate },
+      { binaries: [], isCratesIoPublishable: true, name: build.packageName(), version: '0.1.0' },
+      { binaries: ['bin'], isCratesIoPublishable: true, name: binaryCrate, version: '0.1.0' },
     ];
 
     expect(releaseBuildOverrides(workspaceOf(crates)).map(override => override.package))
@@ -71,7 +74,12 @@ describe.concurrent(releaseBuildOverrides, () => {
   });
 
   it('caches the binaries under a moved target directory', ({ expect }) => {
-    const crates = [{ binaries: ['bin'], name: build.packageName() }];
+    const crates = [{
+      binaries: ['bin'],
+      isCratesIoPublishable: true,
+      name: build.packageName(),
+      version: '0.1.0',
+    }];
     const discovery = workspaceOf(crates, 'dist/target');
 
     expect(releaseBuildOverrides(discovery)).toHaveProperty(
@@ -83,7 +91,12 @@ describe.concurrent(releaseBuildOverrides, () => {
   // turbo caches only inside the repository, so a hit there would restore no binary
   it('builds nothing for release into a target directory outside the repository', ({ expect }) => {
     const discovery = workspaceWith(rootDir => ({
-      crates: [{ binaries: ['bin'], name: build.packageName() }],
+      crates: [{
+        binaries: ['bin'],
+        isCratesIoPublishable: true,
+        name: build.packageName(),
+        version: '0.1.0',
+      }],
       kind: 'resolved',
       targetDirectory: path.join(path.dirname(rootDir), build.packageName(), 'target'),
     }));
