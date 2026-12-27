@@ -4,11 +4,11 @@ import * as build from '@gtbuchanan/test-utils/builders';
 import { describe, it } from 'vitest';
 import { executePublishPkl, planPklRelease } from '#src/release/pkl-release.js';
 import {
-  type GithubReleaseStubOptions,
+  type ReleaseStubOptions,
   captureLogger,
   createPklWorkspace,
   createTempDir,
-  stubGithubReleaseDeps,
+  stubReleaseDeps,
   writeJson,
 } from '#test/helpers.js';
 
@@ -17,8 +17,8 @@ import {
  */
 const stubDeps = (
   cwd: string,
-  options: GithubReleaseStubOptions = {},
-) => stubGithubReleaseDeps({ ...options, cwd });
+  options: ReleaseStubOptions = {},
+) => stubReleaseDeps({ ...options, cwd });
 
 describe.concurrent(planPklRelease, () => {
   it('uses an unscoped <name>@<version> tag for a monorepo member', ({ expect }) => {
@@ -46,26 +46,15 @@ describe.concurrent(planPklRelease, () => {
 describe.concurrent(executePublishPkl, () => {
   it('creates a release tagging HEAD with the assets when none exists', async ({ expect }) => {
     const ws = createPklWorkspace();
-    const { createCalls, deps, sha } = stubDeps(ws.root);
+    const { deps, published, sha } = stubDeps(ws.root);
 
     await executePublishPkl(deps);
 
     const tag = `${ws.name}@${ws.version}`;
 
-    expect(createCalls()).toHaveLength(1);
-    expect(createCalls()[0]?.command).toBe('gh');
-    expect(createCalls()[0]?.args.slice(0, 9)).toStrictEqual([
-      'release',
-      'create',
-      tag,
-      '--target',
-      sha,
-      '--title',
-      tag,
-      '--notes',
-      tag,
-    ]);
-    expect(createCalls()[0]?.args).toContain(
+    expect(published().map(({ tag: released, target }) => [released, target]))
+      .toStrictEqual([[tag, sha]]);
+    expect(published()[0]?.assets).toContain(
       path.join(ws.pkgDir, 'dist', 'packages', 'pkl', `${tag}.zip`),
     );
   });
@@ -80,12 +69,11 @@ describe.concurrent(executePublishPkl, () => {
       path.join(root, 'PklProject'),
       `amends "pkl:Project"\n\npackage {\n  name = "${name}"\n  version = "${version}"\n}\n`,
     );
-    const { createCalls, deps } = stubDeps(root);
+    const { deps, published } = stubDeps(root);
 
     await executePublishPkl(deps);
 
-    expect(createCalls()).toHaveLength(1);
-    expect(createCalls()[0]?.args.slice(0, 3)).toStrictEqual(['release', 'create', `v${version}`]);
+    expect(published().map(({ tag }) => tag)).toStrictEqual([`v${version}`]);
   });
 
   it('uses the matching CHANGELOG.md section as the release notes', async ({ expect }) => {
@@ -94,24 +82,22 @@ describe.concurrent(executePublishPkl, () => {
       path.join(ws.pkgDir, 'CHANGELOG.md'),
       `# pkg\n\n## ${ws.version}\n\n### Minor Changes\n\n- Added a thing\n\n## 0.0.1\n\n- old\n`,
     );
-    const { createCalls, deps } = stubDeps(ws.root);
+    const { deps, published } = stubDeps(ws.root);
 
     await executePublishPkl(deps);
 
-    const args = createCalls()[0]?.args ?? [];
-
-    expect(args[args.indexOf('--notes') + 1]).toBe('### Minor Changes\n\n- Added a thing');
+    expect(published()[0]?.notes).toBe('### Minor Changes\n\n- Added a thing');
   });
 
   it('skips when the release already exists', async ({ expect }) => {
     const ws = createPklWorkspace();
-    const { createCalls, deps } = stubDeps(ws.root, {
-      existingTags: [`${ws.name}@${ws.version}`],
+    const { deps, published } = stubDeps(ws.root, {
+      published: [`${ws.name}@${ws.version}`],
     });
 
     await executePublishPkl(deps);
 
-    expect(createCalls()).toHaveLength(0);
+    expect(published()).toStrictEqual([]);
   });
 
   it('throws when the PklProject is missing its package identity', async ({ expect }) => {
@@ -130,11 +116,11 @@ describe.concurrent(executePublishPkl, () => {
     writeFileSync(path.join(root, 'pnpm-workspace.yaml'), "packages:\n  - 'packages/*'\n");
     writeJson(root, 'package.json', { name: build.packageName(), private: true });
     const captured = captureLogger();
-    const { createCalls, deps } = stubDeps(root, { logger: captured.logger });
+    const { deps, published } = stubDeps(root, { logger: captured.logger });
 
     await executePublishPkl(deps);
 
-    expect(createCalls()).toHaveLength(0);
+    expect(published()).toStrictEqual([]);
     expect(captured.out()).toContain('no Pkl packages to publish');
   });
 });

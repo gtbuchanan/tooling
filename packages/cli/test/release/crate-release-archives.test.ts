@@ -81,7 +81,7 @@ describe.concurrent('executePublishCrates against pack\'s archives', () => {
 
     await expect(executePublishCrates(stub.deps)).rejects.toThrow(Error);
 
-    expect(stub.createCalls().flatMap(call => call.args)).toContain(`${released}@0.1.0`);
+    expect(stub.published().map(({ tag }) => tag)).toContain(`${released}@0.1.0`);
   });
 
   it('fails with cargo\'s reason where cargo package fails', async ({ expect }) => {

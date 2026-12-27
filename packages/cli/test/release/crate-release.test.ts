@@ -160,7 +160,7 @@ describe.concurrent(executePublishCrates, () => {
 
     await executePublishCrates(stub.deps);
 
-    expect(stub.createCalls().map(call => call.args[2])).toStrictEqual([`${name}@${version}`]);
+    expect(stub.published().map(({ tag }) => tag)).toStrictEqual([`${name}@${version}`]);
   });
 
   it('throws without publishing when the index answers an error', async ({ expect }) => {
@@ -180,7 +180,7 @@ describe.concurrent(executePublishCrates, () => {
     });
 
     await expect(executePublishCrates(stub.deps)).rejects.toThrow(/publish failed/v);
-    expect(stub.createCalls()).toStrictEqual([]);
+    expect(stub.published()).toStrictEqual([]);
   });
 
   it('releases the crates crates.io has when cargo publish fails', async ({ expect }) => {
@@ -192,7 +192,7 @@ describe.concurrent(executePublishCrates, () => {
     });
 
     await expect(executePublishCrates(stub.deps)).rejects.toThrow(/publish failed/v);
-    expect(stub.createCalls().map(call => call.args[2])).toStrictEqual([`${released}@0.1.0`]);
+    expect(stub.published().map(({ tag }) => tag)).toStrictEqual([`${released}@0.1.0`]);
   });
 
   it('publishes the rest when cargo reports a crate already exists', async ({ expect }) => {
@@ -246,7 +246,7 @@ describe.concurrent(executePublishCrates, () => {
 
     await executePublishCrates(stub.deps);
 
-    expect(stub.createCalls().map(call => call.args[2])).toStrictEqual([`${name}@0.1.0`]);
+    expect(stub.published().map(({ tag }) => tag)).toStrictEqual([`${name}@0.1.0`]);
   });
 
   it('throws when cargo metadata fails', async ({ expect }) => {

@@ -151,7 +151,7 @@ describe.concurrent(executePublishWorkflows, () => {
 
     await executePublishWorkflows(github.deps(repo.root));
 
-    expect(github.releaseCreates().map(({ args }) => args[2])).toStrictEqual([repo.tag]);
+    expect(github.releaseCreates().map(({ tag }) => tag)).toStrictEqual([repo.tag]);
   });
 
   it('commits the tree onto HEAD, tags it and releases the tag', async ({ expect, repo }) => {
@@ -168,17 +168,8 @@ describe.concurrent(executePublishWorkflows, () => {
     expect(github.callsTo('/git/refs').map(({ body }) => body)).toStrictEqual([
       { ref: `refs/tags/${repo.tag}`, sha: github.createdCommit },
     ]);
-    expect(github.releaseCreates().map(({ args }) => args)).toStrictEqual([[
-      'release',
-      'create',
-      repo.tag,
-      '--target',
-      github.createdCommit,
-      '--title',
-      repo.tag,
-      '--notes',
-      repo.notes,
-    ]]);
+    expect(github.releaseCreates().map(({ notes, tag, target }) => ({ notes, tag, target })))
+      .toStrictEqual([{ notes: repo.notes, tag: repo.tag, target: github.createdCommit }]);
   });
 
   /*
@@ -230,7 +221,7 @@ describe.concurrent(executePublishWorkflows, () => {
 
     await executePublishWorkflows(github.deps(repo.root));
 
-    expect(github.calls.map(({ args }) => args.slice(0, 2))).toStrictEqual([['release', 'list']]);
+    expect(github.calls).toStrictEqual([]);
   });
 
   it('does nothing in a workspace without a .github package', async ({ expect }) => {

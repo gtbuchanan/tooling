@@ -15,32 +15,100 @@ export interface ReleasePlan {
 }
 
 /**
- * The outcome of a create: whether this call is what published the release.
+ * The outcome of a release: whether this run is what published it.
  */
 export type ReleaseOutcome = 'created' | 'exists';
 
 /**
- * The forge a release channel creates its releases on.
+ * A release the forge already holds for a tag.
+ *
+ * A draft carries its id, since a forge can hold more than one draft for a
+ * tag: a draft has no tag in the repository until it is published, so
+ * nothing refuses a second.
+ */
+export type ExistingRelease =
+  | { readonly id: string; readonly kind: 'draft' }
+  | { readonly kind: 'published' };
+
+/**
+ * Tag → every release the forge holds for it.
+ */
+export type ReleaseListing = ReadonlyMap<string, readonly ExistingRelease[]>;
+
+/**
+ * A draft this run created, addressed by the forge's id for it rather than
+ * by its tag, which a draft someone else made can share.
+ */
+export interface DraftRelease {
+  /**
+   * Publishes the draft, creating its tag at the plan's `target` where the
+   * tag doesn't exist yet. A tag the forge reports as already released
+   * resolves to `exists` rather than throwing: that is the idempotent
+   * outcome every channel wants, and treating it as a failure would turn a
+   * benign race with the listing into a failed run.
+   */
+  readonly publish: () => Promise<ReleaseOutcome>;
+  readonly upload: (assets: readonly string[]) => Promise<void>;
+}
+
+/**
+ * The forge a release channel creates its releases on, in the steps every
+ * release takes: a draft, its assets, then the publish that creates the tag.
  */
 export interface ReleaseHost {
   /**
-   * Creates the release, and its tag at the plan's `target`. A tag the forge
-   * reports as already released resolves to `exists` rather than throwing:
-   * that is the idempotent outcome every channel wants, and treating it as a
-   * failure would turn a benign race with the listing into a failed run.
+   * Creates a draft of the release, recording the plan's `target`.
    */
-  readonly create: (plan: ReleasePlan) => Promise<ReleaseOutcome>;
+  readonly createDraft: (plan: ReleasePlan) => Promise<DraftRelease>;
+  readonly deleteDraft: (id: string) => Promise<void>;
   /**
-   * Every tag that already has a release, read in a single call. One listing
-   * beats a lookup per package on both cost and blast radius: a release run
-   * checks a tag for every published package, and each extra call is another
-   * chance for a transient API failure to be mistaken for "no such release".
-   * A failed listing throws rather than reporting an empty set: "the check
-   * failed" must never be read as "nothing is released", which would send
-   * every package on to a doomed create.
+   * Every release the forge holds, drafts included, read in a single call.
+   * One listing beats a lookup per package on both cost and blast radius: a
+   * release run checks a tag for every published package, and each extra
+   * call is another chance for a transient API failure to be mistaken for
+   * "no such release". A failed listing throws rather than reporting none:
+   * "the check failed" must never be read as "nothing is released".
    */
-  readonly releasedTags: () => Promise<ReadonlySet<string>>;
+  readonly list: () => Promise<ReleaseListing>;
 }
+
+/**
+ * Releases `plan`, given what the forge already holds for its tag: a draft,
+ * then its assets, then the publish that creates the tag.
+ *
+ * A draft first because a published release can be immutable, its assets
+ * fixed at the moment it is published, and because it is the order that never
+ * shows anyone a release carrying half of what it ships.
+ *
+ * A draft already there is deleted rather than finished. A draft has no tag,
+ * so whatever guards tag creation doesn't stop anyone able to write to the
+ * repository from leaving one, with any notes, assets or commit, and nothing
+ * about it proves a dead run of this channel made it. Deleting one loses
+ * nothing for the same reason: this run recreates everything it held.
+ */
+export const releaseOne = async (
+  { host, logger }: Pick<ReleaseDeps, 'host' | 'logger'>,
+  existing: readonly ExistingRelease[],
+  plan: ReleasePlan,
+): Promise<ReleaseOutcome> => {
+  if (existing.some(({ kind }) => kind === 'published')) {
+    return 'exists';
+  }
+  for (const release of existing) {
+    if (release.kind !== 'draft') {
+      continue;
+    }
+    logger.info(`deleting a draft of ${plan.tag} this run did not make`);
+    await host.deleteDraft(release.id);
+  }
+  const draft = await host.createDraft(plan);
+  const assets = plan.assets ?? [];
+  if (assets.length > 0) {
+    await draft.upload(assets);
+  }
+
+  return draft.publish();
+};
 
 /**
  * What the release channels depend on, injected so the orchestration
@@ -158,17 +226,13 @@ export const publishReleases = async (
   packages: readonly PendingRelease[],
   isMonorepo: boolean,
 ): Promise<void> => {
-  const released = await deps.host.releasedTags();
+  const listing = await deps.host.list();
   const target = await resolveHeadSha(deps);
   const failures: Error[] = [];
   for (const { assets, dir, name, version } of packages) {
     const tag = releaseTag(name, version, isMonorepo);
-    if (released.has(tag)) {
-      deps.logger.info(skipMessage(tag));
-      continue;
-    }
     try {
-      const outcome = await deps.host.create({
+      const outcome = await releaseOne(deps, listing.get(tag) ?? [], {
         ...(assets !== undefined && { assets }),
         notes: releaseNotes(dir, version) ?? tag,
         tag,

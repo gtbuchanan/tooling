@@ -595,7 +595,7 @@ through `package.json` scripts backed by `gtb` leaf commands.
     rather than the local HEAD, because a run that started before a newer push
     is behind the commit the newer run tagged. With nothing to pin, the release is
     HEAD itself, as in every other channel, and a tag already there must point
-    at HEAD, since `gh release create` would otherwise release whatever it tags.
+    at HEAD, since publishing a release onto a tag releases whatever it tags.
     The publish step runs as the GitHub App because the release commit
     changes `.github/workflows/`, which needs the App's Workflows
     permission, and because the `Release tags` ruleset lets only the App
@@ -608,16 +608,28 @@ through `package.json` scripts backed by `gtb` leaf commands.
     re-thrown together as an `AggregateError`. `changeset publish` is the
     one exception: it produces the versions the channels release, so a
     failure there stops the run.
-  - **The skip-if-exists check reads one `gh release list`**, not a
-    `gh release view` per package. Both channels ask about every package
-    they own on every run (that's what backfills a previously-failed
-    release), so per-package checks scale the number of API calls — and
-    therefore the odds that a transient failure is misread as "no such
-    release" — with the package count. A failed listing throws rather than
-    reporting nothing released. As a backstop, a create that GitHub rejects
-    because the tag is taken counts as released rather than failing the
-    run: that also covers a tag reserved by a _deleted_ immutable release,
-    which no listing can report.
+  - **Every release is a draft, then its assets, then the publish**
+    (`releaseOne` in `release/releases.ts`), the order GitHub's immutable
+    releases require, since a published one takes no further assets. The
+    channels reach the forge through the `ReleaseHost` their deps carry, and
+    `release/github-release.ts` implements it with gh. A draft already
+    there is deleted and replaced, never finished: a draft has no tag, so the
+    `Release tags` ruleset doesn't stop anyone with write access from leaving
+    one, with any notes, assets and commit, and nothing about it proves a dead
+    run made it. A run uploads to and publishes only the draft it created,
+    addressed by id, since a second draft can share its tag.
+  - **The skip-if-exists check reads one listing**, not a lookup per
+    package. Every channel asks about every package it owns on every run
+    (that's what backfills a previously-failed release), so per-package
+    checks scale the number of API calls — and therefore the odds that a
+    transient failure is misread as "no such release" — with the package
+    count. A failed listing throws rather than reporting nothing released.
+    On GitHub it's the paginated releases endpoint: `gh release list`
+    reports no draft's target, and a lookup by tag can't see a draft at
+    all. As a backstop, a publish that GitHub rejects because the tag is
+    taken counts as released rather than failing the run: that also covers
+    a tag reserved by a _deleted_ immutable release, which no listing can
+    report.
   - **`gtb publish` authenticates to crates.io itself**, and only once the
     index shows a crate pending, so a repository with nothing to publish
     there needs no crates.io setup. On github.com it trades a job OIDC token

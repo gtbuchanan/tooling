@@ -4,11 +4,11 @@ import * as build from '@gtbuchanan/test-utils/builders';
 import { describe, it } from 'vitest';
 import { executePublishNpmReleases } from '#src/release/npm-release.js';
 import {
-  type GithubReleaseStubOptions,
+  type ReleaseStubOptions,
   captureLogger,
   createNpmWorkspace,
   createTempDir,
-  stubGithubReleaseDeps,
+  stubReleaseDeps,
   writeJson,
 } from '#test/helpers.js';
 
@@ -17,32 +17,21 @@ import {
  */
 const stubDeps = (
   cwd: string,
-  options: GithubReleaseStubOptions = {},
-) => stubGithubReleaseDeps({ ...options, cwd });
+  options: ReleaseStubOptions = {},
+) => stubReleaseDeps({ ...options, cwd });
 
 describe.concurrent(executePublishNpmReleases, () => {
   it('creates a release tagging HEAD when none exists', async ({ expect }) => {
     const ws = createNpmWorkspace();
-    const { createCalls, deps, sha } = stubDeps(ws.root);
+    const { deps, published, sha } = stubDeps(ws.root);
 
     await executePublishNpmReleases(deps);
 
     const tag = `${ws.name}@${ws.version}`;
 
-    expect(createCalls()).toStrictEqual([{
-      args: [
-        'release',
-        'create',
-        tag,
-        '--target',
-        sha,
-        '--title',
-        tag,
-        '--notes',
-        tag,
-      ],
-      command: 'gh',
-    }]);
+    expect(published().map(({ assets, notes, tag: released, target }) =>
+      ({ assets, notes, tag: released, target })))
+      .toStrictEqual([{ assets: [], notes: tag, tag, target: sha }]);
   });
 
   it('releases a single-package repo with a plain v<version> tag', async ({ expect }) => {
@@ -53,12 +42,11 @@ describe.concurrent(executePublishNpmReleases, () => {
       publishConfig: { directory: build.publishDirectory() },
       version,
     });
-    const { createCalls, deps } = stubDeps(root);
+    const { deps, published } = stubDeps(root);
 
     await executePublishNpmReleases(deps);
 
-    expect(createCalls()).toHaveLength(1);
-    expect(createCalls()[0]?.args.slice(0, 3)).toStrictEqual(['release', 'create', `v${version}`]);
+    expect(published().map(({ tag }) => tag)).toStrictEqual([`v${version}`]);
   });
 
   it('uses the matching CHANGELOG.md section as the release notes', async ({ expect }) => {
@@ -67,24 +55,22 @@ describe.concurrent(executePublishNpmReleases, () => {
       path.join(ws.pkgDir, 'CHANGELOG.md'),
       `# pkg\n\n## ${ws.version}\n\n### Minor Changes\n\n- Added a thing\n\n## 0.0.1\n\n- old\n`,
     );
-    const { createCalls, deps } = stubDeps(ws.root);
+    const { deps, published } = stubDeps(ws.root);
 
     await executePublishNpmReleases(deps);
 
-    const args = createCalls()[0]?.args ?? [];
-
-    expect(args[args.indexOf('--notes') + 1]).toBe('### Minor Changes\n\n- Added a thing');
+    expect(published()[0]?.notes).toBe('### Minor Changes\n\n- Added a thing');
   });
 
   it('skips when the release already exists', async ({ expect }) => {
     const ws = createNpmWorkspace();
-    const { createCalls, deps } = stubDeps(ws.root, {
-      existingTags: [`${ws.name}@${ws.version}`],
+    const { deps, published } = stubDeps(ws.root, {
+      published: [`${ws.name}@${ws.version}`],
     });
 
     await executePublishNpmReleases(deps);
 
-    expect(createCalls()).toHaveLength(0);
+    expect(published()).toStrictEqual([]);
   });
 
   it('throws when the manifest is missing its package identity', async ({ expect }) => {
@@ -103,11 +89,11 @@ describe.concurrent(executePublishNpmReleases, () => {
     writeFileSync(path.join(root, 'pnpm-workspace.yaml'), "packages:\n  - 'packages/*'\n");
     writeJson(root, 'package.json', { name: build.packageName(), private: true });
     const captured = captureLogger();
-    const { createCalls, deps } = stubDeps(root, { logger: captured.logger });
+    const { deps, published } = stubDeps(root, { logger: captured.logger });
 
     await executePublishNpmReleases(deps);
 
-    expect(createCalls()).toHaveLength(0);
+    expect(published()).toStrictEqual([]);
     expect(captured.out()).toContain('no published npm packages');
   });
 });

@@ -6,6 +6,7 @@ import { type HostedRepository, resolveHostedRepository } from '#src/core/reposi
 import {
   type ReleaseDeps,
   releaseNotes,
+  releaseOne,
   resolveHeadSha,
 } from '#src/release/releases.js';
 import {
@@ -267,10 +268,11 @@ const resolveReleaseCommit = async (context: ReleaseContext, tree: string): Prom
 };
 
 /**
- * HEAD, as the release target when nothing needs pinning. `gh release create`
- * ignores `--target` for a tag that exists, and creates the tag and release
- * together, so no run of this channel leaves the tag behind: one already
- * there and pointing elsewhere is someone else's, and is refused.
+ * HEAD, as the release target when nothing needs pinning. Publishing a
+ * release ignores its target for a tag that exists, and creates the tag only
+ * as it publishes, so no run of this channel leaves the tag behind, a draft
+ * at most: one already there and pointing elsewhere is someone else's, and is
+ * refused.
  */
 const unpinnedTarget = async (context: ReleaseContext): Promise<string> => {
   const { head, tag } = context;
@@ -351,8 +353,9 @@ export const executePublishWorkflows = async (deps: ReleaseDeps): Promise<void> 
     throw new Error(`${path.join(pkg.dir, 'package.json')}: missing "version" at HEAD`);
   }
   const tag = `v${version}`;
-  const released = await deps.host.releasedTags();
-  if (released.has(tag)) {
+  const listing = await deps.host.list();
+  const existing = listing.get(tag) ?? [];
+  if (existing.some(({ kind }) => kind === 'published')) {
     deps.logger.info(`release ${tag} already exists — skipping`);
 
     return;
@@ -362,7 +365,7 @@ export const executePublishWorkflows = async (deps: ReleaseDeps): Promise<void> 
   const api = gitDataApi(deps);
   const target = await releaseTarget({ api, git, head, repository, tag, version });
 
-  const outcome = await deps.host.create({
+  const outcome = await releaseOne(deps, existing, {
     notes: releaseNotes(pkg.dir, version) ?? tag,
     tag,
     target,

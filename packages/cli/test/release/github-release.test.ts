@@ -1,119 +1,229 @@
+import { faker } from '@faker-js/faker';
 import * as build from '@gtbuchanan/test-utils/builders';
 import { describe, it } from 'vitest';
-import {
-  type PendingRelease,
-  extractChangelogNotes,
-  publishReleases,
-  releaseTag,
-} from '#src/release/releases.js';
-import { captureLogger, createTempDir, stubGithubReleaseDeps } from '#test/helpers.js';
+import type { ExecResult } from '#src/core/process.js';
+import { githubReleaseHost } from '#src/release/github-release.js';
+import { captureLogger, createTempDir } from '#test/helpers.js';
 
-/**
- * A package to release, identified by a generated name/version pair. `dir`
- * points at an empty temp dir, so the notes fall back to the tag.
+interface GhCall {
+  readonly args: readonly string[];
+  readonly input: unknown;
+}
+
+const ok = (stdout = ''): ExecResult => ({ exitCode: 0, stderr: '', stdout });
+
+const failed = (stderr: string): ExecResult => ({ exitCode: 1, stderr, stdout: '' });
+
+// A GitHub host whose gh answers every call with `answer`, recording each
+const hostAnswering = (answer: (args: readonly string[]) => ExecResult = () => ok()) => {
+  const calls: GhCall[] = [];
+  const host = githubReleaseHost({
+    cwd: createTempDir(),
+    execute: (_command, args, options) => {
+      const input = options?.input;
+      calls.push({ args, input: input === undefined ? undefined : JSON.parse(input) });
+
+      return Promise.resolve(answer(args));
+    },
+    logger: captureLogger().logger,
+  });
+
+  return { calls, host };
+};
+
+const tagOf = (): string => `${build.packageName()}@${build.semverVersion()}`;
+
+const planOf = () => ({
+  notes: faker.lorem.sentence(),
+  tag: tagOf(),
+  target: faker.git.commitSha(),
+});
+
+const releasesEndpoint = 'repos/{owner}/{repo}/releases';
+
+const createdRelease = (id: number) => ({
+  id,
+  upload_url: `https://uploads.github.com/repos/o/r/releases/${String(id)}/assets{?name,label}`,
+});
+
+const isCreate = (args: readonly string[]): boolean =>
+  args.includes('POST') && args.includes(releasesEndpoint);
+
+/*
+ * A draft created on a host whose gh answers the create with `id`, and every
+ * later call with `answer`; only the calls after the create are recorded.
  */
-const pendingRelease = (): PendingRelease => ({
-  dir: createTempDir(),
-  name: build.scopedPackageName(),
-  version: build.semverVersion(),
+const draftAnswering = async (answer: (args: readonly string[]) => ExecResult = () => ok()) => {
+  const id = Number(faker.string.numeric(8));
+  const { calls, host } = hostAnswering(args =>
+    (isCreate(args) ? ok(JSON.stringify(createdRelease(id))) : answer(args)));
+  const plan = planOf();
+  const draft = await host.createDraft(plan);
+  calls.length = 0;
+
+  return { calls, draft, id, plan };
+};
+
+const validationFailed = (...errors: readonly object[]): ExecResult => ({
+  exitCode: 1,
+  stderr: 'gh: Validation Failed (HTTP 422)',
+  stdout: JSON.stringify({ errors, message: 'Validation Failed' }),
 });
 
-const tagOf = ({ name, version }: PendingRelease): string => `${name}@${version}`;
+describe.concurrent('githubReleaseHost.list', () => {
+  it('reads every page of the releases endpoint', async ({ expect }) => {
+    const { calls, host } = hostAnswering(() => ok('[[]]'));
 
-describe.concurrent(releaseTag, () => {
-  it('uses <name>@<version> for a monorepo member', ({ expect }) => {
-    const name = build.scopedPackageName();
-    const version = build.semverVersion();
+    await host.list();
 
-    expect(releaseTag(name, version, true)).toBe(`${name}@${version}`);
-  });
-
-  it('uses a plain v<version> for a single-package repo', ({ expect }) => {
-    const version = build.semverVersion();
-
-    expect(releaseTag(build.scopedPackageName(), version, false)).toBe(`v${version}`);
-  });
-});
-
-describe.concurrent(extractChangelogNotes, () => {
-  const changelog = '# pkg\n\n## 1.2.0\n\n### Minor Changes\n\n- A change\n\n## 1.1.0\n\n- Older\n';
-
-  it('extracts the section body up to the next heading', ({ expect }) => {
-    expect(extractChangelogNotes(changelog, '1.2.0')).toBe('### Minor Changes\n\n- A change');
-  });
-
-  it('extracts the final section through end of file', ({ expect }) => {
-    expect(extractChangelogNotes(changelog, '1.1.0')).toBe('- Older');
-  });
-
-  it('returns undefined when the version is absent', ({ expect }) => {
-    expect(extractChangelogNotes(changelog, '9.9.9')).toBeUndefined();
-  });
-
-  it('returns undefined for an empty section', ({ expect }) => {
-    expect(extractChangelogNotes('## 1.0.0\n\n## 0.9.0\n\n- x\n', '1.0.0')).toBeUndefined();
-  });
-});
-
-describe.concurrent(publishReleases, () => {
-  it('resolves every tag from one listing rather than a call per package', async ({ expect }) => {
-    const packages = [pendingRelease(), pendingRelease(), pendingRelease()];
-    const stub = stubGithubReleaseDeps({ existingTags: packages.map(tagOf) });
-
-    await publishReleases(stub.deps, packages, true);
-
-    expect(stub.listCalls()).toHaveLength(1);
-    expect(stub.createCalls()).toHaveLength(0);
-  });
-
-  it('creates only the releases the listing does not already have', async ({ expect }) => {
-    const [released, pending] = [pendingRelease(), pendingRelease()];
-    const stub = stubGithubReleaseDeps({ existingTags: [tagOf(released)] });
-
-    await publishReleases(stub.deps, [released, pending], true);
-
-    expect(stub.createCalls()).toHaveLength(1);
-    expect(stub.createCalls()[0]?.args.slice(0, 3)).toStrictEqual([
-      'release',
-      'create',
-      tagOf(pending),
+    expect(calls.map(({ args }) => args)).toStrictEqual([
+      ['api', releasesEndpoint, '--paginate', '--slurp'],
     ]);
   });
 
-  it('fails loudly when the listing fails instead of assuming no releases', async ({ expect }) => {
-    const stub = stubGithubReleaseDeps({ listStderr: 'HTTP 503: Service unavailable' });
+  it('reports a draft with its id', async ({ expect }) => {
+    const tag = tagOf();
+    const id = Number(faker.string.numeric(8));
+    const release = { draft: true, id, tag_name: tag, target_commitish: faker.git.commitSha() };
+    const { host } = hostAnswering(() => ok(JSON.stringify([[release]])));
 
-    await expect(publishReleases(stub.deps, [pendingRelease()], true))
-      .rejects.toThrow(/503/v);
-    expect(stub.createCalls()).toHaveLength(0);
+    const listing = await host.list();
+
+    expect(listing.get(tag)).toStrictEqual([{ id: String(id), kind: 'draft' }]);
   });
 
-  it('treats an already-exists create failure as released', async ({ expect }) => {
-    const pkg = pendingRelease();
-    const captured = captureLogger();
-    const stub = stubGithubReleaseDeps({
-      rejectedTags: {
-        [tagOf(pkg)]: 'HTTP 422: Validation Failed\nRelease.tag_name already exists',
+  it('reports a published release across pages', async ({ expect }) => {
+    const tag = tagOf();
+    const release = { draft: false, id: 1, tag_name: tag, target_commitish: 'main' };
+    const { host } = hostAnswering(() => ok(JSON.stringify([[], [release]])));
+
+    const listing = await host.list();
+
+    expect(listing.get(tag)).toStrictEqual([{ kind: 'published' }]);
+  });
+
+  it('fails when the listing fails', async ({ expect }) => {
+    const { host } = hostAnswering(() => failed('HTTP 503: Service unavailable'));
+
+    await expect(host.list()).rejects.toThrow(/HTTP 503/v);
+  });
+});
+
+describe.concurrent('githubReleaseHost.createDraft', () => {
+  it('creates a draft recording the target', async ({ expect }) => {
+    const plan = planOf();
+    const { calls, host } = hostAnswering(() => ok(JSON.stringify(createdRelease(1))));
+
+    await host.createDraft(plan);
+
+    expect(calls).toStrictEqual([{
+      args: ['api', '--method', 'POST', releasesEndpoint, '--input', '-'],
+      input: {
+        body: plan.notes,
+        draft: true,
+        name: plan.tag,
+        tag_name: plan.tag,
+        target_commitish: plan.target,
       },
-      logger: captured.logger,
-    });
-
-    await publishReleases(stub.deps, [pkg], true);
-
-    expect(captured.out()).toContain(`${tagOf(pkg)} already exists`);
+    }]);
   });
 
-  it('releases the remaining packages after one fails, then throws', async ({ expect }) => {
-    const [failing, healthy] = [pendingRelease(), pendingRelease()];
-    const stub = stubGithubReleaseDeps({
-      rejectedTags: { [tagOf(failing)]: 'HTTP 500: Internal server error' },
-    });
+  it('fails when the create fails', async ({ expect }) => {
+    const { host } = hostAnswering(() => failed('HTTP 500: Internal server error'));
 
-    await expect(publishReleases(stub.deps, [failing, healthy], true))
-      .rejects.toThrow(AggregateError);
-    expect(stub.createCalls().map(call => call.args[2])).toStrictEqual([
-      tagOf(failing),
-      tagOf(healthy),
-    ]);
+    await expect(host.createDraft(planOf())).rejects.toThrow(/HTTP 500/v);
+  });
+});
+
+describe.concurrent('githubReleaseHost draft upload', () => {
+  // By the draft's own upload URL, since a draft someone else made can share its tag
+  it('uploads each asset to the draft it created', async ({ expect }) => {
+    const { calls, draft, id } = await draftAnswering();
+    const asset = `${faker.system.directoryPath()}/${build.packageName()}@1.0.0.zip`;
+    const name = encodeURIComponent(asset.slice(asset.lastIndexOf('/') + 1));
+
+    await draft.upload([asset]);
+
+    expect(calls.map(({ args }) => args)).toStrictEqual([[
+      'api',
+      '--method',
+      'POST',
+      `https://uploads.github.com/repos/o/r/releases/${String(id)}/assets?name=${name}`,
+      '--header',
+      'Content-Type: application/octet-stream',
+      '--input',
+      asset,
+    ]]);
+  });
+
+  it('fails when an upload fails', async ({ expect }) => {
+    const { draft } = await draftAnswering(() => failed('HTTP 422: Validation Failed'));
+
+    await expect(draft.upload([faker.system.filePath()])).rejects.toThrow(/HTTP 422/v);
+  });
+});
+
+describe.concurrent('githubReleaseHost draft publish', () => {
+  it('publishes the draft it created at the target', async ({ expect }) => {
+    const { calls, draft, id, plan } = await draftAnswering();
+
+    await draft.publish();
+
+    expect(calls).toStrictEqual([{
+      args: ['api', '--method', 'PATCH', `${releasesEndpoint}/${String(id)}`, '--input', '-'],
+      input: { draft: false, target_commitish: plan.target },
+    }]);
+  });
+
+  it('reports a published draft as created', async ({ expect }) => {
+    const { draft } = await draftAnswering();
+
+    await expect(draft.publish()).resolves.toBe('created');
+  });
+
+  it('reports a tag GitHub says is taken as existing', async ({ expect }) => {
+    const { draft } = await draftAnswering(() =>
+      validationFailed({ code: 'already_exists', field: 'tag_name', resource: 'Release' }));
+
+    await expect(draft.publish()).resolves.toBe('exists');
+  });
+
+  it('reports a tag a deleted immutable release reserved as existing', async ({ expect }) => {
+    /*
+     * The messages GitHub returned in a reported run (xerj-org/xerj#1050);
+     * no report shows the entries' other fields, so the fixture has none.
+     */
+    const { draft } = await draftAnswering(() => validationFailed(
+      { message: 'Cannot create ref due to creations being restricted.' },
+      { message: 'tag_name was used by an immutable release' },
+      { message: 'Published releases must have a valid tag' },
+    ));
+
+    await expect(draft.publish()).resolves.toBe('exists');
+  });
+
+  it('fails on another error about the tag', async ({ expect }) => {
+    const { draft } = await draftAnswering(() =>
+      validationFailed({ code: 'invalid', field: 'tag_name', resource: 'Release' }));
+
+    await expect(draft.publish()).rejects.toThrow(/HTTP 422/v);
+  });
+
+  it('fails on any other error', async ({ expect }) => {
+    const { draft } = await draftAnswering(() => failed('HTTP 500: Internal server error'));
+
+    await expect(draft.publish()).rejects.toThrow(/HTTP 500/v);
+  });
+});
+
+describe.concurrent('githubReleaseHost.deleteDraft', () => {
+  it('deletes the draft by its id', async ({ expect }) => {
+    const id = faker.string.numeric(8);
+    const { calls, host } = hostAnswering();
+
+    await host.deleteDraft(id);
+
+    expect(calls.map(({ args }) => args))
+      .toStrictEqual([['api', '--method', 'DELETE', `${releasesEndpoint}/${id}`]]);
   });
 });

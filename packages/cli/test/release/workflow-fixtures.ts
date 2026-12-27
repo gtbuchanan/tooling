@@ -4,9 +4,9 @@ import { faker } from '@faker-js/faker';
 import * as build from '@gtbuchanan/test-utils/builders';
 import { type ExecResult, type ExecuteOptions, execute } from '#src/core/process.js';
 import type { HostedRepository } from '#src/core/repository.js';
-import { githubReleaseDeps } from '#src/release/github-release.js';
 import { captureLogger, createTempDir, writeJson } from '#test/helpers.js';
 import { commitAll, initRepo, updateRef } from '#test/release/commands/fixtures.js';
+import { fakeReleaseHost } from '#test/release/fake-release-host.js';
 
 const repositoryOf = (): HostedRepository => ({
   domain: 'github.com',
@@ -80,9 +80,6 @@ const failure = (stderr: string): ExecResult => ({ exitCode: 1, stderr, stdout: 
  * and endpoint of a `gh api` call.
  */
 const describeCall = (args: readonly string[]): string => {
-  if (args[0] === 'release') {
-    return `release ${args[1] ?? ''}${args[1] === 'create' ? ' ' : ''}`;
-  }
   const endpoint = args.find(arg => arg.startsWith('repos/')) ?? '';
 
   return `${args.includes('POST') ? 'POST' : 'GET'} ${endpoint}`;
@@ -128,6 +125,7 @@ const baseTreeOf = (body: unknown): string =>
  */
 export const fakeGithub = (options: FakeGithubOptions = {}) => {
   const calls: GhCall[] = [];
+  const releases = fakeReleaseHost({ published: options.releasedTags ?? [] });
   const createdCommit = faker.git.commitSha();
   const defaultBranch = build.packageName();
   let root = '';
@@ -160,8 +158,6 @@ export const fakeGithub = (options: FakeGithubOptions = {}) => {
   type Route = (body: unknown, endpoint: string) => ExecResult | Promise<ExecResult>;
   const routes: readonly (readonly [RegExp, Route])[] = [
     [/^GET repos\/\{owner\}\/\{repo\}$/v, () => json({ default_branch: defaultBranch })],
-    [/^release list$/v, () => json((options.releasedTags ?? []).map(tagName => ({ tagName })))],
-    [/^release create /v, () => ok('created')],
     [/^POST .*\/git\/trees$/v, body => json({ sha: plannedTreeOf(baseTreeOf(body)) })],
     [/^POST .*\/git\/commits$/v, () => json({ sha: createdCommit })],
     [/^POST .*\/git\/refs$/v, createRef],
@@ -191,7 +187,7 @@ export const fakeGithub = (options: FakeGithubOptions = {}) => {
     deps: (cwd: string) => {
       root = cwd;
 
-      return githubReleaseDeps({
+      return {
         cwd,
         execute: async (command: string, args: readonly string[], execOptions?: ExecuteOptions) => {
           if (command !== 'gh') {
@@ -208,16 +204,15 @@ export const fakeGithub = (options: FakeGithubOptions = {}) => {
 
           return answer(args, body);
         },
+        host: releases.host,
         logger: captureLogger().logger,
-      });
+      };
     },
-    releaseCreates: () => calls.filter(({ args }) => args[0] === 'release' && args[1] === 'create'),
+    releaseCreates: releases.published,
     /**
      * The tag and target of each release created, in order.
      */
-    releasedTargets: () => calls
-      .filter(({ args }) => args[0] === 'release' && args[1] === 'create')
-      .map(({ args }) => [args[2], args[4]]),
+    releasedTargets: () => releases.published().map(({ tag, target }) => [tag, target]),
   };
 };
 

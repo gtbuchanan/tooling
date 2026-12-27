@@ -17,7 +17,6 @@ import { type Logger, createLogger } from '#src/core/logger.js';
 import { ManifestSchema, unscopedName } from '#src/core/manifest.js';
 import type { ProbeResults } from '#src/core/probe.js';
 import { UnknownRecord } from '#src/core/schemas.js';
-import { githubReleaseDeps } from '#src/release/github-release.js';
 import type { ReleaseDeps } from '#src/release/releases.js';
 import { capabilities, leaves } from '#src/toolchains/index.js';
 import { cargoWorkspace } from '#src/toolchains/rust/capabilities.js';
@@ -32,6 +31,11 @@ import {
   planTsconfigs,
   tsconfigBaseFileName,
 } from '#src/toolchains/typescript/tsconfig.js';
+import {
+  type FakeReleaseHost,
+  type FakeReleaseHostOptions,
+  fakeReleaseHost,
+} from '#test/release/fake-release-host.js';
 import { turboContext } from '#test/turbo-context.js';
 
 /**
@@ -83,31 +87,21 @@ export interface StubCall {
 }
 
 /**
- * Options for {@link stubGithubReleaseDeps}.
+ * Options for {@link stubReleaseDeps}.
  */
-export interface GithubReleaseStubOptions {
-  /**
-   * Tags `gh release list` reports as already released.
-   */
-  readonly existingTags?: readonly string[];
-  /**
-   * When set, `gh release list` fails with this stderr instead of listing.
-   */
-  readonly listStderr?: string;
+export interface ReleaseStubOptions extends FakeReleaseHostOptions {
   readonly logger?: Logger;
-  /**
-   * Tags whose `gh release create` fails, mapped to the stderr it emits.
-   */
-  readonly rejectedTags?: Readonly<Record<string, string>>;
 }
 
 /**
- * Injected deps plus accessors over the gh calls they recorded.
+ * Injected deps plus what the release host recorded.
  */
-export interface GithubReleaseStub {
-  readonly createCalls: () => readonly StubCall[];
+export interface ReleaseStub {
   readonly deps: ReleaseDeps;
-  readonly listCalls: () => readonly StubCall[];
+  /**
+   * The releases published, in order.
+   */
+  readonly published: FakeReleaseHost['published'];
   readonly sha: string;
 }
 
@@ -117,50 +111,27 @@ const silentLogger = createLogger({
 });
 
 /**
- * Stubs the gh/git side of the release channels: `git rev-parse` answers with
- * a generated sha, `gh release list` reports {@link
- * GithubReleaseStubOptions.existingTags}, and `gh release create` succeeds
- * unless the tag is listed in `rejectedTags`. Shared by every release-channel
- * test so they exercise one fake of the real `execute` contract.
+ * Stubs the release channels' side effects: `git rev-parse` answers with a
+ * generated sha, every other command fails, and the releases go to an
+ * in-memory host seeded from `options`. Shared by every release-channel test
+ * so they exercise one fake of the host contract.
  */
-export const stubGithubReleaseDeps = (
-  options: GithubReleaseStubOptions & { cwd?: string } = {},
-): GithubReleaseStub => {
-  const calls: StubCall[] = [];
+export const stubReleaseDeps = (
+  options: ReleaseStubOptions & { cwd?: string } = {},
+): ReleaseStub => {
   const sha = faker.git.commitSha();
-  const existingTags = options.existingTags ?? [];
-  const rejectedTags = options.rejectedTags ?? {};
-  const select = (args: readonly string[]) => {
-    if (args[1] === 'list') {
-      return options.listStderr === undefined
-        ? { stdout: JSON.stringify(existingTags.map(tagName => ({ tagName }))) }
-        : { exitCode: 1, stderr: options.listStderr };
-    }
-    const stderr = rejectedTags[args[2] ?? ''];
-
-    return stderr === undefined
-      ? { stdout: `https://github.com/o/r/releases/tag/${args[2] ?? ''}` }
-      : { exitCode: 1, stderr };
-  };
-  const byCommand = (name: string) => () => calls.filter(call => call.args[1] === name);
+  const fake = fakeReleaseHost(options);
 
   return {
-    createCalls: byCommand('create'),
-    deps: githubReleaseDeps({
+    deps: {
       cwd: options.cwd ?? createTempDir(),
-      execute: (command, args) => {
-        calls.push({ args: [...args], command });
-
-        return Promise.resolve({
-          exitCode: 0,
-          stderr: '',
-          stdout: '',
-          ...(command === 'git' ? { stdout: sha } : select(args)),
-        });
-      },
+      execute: (command, args) => Promise.resolve(command === 'git' && args[0] === 'rev-parse'
+        ? { exitCode: 0, stderr: '', stdout: sha }
+        : { exitCode: 1, stderr: `unexpected ${command} ${args.join(' ')}`, stdout: '' }),
+      host: fake.host,
       logger: options.logger ?? silentLogger,
-    }),
-    listCalls: byCommand('list'),
+    },
+    published: fake.published,
     sha,
   };
 };

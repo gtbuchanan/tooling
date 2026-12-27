@@ -5,10 +5,11 @@ import * as build from '@gtbuchanan/test-utils/builders';
 import type { ExecResult } from '#src/core/process.js';
 import type { CrateReleaseDeps } from '#src/release/crate-release.js';
 import {
+  type ReleaseStub,
   type StubCall,
   captureLogger,
   createTempDir,
-  stubGithubReleaseDeps,
+  stubReleaseDeps,
   writeJson,
 } from '#test/helpers.js';
 
@@ -88,7 +89,7 @@ export interface CrateStubOptions {
 
 export interface CrateStub {
   readonly cargoCalls: () => readonly StubCall[];
-  readonly createCalls: () => readonly StubCall[];
+  readonly published: ReleaseStub['published'];
   readonly deps: CrateReleaseDeps;
   readonly fetched: () => readonly string[];
   // The environment each `cargo publish` ran with, undefined for the process's own
@@ -163,7 +164,7 @@ const indexBody = (name: string, versions: readonly string[]): string =>
  * and crates.io's index from `indexed`.
  */
 export const stubCrateDeps = (root: string, options: CrateStubOptions): CrateStub => {
-  const github = stubGithubReleaseDeps({
+  const github = stubReleaseDeps({
     cwd: root,
     ...(options.logger !== undefined && { logger: options.logger }),
   });
@@ -202,7 +203,7 @@ export const stubCrateDeps = (root: string, options: CrateStubOptions): CrateStu
 
   return {
     cargoCalls: () => cargoCalls,
-    createCalls: github.createCalls,
+    published: github.published,
     deps: {
       ...github.deps,
       env: options.oidc === true ? oidcEnv : {},

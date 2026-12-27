@@ -27,7 +27,7 @@ describe.concurrent(executePublishCrates, () => {
     });
 
     await expect(executePublishCrates(stub.deps)).rejects.toThrow(/token exchange failed/v);
-    expect(stub.createCalls().map(call => call.args[2])).toStrictEqual([`${released}@0.1.0`]);
+    expect(stub.published().map(({ tag }) => tag)).toStrictEqual([`${released}@0.1.0`]);
   });
 
   it('exchanges no token when crates.io has every version', async ({ expect }) => {
