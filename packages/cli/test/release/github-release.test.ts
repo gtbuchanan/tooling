@@ -5,7 +5,7 @@ import {
   extractChangelogNotes,
   publishReleases,
   releaseTag,
-} from '#src/release/github-release.js';
+} from '#src/release/releases.js';
 import { captureLogger, createTempDir, stubGithubReleaseDeps } from '#test/helpers.js';
 
 /**

@@ -3,7 +3,7 @@ import path from 'node:path';
 import * as v from 'valibot';
 import { discoverWorkspace } from '#src/core/discovery.js';
 import { type CratesIoTokenDeps, withCratesIoToken } from '#src/release/crates-io-token.js';
-import { type GithubReleaseDeps, publishReleases } from '#src/release/github-release.js';
+import { type ReleaseDeps, publishReleases } from '#src/release/releases.js';
 import { capabilities } from '#src/toolchains/index.js';
 import { cargoWorkspace } from '#src/toolchains/rust/capabilities.js';
 import { cargoPackDestination } from '#src/toolchains/rust/commands/pack-cargo.js';
@@ -13,7 +13,7 @@ import { cargoPackDestination } from '#src/toolchains/rust/commands/pack-cargo.j
  * deps, plus `fetch` and `env` for reading crates.io's index and
  * authenticating to it.
  */
-export interface CrateReleaseDeps extends CratesIoTokenDeps, GithubReleaseDeps {}
+export interface CrateReleaseDeps extends CratesIoTokenDeps, ReleaseDeps {}
 
 /**
  * A workspace member crate cargo may publish to crates.io.

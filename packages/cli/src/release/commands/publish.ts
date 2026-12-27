@@ -3,6 +3,7 @@ import { rootNames } from '#src/core/command-names.js';
 import { createLogger } from '#src/core/logger.js';
 import { type RunOptions, execute, run } from '#src/core/process.js';
 import { executePublishCrates } from '#src/release/crate-release.js';
+import { githubReleaseDeps } from '#src/release/github-release.js';
 import { executePublishNpmReleases } from '#src/release/npm-release.js';
 import { executePublishPkl } from '#src/release/pkl-release.js';
 import { executePublishWorkflows } from '#src/release/workflow-release.js';
@@ -69,7 +70,7 @@ export const publish = defineCommand({
     name: rootNames.publish,
   },
   run: () => {
-    const deps = { cwd: process.cwd(), execute, logger: createLogger() };
+    const deps = githubReleaseDeps({ cwd: process.cwd(), execute, logger: createLogger() });
 
     return executePublish({
       nonNpmChannels: [

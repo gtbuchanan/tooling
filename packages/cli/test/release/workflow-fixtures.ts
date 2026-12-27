@@ -4,6 +4,7 @@ import { faker } from '@faker-js/faker';
 import * as build from '@gtbuchanan/test-utils/builders';
 import { type ExecResult, type ExecuteOptions, execute } from '#src/core/process.js';
 import type { HostedRepository } from '#src/core/repository.js';
+import { githubReleaseDeps } from '#src/release/github-release.js';
 import { captureLogger, createTempDir, writeJson } from '#test/helpers.js';
 import { commitAll, initRepo, updateRef } from '#test/release/commands/fixtures.js';
 
@@ -190,7 +191,7 @@ export const fakeGithub = (options: FakeGithubOptions = {}) => {
     deps: (cwd: string) => {
       root = cwd;
 
-      return {
+      return githubReleaseDeps({
         cwd,
         execute: async (command: string, args: readonly string[], execOptions?: ExecuteOptions) => {
           if (command !== 'gh') {
@@ -208,7 +209,7 @@ export const fakeGithub = (options: FakeGithubOptions = {}) => {
           return answer(args, body);
         },
         logger: captureLogger().logger,
-      };
+      });
     },
     releaseCreates: () => calls.filter(({ args }) => args[0] === 'release' && args[1] === 'create'),
     /**

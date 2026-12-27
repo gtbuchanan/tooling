@@ -1,6 +1,6 @@
 import type { ExecResult, ExecuteOptions } from '#src/core/process.js';
 import type { HostedRepository } from '#src/core/repository.js';
-import type { GithubReleaseDeps } from '#src/release/github-release.js';
+import type { ReleaseDeps } from '#src/release/releases.js';
 
 /**
  * Where the reusable workflows and composite actions live. GitHub reads
@@ -157,7 +157,7 @@ export type Git = (args: readonly string[], options?: ExecuteOptions) => Promise
 /**
  * Runs git through `deps` in `rootDir`.
  */
-export const gitIn = (deps: GithubReleaseDeps, rootDir: string): Git => async (args, options) =>
+export const gitIn = (deps: ReleaseDeps, rootDir: string): Git => async (args, options) =>
   succeeded(
     await deps.execute('git', ['-C', rootDir, ...args], options),
     `git ${args.join(' ')}`,

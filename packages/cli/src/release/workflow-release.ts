@@ -4,12 +4,10 @@ import { discoverWorkspace } from '#src/core/discovery.js';
 import type { ExecResult } from '#src/core/process.js';
 import { type HostedRepository, resolveHostedRepository } from '#src/core/repository.js';
 import {
-  type GithubReleaseDeps,
-  createGithubRelease,
-  listReleaseTags,
+  type ReleaseDeps,
   releaseNotes,
   resolveHeadSha,
-} from '#src/release/github-release.js';
+} from '#src/release/releases.js';
 import {
   type Git,
   type TreeEntry,
@@ -66,7 +64,7 @@ interface GitDataApi {
  */
 const checkoutRepository = 'repos/{owner}/{repo}';
 
-const gitDataApi = (deps: GithubReleaseDeps): GitDataApi => {
+const gitDataApi = (deps: ReleaseDeps): GitDataApi => {
   const request: GitDataApi['request'] = async (endpoint, body) => deps.execute(
     'gh',
     [
@@ -322,7 +320,7 @@ const releaseTarget = async (context: ReleaseContext): Promise<string> => {
  * Anyone able to create the tag could otherwise have any commit released
  * under the version.
  */
-export const executePublishWorkflows = async (deps: GithubReleaseDeps): Promise<void> => {
+export const executePublishWorkflows = async (deps: ReleaseDeps): Promise<void> => {
   const discovery = await discoverWorkspace({ capabilities, cwd: deps.cwd });
   const packageDir = path.join(discovery.rootDir, workflowsPackageDir);
   const pkg = discovery.packages.find(({ dir }) => dir === packageDir);
@@ -353,7 +351,7 @@ export const executePublishWorkflows = async (deps: GithubReleaseDeps): Promise<
     throw new Error(`${path.join(pkg.dir, 'package.json')}: missing "version" at HEAD`);
   }
   const tag = `v${version}`;
-  const released = await listReleaseTags(deps);
+  const released = await deps.host.releasedTags();
   if (released.has(tag)) {
     deps.logger.info(`release ${tag} already exists — skipping`);
 
@@ -364,7 +362,7 @@ export const executePublishWorkflows = async (deps: GithubReleaseDeps): Promise<
   const api = gitDataApi(deps);
   const target = await releaseTarget({ api, git, head, repository, tag, version });
 
-  const outcome = await createGithubRelease(deps, {
+  const outcome = await deps.host.create({
     notes: releaseNotes(pkg.dir, version) ?? tag,
     tag,
     target,

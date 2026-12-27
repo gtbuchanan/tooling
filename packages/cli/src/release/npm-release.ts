@@ -1,6 +1,6 @@
 import { discoverWorkspace } from '#src/core/discovery.js';
 import { readParsedManifest } from '#src/core/workspace.js';
-import { type GithubReleaseDeps, publishReleases } from '#src/release/github-release.js';
+import { type ReleaseDeps, publishReleases } from '#src/release/releases.js';
 import { capabilities } from '#src/toolchains/index.js';
 import { published } from '#src/toolchains/npm/capabilities.js';
 
@@ -14,7 +14,7 @@ import { published } from '#src/toolchains/npm/capabilities.js';
  * the whole release reproducible from a local `gtb publish`. No assets: the
  * npm registry hosts the artifact; the release is the tag + notes.
  */
-export const executePublishNpmReleases = async (deps: GithubReleaseDeps): Promise<void> => {
+export const executePublishNpmReleases = async (deps: ReleaseDeps): Promise<void> => {
   const discovery = await discoverWorkspace({ capabilities, cwd: deps.cwd });
   const packages = discovery.packages.filter(pkg => pkg.capabilities.has(published));
   if (packages.length === 0) {

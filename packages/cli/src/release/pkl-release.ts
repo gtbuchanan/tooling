@@ -2,10 +2,10 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { discoverWorkspace } from '#src/core/discovery.js';
 import {
-  type GithubReleaseDeps,
+  type ReleaseDeps,
   publishReleases,
   releaseTag,
-} from '#src/release/github-release.js';
+} from '#src/release/releases.js';
 import { capabilities } from '#src/toolchains/index.js';
 import { pklPackage } from '#src/toolchains/pkl/capabilities.js';
 import { pklPackDestination } from '#src/toolchains/pkl/pkl-pack.js';
@@ -54,7 +54,7 @@ export const planPklRelease = (
  * an unchanged version is a no-op. Designed to run in CD after `pack` has
  * produced the assets.
  */
-export const executePublishPkl = async (deps: GithubReleaseDeps): Promise<void> => {
+export const executePublishPkl = async (deps: ReleaseDeps): Promise<void> => {
   const discovery = await discoverWorkspace({ capabilities, cwd: deps.cwd });
   const packages = discovery.packages.filter(pkg => pkg.capabilities.has(pklPackage));
   if (packages.length === 0) {

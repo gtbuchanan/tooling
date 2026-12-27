@@ -17,7 +17,8 @@ import { type Logger, createLogger } from '#src/core/logger.js';
 import { ManifestSchema, unscopedName } from '#src/core/manifest.js';
 import type { ProbeResults } from '#src/core/probe.js';
 import { UnknownRecord } from '#src/core/schemas.js';
-import type { GithubReleaseDeps } from '#src/release/github-release.js';
+import { githubReleaseDeps } from '#src/release/github-release.js';
+import type { ReleaseDeps } from '#src/release/releases.js';
 import { capabilities, leaves } from '#src/toolchains/index.js';
 import { cargoWorkspace } from '#src/toolchains/rust/capabilities.js';
 import { type CargoMetadata, cargoMetadata } from '#src/toolchains/rust/metadata.js';
@@ -105,7 +106,7 @@ export interface GithubReleaseStubOptions {
  */
 export interface GithubReleaseStub {
   readonly createCalls: () => readonly StubCall[];
-  readonly deps: GithubReleaseDeps;
+  readonly deps: ReleaseDeps;
   readonly listCalls: () => readonly StubCall[];
   readonly sha: string;
 }
@@ -145,7 +146,7 @@ export const stubGithubReleaseDeps = (
 
   return {
     createCalls: byCommand('create'),
-    deps: {
+    deps: githubReleaseDeps({
       cwd: options.cwd ?? createTempDir(),
       execute: (command, args) => {
         calls.push({ args: [...args], command });
@@ -158,7 +159,7 @@ export const stubGithubReleaseDeps = (
         });
       },
       logger: options.logger ?? silentLogger,
-    },
+    }),
     listCalls: byCommand('list'),
     sha,
   };
