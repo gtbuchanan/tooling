@@ -1,10 +1,16 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "customManagers": [
+    /*
+     * ChristopherHX's gitea artifact forks publish branches, not tags, so the
+     * github-actions manager finds no version for '# v4'. git-refs resolves
+     * the branch itself, and its commits arrive as digest updates. Rules for
+     * it match depName, since its packageName is the repository URL.
+     */
     {
       "customType": "regex",
       "datasourceTemplate": "git-refs",
-      "description": "Track the head of the v4 branch of ChristopherHX's gitea artifact forks. They publish branches, not tags, so the github-actions manager finds no version for '# v4'; git-refs resolves the branch itself, so its commits arrive as digest updates",
+      "description": "Track the v4 branch of the gitea artifact forks",
       "managerFilePatterns": [
         "/^\\.github/actions/[^/]+-artifact/action\\.ya?ml$/"
       ],
@@ -18,15 +24,24 @@
     "github>gtbuchanan/tooling"
   ],
   "packageRules": [
+    /*
+     * vitest/valid-expect false-positives on expect.any in 1.6.21
+     * (vitest-dev/eslint-plugin-vitest#924, fixed in 1.6.22). Remove once
+     * 1.6.22 or later is adopted.
+     */
     {
       "allowedVersions": "!/^1\\.6\\.21$/",
-      "description": "Skip @vitest/eslint-plugin 1.6.21: vitest/valid-expect false-positives on expect.any (upstream vitest-dev/eslint-plugin-vitest#924, fixed in 1.6.22 via #925). Remove once >=1.6.22 is adopted.",
+      "description": "Skip @vitest/eslint-plugin 1.6.21",
       "matchPackageNames": [
         "@vitest/eslint-plugin"
       ]
     },
+    /*
+     * The reusables reference their own actions at @main so an edit takes
+     * effect on merge, and each workflows release pins them to its own tag.
+     */
     {
-      "description": "Leave this repo's own gtbuchanan/tooling action refs unpinned: the reusables reference them at @main so an edit takes effect on merge, and each workflows release pins them to its own tag",
+      "description": "Leave tooling's own action refs unpinned",
       "matchDepTypes": [
         "action",
         "workflow"
@@ -37,7 +52,7 @@
       "pinDigests": false
     },
     {
-      "description": "Hand ChristopherHX's gitea artifact forks to the git-refs customManager above, which can follow their v4 branch",
+      "description": "Hand the gitea artifact forks to the git-refs manager",
       "enabled": false,
       "matchDepNames": [
         "ChristopherHX/gitea-download-artifact",
@@ -47,8 +62,9 @@
         "github-actions"
       ]
     },
+    // git-refs reports no release timestamps, which the quarantine would hold.
     {
-      "description": "Clear the release-age quarantine for ChristopherHX's gitea artifact forks: git-refs reports no release timestamps, so the quarantine would hold their digest updates pending forever",
+      "description": "Clear the quarantine for the gitea artifact forks",
       "matchDatasources": [
         "git-refs"
       ],
@@ -58,8 +74,12 @@
       ],
       "minimumReleaseAge": "0 days"
     },
+    /*
+     * The newer branches fail against Forgejo 17.0.1 (see the upload-artifact
+     * and download-artifact actions), so moving to one needs testing there.
+     */
     {
-      "description": "Keep ChristopherHX's gitea artifact forks on their v4 branch: the newer branches fail against Forgejo 17.0.1 (see the upload-artifact and download-artifact actions), so moving to one needs testing on Forgejo first",
+      "description": "Keep the gitea artifact forks on their v4 branch",
       "enabled": false,
       "matchDatasources": [
         "git-refs"
