@@ -165,11 +165,8 @@ coverage, setupFiles, and mock reset.
 "../packages/hk-config/Defaults.pkl"` from `.config/hk.pkl`) because
   tooling can't `package://`-import its own unpublished release — the same
   own-repo-vs-consumer split as the `./` workflow refs below. A Renovate
-  `customManager` (in `default.json`) keeps the **hk** version in all
-  `.pkl` package URLs (`hk.pkl`, `packages/hk-config/HkPackage.pkl`) in
-  lockstep; its matchStrings (`download/v…`, `hk@…#`) are hk-specific and
-  don't touch hk-config's sync-managed `packageZipUrl` (a
-  `\(name)@\(version)` interpolation, not an hk-version URL).
+  custom manager in `default.json` keeps the hk version in the `.pkl`
+  package URLs in step with the mise tool.
 - **`PklProject` is author-owned; sync patches it.** A `PklProject`
   legitimately holds author content (`dependencies`, `evaluatorSettings`,
   package metadata), so the Pkl toolchain's plan does **not** generate
@@ -514,12 +511,8 @@ through `package.json` scripts backed by `gtb` leaf commands.
   pinned by commit, everywhere else, gated on `github.server_url`. Upstream
   treats any other server as GHES and refuses to run. The forks stay on
   v4: their newer branches fail against Forgejo 17.0.1 (see the comments
-  in the actions), so test on Forgejo before moving them. They publish branches rather than tags, so
-  `.github/renovate.json` hands them to a `git-refs` custom manager,
-  which proposes each new commit on the v4 branch and blocks the newer
-  branches as majors. Its rules match `depName`: the manager's
-  `packageName` is the repository URL, so `matchPackageNames` never
-  matches it.
+  in the actions), so test on Forgejo before moving them.
+  `.github/renovate.json` follows each new commit on their v4 branch.
 - **`cd.yml`** — The deploy phase: `version` then `publish` (npm trusted
   publishing via OIDC, `release` environment), gated on
   `hasChangesets == 'false'`. Run by `release.yml` as its `CD` job after CI
@@ -752,130 +745,15 @@ Composite actions:
 ### Renovate preset
 
 The repo ships a shareable Renovate config at `default.json` for
-consumer repos and uses it on itself via `.github/renovate.json`.
-Beyond `config:recommended`, the preset overrides these defaults:
+consumer repos and uses it on itself via `.github/renovate.json`. The
+reason for each option is a comment beside it: Renovate parses both files
+as JSONC, and `@gtbuchanan/eslint-config` lints them that way.
 
-- `:maintainLockFilesWeekly` — opens a "Lock file maintenance" PR each
-  Monday morning that re-resolves the whole lockfile. It is the only
-  way Renovate moves a transitive dependency in a pnpm lockfile:
-  `transitiveRemediation` covers npm's `package-lock.json` alone, so
-  without it a vulnerable transitive stays locked until its parent's
-  own update happens to re-resolve it. `config:recommended` leaves lock
-  file maintenance off.
-- `helpers:pinGitHubActionDigestsToSemver` — pins every action and
-  reusable-workflow ref to a commit with its version in a comment
-  (`owner/repo@<sha> # v1.2.3`). Renovate reads the version from the
-  comment, so its PRs still name the version and carry release notes. A
-  ref that names a branch can't be pinned to a version: Renovate pins
-  it as `<sha> # <branch>`. Tooling's
-  own `gtbuchanan/tooling/...@main` refs are exempted in
-  `.github/renovate.json` (see the `./` section above); consumers' refs
-  to tooling are pinned like any other, which is why the consumer
-  templates reference a release tag.
-- `ignorePaths` — adds mise's lockfile sidecars (`.mise/locks/`,
-  `.config/mise/locks/`) to `:ignoreModulesAndTests`'s list. Lockfile
-  version 3 keeps each `npm:`/`pipx:` tool's dependency graph there as
-  a `package.json` plus lockfile, which Renovate's npm manager would
-  otherwise bump as if they were ours; `mise lock` regenerates them when
-  the tool itself moves. The option is `mergeable: false`, so the
-  inherited entries are repeated rather than appended — drop one and it
-  silently stops being ignored.
-- `labels: ["dependencies"]` — tag every Renovate PR for filtering.
-- `minimumReleaseAge: "3 days"` — supply-chain quarantine on new
-  releases.
-- `minimumReleaseAgePackageManagerSync: true` — lets lock file
-  maintenance pass the quarantine (the reason is beside it in
-  `default.json`).
-- `osvVulnerabilityAlerts: true` — opt into OSV-based alerts, separate
-  from GitHub's GHSA feed.
-- `platformCommit: "enabled"` — force commits via GitHub App API so the
-  bot's commits show the verified checkmark.
-- `postUpdateOptions: ["pnpmDedupe"]` — run `pnpm dedupe` after each
-  update to keep the lockfile lean.
-- `pre-commit.enabled: true` — Renovate's pre-commit manager is off by
-  default; enable so `.pre-commit-config.yaml` hooks get bumped.
-- `rebaseWhen: "conflicted"` — fewer no-op CI runs at the cost of
-  staler PRs (default `"auto"` rebases on every base-branch move).
-- `semanticCommits: "disabled"` — overrides
-  `:semanticPrefixFixDepsChoreOthers` from `config:recommended` to
-  match this repo's sentence-case commit style.
-- `timezone: "America/Chicago"` — anchors the lock file maintenance
-  schedule and the `packageRules` throttle schedules.
-
-Plus `packageRules` throttles that cap fast-moving deps at bi-monthly
-(`1,15`) — currently `renovatebot/pre-commit-hooks` and the `renovate`
-CLI npm package (mise's `npm:renovate`, which drives hk's
-`renovate-config-validator` step). Such deps release multiple times per
-week, so without throttling we'd get a bump PR every few days. Each
-throttle clears `minimumReleaseAge` so the 3-day quarantine doesn't
-push a release past its schedule window.
-
-### Renovate group rules and internalChecksFilter
-
-Every `groupName` rule in the preset exists because one upstream
-release lands in two or more places that must move together — a mise
-tool plus a `.pkl` package URL, `packageManager` plus `[tools]`, a
-Postgres server image plus the `postgres-backup-local` sidecar whose
-`pg_dump` can't read a newer server. Each of those groups therefore
-sets `internalChecksFilter: "flexible"`, and dropping that field
-silently reintroduces the bug it fixes.
-
-Under the default `strict`, an update whose release is still inside
-`minimumReleaseAge` is marked pending, and Renovate then **drops the
-pending members from a branch that has any non-pending member** rather
-than holding the branch (`workers/repository/updates/generate.js`: "Branch
-is not pending, removing pending upgrades"). A group whose members age
-out at different rates therefore ships half of itself — precisely the
-broken intermediate state the group was added to prevent. Docker
-official images make this the common case, not the edge case: `postgres`
-is rebuilt every few days, so its tag is almost always inside the
-quarantine, while the sidecar's tag is not.
-
-`flexible` keeps `minimumReleaseAge` working as a selection rule while
-stopping it from blocking the branch. Renovate still walks candidates
-newest-first and takes the newest one that has aged out; only when every
-candidate is still pending does it fall back to the highest pending
-candidate, and only `strict` flags that fallback as pending
-(`process/lookup/filter-checks.js` sets `pendingChecks` under `strict`
-alone). The quarantine therefore keeps its full effect wherever a dep
-has an older eligible version to fall back to.
-
-It stops applying in practice only in the degenerate case — a rolling
-Docker tag such as `postgres:18`, whose bucket holds exactly one
-candidate (`separateMultipleMajor` is off, so only the newest major is
-offered, and the datasource versions tags rather than digests) and whose
-release timestamp resets on every rebuild. There is nothing older to
-fall back to, so the fallback is the only path. Accepting that for these
-deps is the trade that keeps a coupled pair in one PR.
-
-A `customManagers` regex entry keeps the hk version embedded in the
-`amends`/`import` package URLs of every `.pkl` file (`hk.pkl`,
-`packages/hk-config/HkPackage.pkl`) in lockstep with the hk release.
-Renovate's mise manager bumps `mise.toml`, but the pkl URLs are a second
-copy of the version it can't track natively. Its matchStrings are
-hk-specific (`download/v…`, `hk@…#`), so they ignore the generated
-`hk-config@…` URLs in `PklProject` (whose version is owned by `gtb sync`,
-not Renovate). A second entry does the same for consumer imports of
-`@gtbuchanan/hk-config`: it tracks this repo's `hk-config@<version>`
-release tags (via `extractVersionTemplate`) and bumps the `hk-config@…`
-package URLs in consumer `.pkl` files. Tooling itself is unaffected —
-it imports `Defaults.pkl` by relative path, and `PklProject` neither
-matches the `.pkl` file pattern nor contains a literal version (its
-`packageZipUrl` is an interpolation).
-
-`hk-config` is grouped with `hk` by a `packageRule`, so a consumer with
-both pending gets one branch instead of two. The two are mutually
-coupled — the preset is written against a specific hk
-`Config`/`Builtins` version, and a consumer's `hk.pkl` pins hk twice (the
-`amends` URL and the mise binary) — so either bump landing alone can
-break the other direction, and both edit `hk.pkl`, so the second PR
-always has to rebase. The rule matches `depName` (`hk-config`, as emitted
-by the customManager) rather than `matchSourceUrls`, because the same
-source URL also covers `@gtbuchanan/cli`, which does not belong in the hk
-group. Grouping doesn't _enforce_ a compatible pair — Renovate still
-picks each dep's own latest — it removes the broken intermediate states
-and lets one CI run validate the real combination. It's inert in tooling
-itself, which has no `hk-config` dep to bump.
+Every `groupName` rule in the preset sets `internalChecksFilter:
+"flexible"`, and a new one needs it too. Without it, Renovate ships the
+members of a group that have cleared `minimumReleaseAge` and drops the
+rest, which is the broken half-update the group exists to prevent. The
+comment on `packageRules` in `default.json` has the detail.
 
 ### Turbo cache miss on workspace edits
 

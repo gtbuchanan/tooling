@@ -1,11 +1,17 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "customManagers": [
+    /*
+     * The mise manager bumps hk in mise.toml, but the amends and import
+     * package URLs in .pkl files hold a second copy of the version. The match
+     * strings are hk's own, so they skip the hk-config@ URL a PklProject
+     * interpolates, whose version gtb sync owns.
+     */
     {
       "customType": "regex",
       "datasourceTemplate": "github-releases",
       "depNameTemplate": "jdx/hk",
-      "description": "Keep the hk version embedded in .pkl package URLs in sync with the hk release (Renovate's mise manager bumps mise.toml, but not the pkl URLs)",
+      "description": "Sync hk in .pkl package URLs",
       "extractVersionTemplate": "^v?(?<version>.+)$",
       "managerFilePatterns": [
         "/\\.pkl$/"
@@ -16,11 +22,15 @@
       ],
       "versioningTemplate": "semver"
     },
+    /*
+     * Follows this repository's hk-config@<version> release tags. It fires
+     * only in consumers: tooling imports Defaults.pkl by relative path.
+     */
     {
       "customType": "regex",
       "datasourceTemplate": "github-releases",
       "depNameTemplate": "hk-config",
-      "description": "Keep the hk-config version embedded in consumer .pkl package URLs in sync with the hk-config@<version> GitHub release (tooling itself imports Defaults.pkl by relative path, so this only fires in consumer repos)",
+      "description": "Sync hk-config in consumer .pkl package URLs",
       "extractVersionTemplate": "^hk-config@(?<version>.+)$",
       "managerFilePatterns": [
         "/\\.pkl$/"
@@ -32,11 +42,17 @@
       "packageNameTemplate": "gtbuchanan/tooling",
       "versioningTemplate": "semver"
     },
+    /*
+     * The github-actions manager bumps runs-on but can't read the JSON list
+     * ci.yml's os input takes. The first match string finds a caller's os
+     * value or the input's default, so a double-quoted runs-on elsewhere stays
+     * that manager's.
+     */
     {
       "customType": "regex",
       "datasourceTemplate": "github-runners",
       "depTypeTemplate": "github-runner",
-      "description": "Keep the runner labels in ci.yml's os input up to date, as the github-actions manager does for runs-on, which it reads but not the JSON list a with: input takes. The first match string finds a caller's os value or the input's default in tooling's ci.yml, so a double-quoted runs-on elsewhere stays the github-actions manager's",
+      "description": "Track the runner labels in ci.yml's os input",
       "managerFilePatterns": [
         "/(^|/)\\.(forgejo|gitea|github)/workflows/[^/]+\\.ya?ml$/"
       ],
@@ -51,11 +67,24 @@
   "description": [
     "Shared Renovate config for @gtbuchanan repositories"
   ],
+  /*
+   * :maintainLockFilesWeekly is the only way Renovate moves a transitive
+   * dependency in a pnpm lockfile, since transitiveRemediation covers npm's
+   * package-lock.json alone. helpers:pinGitHubActionDigestsToSemver pins each
+   * action and reusable-workflow ref to a commit with its version in a
+   * comment, which Renovate reads to name the version in its pull requests.
+   */
   "extends": [
     ":maintainLockFilesWeekly",
     "config:recommended",
     "helpers:pinGitHubActionDigestsToSemver"
   ],
+  /*
+   * Adds mise's lockfile sidecars, where each npm: and pipx: tool's dependency
+   * graph is committed and Renovate's npm manager would otherwise bump it as
+   * ours. The option is mergeable: false, so :ignoreModulesAndTests's entries
+   * are repeated, and dropping one stops it being ignored.
+   */
   "ignorePaths": [
     "**/__fixtures__/**",
     "**/__tests__/**",
@@ -82,6 +111,14 @@
    */
   "minimumReleaseAgePackageManagerSync": true,
   "osvVulnerabilityAlerts": true,
+  /*
+   * Each group exists because one upstream release lands in places that must
+   * move together, and each sets internalChecksFilter: flexible. Under the
+   * default strict, Renovate drops the members still inside minimumReleaseAge
+   * from a branch with any aged-out member, shipping half the group. flexible
+   * still takes the newest aged-out candidate, and falls back to a pending one
+   * only when none has aged out, as with a rolling Docker tag.
+   */
   "packageRules": [
     {
       "description": "Group arbitre updates (mise tool + .chezmoidata version comment share one jdx/arbitre release)",
@@ -99,8 +136,14 @@
         "https://github.com/jdx/hk"
       ]
     },
+    /*
+     * The preset is built against one hk version's Config and Builtins, so a
+     * consumer's amends pin and hk-config import move together. Matched by the
+     * depName the custom manager emits: the source URL also covers
+     * @gtbuchanan/cli, which stays out of the group.
+     */
     {
-      "description": "Fold hk-config into the hk group — the preset is built against a specific hk Config/Builtins version, so the amends pin and the hk-config import must move together or both intermediate states break. Matched by depName (emitted by the hk-config customManager above), not by source URL: gtbuchanan/tooling also publishes @gtbuchanan/cli, which must stay out of this group",
+      "description": "Fold hk-config into the hk group",
       "groupName": "hk",
       "internalChecksFilter": "flexible",
       "matchDatasources": [
@@ -126,8 +169,13 @@
         "https://github.com/pnpm/pnpm"
       ]
     },
+    /*
+     * A postgres-backup-local sidecar pins the server's major, and its pg_dump
+     * can't read a newer server. Matched by depName: the official image has no
+     * org.opencontainers.image.source label to give Renovate a source URL.
+     */
     {
-      "description": "Group Postgres updates — the server image and a postgres-backup-local dump sidecar pin the same major, and pg_dump can't read a newer server, so either bump landing alone breaks dumps. Matched by depName, not source URL: the official postgres image carries no org.opencontainers.image.source label, so Renovate has no sourceUrl to match on",
+      "description": "Group Postgres updates",
       "groupName": "postgres",
       "internalChecksFilter": "flexible",
       "matchDatasources": [
@@ -173,6 +221,11 @@
         "https://github.com/max-sixty/worktrunk"
       ]
     },
+    /*
+     * The throttled packages release several times a week. Each throttle clears
+     * minimumReleaseAge, so the quarantine can't push a release past its
+     * schedule window.
+     */
     {
       "description": "Restrict noisy pre-commit hook updates to bi-monthly",
       "matchSourceUrls": [
@@ -206,6 +259,7 @@
       "minimumReleaseAge": "0 days"
     }
   ],
+  // Commits through the GitHub API, so the bot's commits show as verified.
   "platformCommit": "enabled",
   "postUpdateOptions": [
     "pnpmDedupe"
@@ -213,7 +267,10 @@
   "pre-commit": {
     "enabled": true
   },
+  // Fewer no-op CI runs than the default auto, at the cost of staler PRs.
   "rebaseWhen": "conflicted",
+  // Sentence-case subjects, over config:recommended's semantic prefixes.
   "semanticCommits": "disabled",
+  // Anchors lock file maintenance's and the throttles' schedules.
   "timezone": "America/Chicago"
 }
