@@ -22,6 +22,18 @@ export interface HostedRepository {
   readonly project: string;
 }
 
+/*
+ * A URL with no owner, such as a gist's, parses as a host but names no
+ * repository, so it counts as no URL at all.
+ */
+const parseHostedRepository = (url = ''): HostedRepository | undefined => {
+  const info = hostedGitInfo.fromUrl(url);
+
+  return info === undefined || info.user === null
+    ? undefined
+    : { domain: info.domain, owner: info.user, project: info.project };
+};
+
 /**
  * Resolves the repository from the root manifest's `homepage` or
  * `repository.url`, parsing the URL with `hosted-git-info` so every Git URL
@@ -29,13 +41,13 @@ export interface HostedRepository {
  */
 export const resolveHostedRepository = (rootDir: string): HostedRepository => {
   const root = v.parse(RootManifestSchema, readManifest(rootDir));
-  const info = hostedGitInfo.fromUrl(root.homepage ?? '') ??
-    hostedGitInfo.fromUrl(root.repository?.url ?? '');
-  if (info === undefined) {
+  const repository = parseHostedRepository(root.homepage) ??
+    parseHostedRepository(root.repository?.url);
+  if (repository === undefined) {
     throw new Error(
       `${path.join(rootDir, 'package.json')}: set homepage or repository.url`,
     );
   }
 
-  return { domain: info.domain, owner: info.user, project: info.project };
+  return repository;
 };
