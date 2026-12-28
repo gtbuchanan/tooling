@@ -16,6 +16,16 @@ import type { PluginFactory } from '../index.ts';
  */
 const jsonRules: Linter.RulesRecord = { ...json.configs.recommended.rules };
 
+/*
+ * Renovate parses its `.json` config files and presets as JSONC.
+ * `default.json` is the root preset `github>owner/repo` resolves to.
+ */
+const renovateConfigFiles = [
+  '**/.renovaterc.json',
+  '**/renovate.json',
+  'default.json',
+];
+
 /**
  * JSON and JSONC linting configs.
  */
@@ -28,7 +38,7 @@ const plugin: PluginFactory = () => [
     rules: jsonRules,
   },
   {
-    files: ['**/*.jsonc', '**/tsconfig.json', '**/tsconfig.*.json'],
+    files: ['**/*.jsonc', '**/tsconfig.json', '**/tsconfig.*.json', ...renovateConfigFiles],
     language: 'json/jsonc',
     plugins: { json },
     rules: jsonRules,
