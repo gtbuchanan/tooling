@@ -783,6 +783,9 @@ Beyond `config:recommended`, the preset overrides these defaults:
 - `labels: ["dependencies"]` — tag every Renovate PR for filtering.
 - `minimumReleaseAge: "3 days"` — supply-chain quarantine on new
   releases.
+- `minimumReleaseAgePackageManagerSync: true` — lets lock file
+  maintenance pass the quarantine (the reason is beside it in
+  `default.json`).
 - `osvVulnerabilityAlerts: true` — opt into OSV-based alerts, separate
   from GitHub's GHSA feed.
 - `platformCommit: "enabled"` — force commits via GitHub App API so the

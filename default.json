@@ -72,6 +72,15 @@
     "dependencies"
   ],
   "minimumReleaseAge": "3 days",
+  /*
+   * Lock file maintenance has no release timestamp, and Renovate holds any
+   * update without one under the default timestamp-required behaviour, so its
+   * renovate/stability-days check would stay pending for good. This
+   * experimental flag lets it through wherever the package manager enforces
+   * the quarantine itself, and passes the quarantine to the package manager,
+   * so pnpm applies it to transitive dependencies too.
+   */
+  "minimumReleaseAgePackageManagerSync": true,
   "osvVulnerabilityAlerts": true,
   "packageRules": [
     {
