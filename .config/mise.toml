@@ -27,6 +27,6 @@ pkl = "0.33.2"
 pnpm = "12.30.1"
 # cargo-llvm-cov reads coverage with rustup's llvm-tools-preview, which only a
 # rustup-managed toolchain can add.
-rust = { components = "llvm-tools-preview", version = "1.100.1" }
+rust = { components = "llvm-tools-preview", version = "1.101.0" }
 shellcheck = "0.12.0"
 shfmt = "3.15.0"
