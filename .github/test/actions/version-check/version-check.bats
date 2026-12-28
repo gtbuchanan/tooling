@@ -278,6 +278,15 @@ run_check() {
   assert_line 'OK  npm:left-pad@1.0.0 (transitive, skipped)'
 }
 
+@test "skips a dependency only a mise npm tool's lockfile declares" {
+  added npm left-pad 1.0.0
+  changed .config/mise/locks/npm-tool/1.0.0~0123abcd/aube-lock.yaml "'left-pad@1.0.0':"
+  npm_versions left-pad "1.2.0@$OLD"
+  run_check
+  assert_success
+  assert_line 'OK  npm:left-pad@1.0.0 (transitive, skipped)'
+}
+
 @test "skips manifest specifiers" {
   added npm left-pad catalog:
   added npm right-pad workspace:^

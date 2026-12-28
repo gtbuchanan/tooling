@@ -38,8 +38,9 @@ echo "Checking $count newly-added dependencies..."
 # restrict the staleness check to deps the PR actually declares:
 # those whose name appears on an added line of a changed file
 # that is not a dependency lockfile (package.json, requirements,
-# pnpm catalog, workflow `uses:`, ...).
-lockfile_re='(^|/)(Cargo\\.lock|Gemfile\\.lock|bun\\.lockb?|composer\\.lock|go\\.sum|npm-shrinkwrap\\.json|package-lock\\.json|packages\\.lock\\.json|pnpm-lock\\.yaml|poetry\\.lock|yarn\\.lock)$'
+# pnpm catalog, workflow `uses:`, ...). aube-lock.yaml is the lockfile
+# mise commits beside each npm: tool under .config/mise/locks/.
+lockfile_re='(^|/)(Cargo\\.lock|Gemfile\\.lock|aube-lock\\.yaml|bun\\.lockb?|composer\\.lock|go\\.sum|npm-shrinkwrap\\.json|package-lock\\.json|packages\\.lock\\.json|pnpm-lock\\.yaml|poetry\\.lock|yarn\\.lock)$'
 manifest_adds=$(
   gh api --paginate \
     "/repos/${GITHUB_REPOSITORY}/compare/${BASE_SHA}...${HEAD_SHA}" \
