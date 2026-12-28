@@ -44,6 +44,8 @@ allow-licenses:
   - CC0-1.0
   - ISC
   - MIT
-  # BSD-class permissive (CPython's license).
+  # BSD-class permissive: CPython's license, and the PSF part of it alone,
+  # which argparse 3 declares.
+  - PSF-2.0
   - Python-2.0
   - Unlicense
