@@ -11,6 +11,10 @@ jobs:
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # `gtb hk` fetches the base ref the shallow checkout lacks, which a
+          # private repository refuses without the token.
+          persist-credentials: true
 
       - uses: gtbuchanan/tooling/.github/actions/mise-setup@main
 

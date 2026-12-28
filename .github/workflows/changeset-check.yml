@@ -13,6 +13,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
+          persist-credentials: false
 
       # `HEAD^1` is the base only when HEAD is a `pull_request` event's
       # `refs/pull/N/merge`. A `ref:` override checking out the PR head makes
