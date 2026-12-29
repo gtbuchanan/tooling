@@ -16,6 +16,7 @@ import "GtbCli.pkl"
 import "HkPackage.pkl"
 import "Hygiene.pkl"
 import "Renovate.pkl"
+import "Rust.pkl"
 import "Shell.pkl"
 import "Workflows.pkl"
 
@@ -23,11 +24,13 @@ import "Workflows.pkl"
 /// adopt the whole preset in one line, then add only repo-specific steps (e.g.
 /// eslint). Every step is glob/type-gated, so the ones a repo doesn't need are
 /// inert (pruned, their tool never resolved): a shell-free repo pays nothing
-/// for the shell steps. `renovate-preset` (targeting `default.json`) is
-/// intentionally omitted — it's specific to preset-authoring repos.
+/// for the shell steps, nor a Rust-free one for `cargo-fmt`. `renovate-preset`
+/// (targeting `default.json`) is intentionally omitted — it's specific to
+/// preset-authoring repos.
 recommended: Mapping<String, HkPackage.Step> = new {
   ...Hygiene.fileHygiene
   ["arbitre"] = Workflows.arbitre
+  ["cargo-fmt"] = Rust.cargoFmt
   ["forbid-submodules"] = Hygiene.forbidSubmodules
   ["illegal-windows-names"] = Hygiene.illegalWindowsNames
   ["renovate-config"] = Renovate.renovateConfig

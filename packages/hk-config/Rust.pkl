@@ -1,0 +1,12 @@
+/// Formats Rust sources.
+module gtbuchanan.hk.Rust
+
+import "Exclude.pkl"
+import "HkPackage.pkl"
+
+/// `cargo fmt` over each changed file's crate, found from the nearest
+/// `Cargo.toml`. Needs cargo and rustfmt on PATH (mise `rust`). Clippy stays
+/// out of the hook: it needs the whole workspace, so turbo's `check` runs it.
+cargoFmt: HkPackage.Step = (HkPackage.builtins.cargo_fmt) {
+  exclude = Exclude.defaultExclude
+}

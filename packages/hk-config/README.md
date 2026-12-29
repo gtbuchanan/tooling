@@ -58,13 +58,14 @@ and no module re-exports another's:
 | `HkPackage.pkl` | the hk package's types and `builtins`                                                     |
 | `Hygiene.pkl`   | `fileHygiene`, `forbidSubmodules`, `illegalWindowsNames`                                  |
 | `Renovate.pkl`  | `renovateConfig`                                                                          |
+| `Rust.pkl`      | `cargoFmt`                                                                                |
 | `Shell.pkl`     | `shellcheck`, `shfmt`, `shell`                                                            |
 | `Workflows.pkl` | `arbitre`, `arbitreWith(profile)`                                                         |
 
 - `recommended` — file hygiene, `forbid-submodules`, `illegal-windows-names`,
-  `renovate-config`,
-  `arbitre` and the shell pair. Every step is glob- or type-gated, so the
-  ones a repository doesn't need never run.
+  `renovate-config`, `arbitre`, `cargo-fmt` and the shell pair. Every step is
+  glob- or type-gated, so the ones a repository doesn't need never run.
+  `cargo-fmt` needs cargo and rustfmt on PATH wherever Rust files change.
 - `hooksFor(steps)` — the `pre-commit` / `pre-push` / `check` / `fix` hooks.
   `pre-commit` and `fix` run `steps`; `pre-commit` also stashes unstaged
   changes and adds the `no-commit-to-branch` guard. `pre-push` runs

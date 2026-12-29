@@ -120,6 +120,9 @@ coverage, setupFiles, and mock reset.
     repository's exemptions are in `.github/arbitre.yaml`.
   - `forbid-submodules` — `Hygiene.forbidSubmodules`, a per-OS gitlink
     guard (no builtin)
+  - `cargo-fmt` — `Rust.cargoFmt` (via `recommended`), `cargo fmt` over
+    each changed file's crate. Clippy needs the whole workspace, so turbo's
+    `check` runs it instead
   - `shellcheck` / `shfmt` — from `Shell.shell` (via `recommended`),
     binaries via mise `aqua:koalaman/shellcheck` and `aqua:mvdan/sh`. Select
     shell sources by content type (extension and shebang), so the extensionless
@@ -143,7 +146,7 @@ coverage, setupFiles, and mock reset.
     keeps it off the commit path
 - **`@gtbuchanan/hk-config` preset** (`packages/hk-config/`). Each step
   lives in a module of its own, one per tool (`Hygiene`, `Shell`,
-  `Workflows`, `Renovate`, `Eslint`, `Codecov`, `GtbCli`), with the exclude patterns in `Exclude`
+  `Workflows`, `Renovate`, `Rust`, `Eslint`, `Codecov`, `GtbCli`), with the exclude patterns in `Exclude`
   and the one hk import in `HkPackage`. `Defaults.pkl` holds only the
   compositions: the `recommended` step mapping (every step glob/type-gated,
   so inapplicable ones are inert), `gtbCliSteps(prefix)` (kept out of
