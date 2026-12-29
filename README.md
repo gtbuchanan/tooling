@@ -1,10 +1,11 @@
 # @gtbuchanan/tooling
 
-Shared build configuration monorepo for JavaScript/TypeScript projects.
+Shared build tooling for JavaScript, TypeScript, and Rust projects.
 
 ## Packages
 
-[`packages/`](packages/README.md) lists the pnpm workspace packages.
+[`packages/`](packages/README.md) lists the pnpm workspace packages, and
+[`crates/`](crates/README.md) the Cargo workspace crates.
 
 ## Reusable Workflows
 

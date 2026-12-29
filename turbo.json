@@ -1,6 +1,10 @@
 {
   "$schema": "https://turbo.build/schema.json",
   "agentGuidance": false,
+  "futureFlags": {
+    "experimentalCargoWorkspaces": true,
+    "experimentalTaskCommand": true
+  },
   "globalDependencies": [
     ".config/mise.lock",
     ".config/mise.toml",
@@ -98,11 +102,13 @@
       ]
     },
     "check": {
+      "cache": true,
       "dependsOn": [
         "typecheck",
         "lint",
         "test:bats:fast",
-        "test:vitest:fast"
+        "test:vitest:fast",
+        "test"
       ]
     },
     "compile": {
@@ -148,7 +154,8 @@
     },
     "coverage:merge": {
       "dependsOn": [
-        "coverage:vitest:merge"
+        "coverage:vitest:merge",
+        "test"
       ]
     },
     "coverage:vitest:merge": {
@@ -163,7 +170,45 @@
         "dist/coverage/vitest/merged/**"
       ]
     },
+    "gtbuchanan-test-utils#build": {
+      "cache": true,
+      "command": [
+        "cargo",
+        "build",
+        "--release",
+        "--locked",
+        "--package=gtbuchanan-test-utils"
+      ],
+      "dependsOn": [
+        "check",
+        "compile",
+        "pack",
+        "test:slow",
+        "test:e2e"
+      ],
+      "outputs": [
+        "$TURBO_ROOT$/dist/target/release/test-stub",
+        "$TURBO_ROOT$/dist/target/release/test-stub.exe"
+      ]
+    },
+    "gtbuchanan-test-utils#lint": {
+      "cache": true,
+      "command": [
+        "cargo",
+        "clippy",
+        "--package=gtbuchanan-test-utils",
+        "--locked",
+        "--all-targets",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "dependsOn": [
+        "lint:eslint"
+      ]
+    },
     "lint": {
+      "cache": true,
       "dependsOn": [
         "lint:eslint"
       ]
@@ -191,8 +236,12 @@
     "pack": {
       "dependsOn": [
         "pack:npm",
-        "pack:pkl"
+        "pack:pkl",
+        "pack:cargo"
       ]
+    },
+    "pack:cargo": {
+      "cache": true
     },
     "pack:npm": {
       "dependsOn": [
@@ -226,6 +275,9 @@
       "outputs": [
         "dist/packages/pkl/**"
       ]
+    },
+    "test": {
+      "cache": true
     },
     "test:bats:fast": {
       "dependsOn": [
@@ -294,6 +346,58 @@
       "outputs": [
         "dist/coverage/vitest/slow/**",
         "dist/test-results/vitest/merge/blob-slow.json"
+      ]
+    },
+    "tooling-crates#check": {
+      "cache": true,
+      "dependsOn": [
+        "lint",
+        "test"
+      ]
+    },
+    "tooling-crates#coverage:codecov:upload": {
+      "cache": false,
+      "command": [
+        "pnpm",
+        "run",
+        "gtb",
+        "task",
+        "coverage:codecov:upload",
+        "--package",
+        "tooling-crates",
+        "--report",
+        "dist/coverage/cargo/lcov.info"
+      ],
+      "env": [
+        "CI",
+        "CODECOV_TOKEN"
+      ]
+    },
+    "tooling-crates#lint": {
+      "cache": true,
+      "command": [
+        "cargo",
+        "clippy",
+        "--workspace",
+        "--locked",
+        "--all-targets",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "dependsOn": []
+    },
+    "tooling-crates#test": {
+      "cache": true,
+      "command": [
+        "pnpm",
+        "run",
+        "gtb",
+        "task",
+        "test:cargo"
+      ],
+      "outputs": [
+        "dist/coverage/cargo/**"
       ]
     },
     "transit": {

@@ -1,13 +1,16 @@
 # @gtbuchanan/tooling
 
 Shared build configuration monorepo. Individual packages for ESLint,
-TypeScript, Vitest configuration, and a shared build CLI.
+TypeScript, Vitest configuration, and a shared build CLI, plus a Cargo
+workspace of Rust test fixtures.
 
 ## Structure
 
 ```text
 README.md              — Consumer-facing documentation
 default.json           — Shareable Renovate preset (consumed via `github>gtbuchanan/tooling`; Renovate reads presets from the root only)
+.cargo/config.toml     — Cargo's target dir under the ignored dist/, and Cargo's own warnings denied
+Cargo.toml             — Root Cargo workspace over crates/*, named for turbo in [workspace.metadata]
 .config/               — Tool config that would otherwise sit at the root, for tools that search .config/
   hk.pkl               — hk pre-commit hook config (Pkl); imports ../packages/hk-config/Defaults.pkl
   mise.lock            — Per-platform binary checksums + download URLs (lockfile v3)
@@ -37,6 +40,9 @@ default.json           — Shareable Renovate preset (consumed via `github>gtbuc
     pr.yml                 — Pipeline (PR): ci + changeset + deps + pre-commit
     pre-commit.yml         — Reusable: run hk hooks
     release.yml            — Pipeline (push): CI gate + CD
+crates/
+  README.md                     — The crate table, linked from the root README
+  test-utils/                   — gtbuchanan-test-utils (Sandbox + native command stubs; the Rust counterpart of test-utils below)
 packages/
   README.md                     — The package table, linked from the root README
   cli/                          — @gtbuchanan/cli (gtb build CLI for consumers)
@@ -894,8 +900,9 @@ in IDE / `--max-warnings=0` in CI, `--` reason suffix on suppressions,
 JSDoc on exports, two-plugin Markdown lint split) live in the
 `gtb-eslint-config` skill. Repo-local conventions:
 
-- When adding or removing a package, update the table in
-  `packages/README.md` and the structure tree above.
+- When adding or removing a package or crate, update the table in the
+  README of its directory (`packages/README.md` or `crates/README.md`) and
+  the structure tree above.
 - Assert a command's exit with `expect(result).toSucceed()`, or
   `.not.toSucceed()` for one expected to fail. Its failure message carries
   the exit code, stdout and stderr, where `toMatchObject({ exitCode: 0 })`
