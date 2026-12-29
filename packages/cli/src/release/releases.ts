@@ -86,12 +86,18 @@ export interface ReleaseHost {
  * about it proves a dead run of this channel made it. Deleting one loses
  * nothing for the same reason: this run recreates everything it held.
  */
+/**
+ * Whether a tag's releases include a published one, which leaves it released.
+ */
+export const isReleased = (existing: readonly ExistingRelease[]): boolean =>
+  existing.some(({ kind }) => kind === 'published');
+
 export const releaseOne = async (
   { host, logger }: Pick<ReleaseDeps, 'host' | 'logger'>,
   existing: readonly ExistingRelease[],
   plan: ReleasePlan,
 ): Promise<ReleaseOutcome> => {
-  if (existing.some(({ kind }) => kind === 'published')) {
+  if (isReleased(existing)) {
     return 'exists';
   }
   for (const release of existing) {
@@ -219,14 +225,17 @@ const skipMessage = (tag: string): string => `release ${tag} already exists — 
  * One package's failure does not strand the rest: each is attempted, and the
  * failures are re-thrown together at the end. The packages are independent
  * releases, so stopping at the first would leave an arbitrary suffix of them
- * unreleased for a reason that had nothing to do with them.
+ * unreleased for a reason that had nothing to do with them. A channel that
+ * read the listing to prepare its packages passes it as `read`, so the run
+ * still reads one.
  */
 export const publishReleases = async (
   deps: ReleaseDeps,
   packages: readonly PendingRelease[],
   isMonorepo: boolean,
+  read?: ReleaseListing,
 ): Promise<void> => {
-  const listing = await deps.host.list();
+  const listing = read ?? await deps.host.list();
   const target = await resolveHeadSha(deps);
   const failures: Error[] = [];
   for (const { assets, dir, name, version } of packages) {

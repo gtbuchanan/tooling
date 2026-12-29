@@ -14,6 +14,11 @@ import {
 } from '#test/helpers.js';
 
 export interface MetadataPackage {
+  /**
+   * The crate's `[package.metadata.gtb.binaries]` table, which also gives
+   * it a binary target of its own name; absent for none.
+   */
+  readonly binaries?: unknown;
   readonly name: string;
   /**
    * The crate's registries: absent for unrestricted, `[]` for
@@ -32,7 +37,7 @@ export interface MetadataOptions {
 export const defaultRoot = '/fake/root';
 
 /* eslint-disable-next-line unicorn/no-null --
-   cargo metadata reports an unrestricted crate's publish as null */
+   cargo metadata reports an unrestricted publish and absent metadata as null */
 const unrestricted = null;
 
 const packageId = (root: string, { name, version = '0.1.0' }: MetadataPackage): string =>
@@ -46,9 +51,10 @@ export const metadataOutput = (
     packages: [...members, ...others].map(pkg => ({
       id: packageId(root, pkg),
       manifest_path: path.join(root, 'crates', pkg.name, 'Cargo.toml'),
+      metadata: pkg.binaries === undefined ? unrestricted : { gtb: { binaries: pkg.binaries } },
       name: pkg.name,
       publish: pkg.publish ?? unrestricted,
-      targets: [],
+      targets: pkg.binaries === undefined ? [] : [{ kind: ['bin'], name: pkg.name }],
       version: pkg.version ?? '0.1.0',
     })),
     target_directory: path.join(root, 'target'),
@@ -83,6 +89,8 @@ export interface CrateStubOptions {
    * after them succeed.
    */
   readonly publishFailures?: readonly string[];
+  // Tags with a published release before the run starts
+  readonly released?: readonly string[];
   // Crates `pack` left no archive for
   readonly unpacked?: readonly string[];
 }
@@ -167,6 +175,7 @@ export const stubCrateDeps = (root: string, options: CrateStubOptions): CrateStu
   const github = stubReleaseDeps({
     cwd: root,
     ...(options.logger !== undefined && { logger: options.logger }),
+    ...(options.released !== undefined && { published: options.released }),
   });
   const cargoCalls: StubCall[] = [];
   const fetched: string[] = [];

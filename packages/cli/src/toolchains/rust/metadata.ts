@@ -214,6 +214,9 @@ const crateOf = (pkg: Package): Crate => {
   };
 };
 
+// What a cargo run can report, which it never does as absent
+type CargoRead = Exclude<CargoMetadata, { kind: 'absent' }>;
+
 const parseJson = (text: string): unknown => {
   try {
     return JSON.parse(text);
@@ -222,7 +225,7 @@ const parseJson = (text: string): unknown => {
   }
 };
 
-const unreadable: CargoMetadata = {
+const unreadable: CargoRead = {
   kind: 'failed',
   message: 'cargo metadata printed output gtb cannot read',
 };
@@ -232,7 +235,7 @@ const unreadable: CargoMetadata = {
  * workspace's own. The crates are sorted by name so the overrides they feed
  * don't churn with cargo's order.
  */
-const readCrates = (stdout: string): CargoMetadata => {
+const readCrates = (stdout: string): CargoRead => {
   const result = v.safeParse(MetadataOutputSchema, parseJson(stdout));
   if (!result.success) {
     return unreadable;
@@ -251,7 +254,7 @@ const readCrates = (stdout: string): CargoMetadata => {
 /**
  * What a `cargo metadata` run says about the workspace.
  */
-export const interpretCargoMetadata = (run: CargoRun): CargoMetadata => {
+export const interpretCargoMetadata = (run: CargoRun): CargoRead => {
   if (run.kind === 'unspawned') {
     return { kind: 'failed', message: `cargo metadata could not run: ${run.message}` };
   }

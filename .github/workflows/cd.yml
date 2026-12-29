@@ -29,6 +29,24 @@ jobs:
       # skips install on a pack cache hit.
       - uses: gtbuchanan/tooling/.github/actions/pnpm-tasks@main
 
+      # Each CI Build leg archived its crates' binaries for its own target.
+      # They're restored over the ones pack just built for this runner's, so
+      # the releases carry the binaries CI tested. Each artifact restores into
+      # a directory of its own, so the archives are copied out flat.
+      - uses: gtbuchanan/tooling/.github/actions/download-artifact@main
+        with:
+          path: ${{ runner.temp }}/binaries
+          pattern: binaries-*
+
+      - env:
+          DOWNLOADED: ${{ runner.temp }}/binaries
+        name: Gather binary archives
+        run: |
+          [ -d "$DOWNLOADED" ] || exit 0
+          mkdir -p dist/packages/binaries
+          find "$DOWNLOADED" -type f -exec cp {} dist/packages/binaries/ \;
+        shell: bash
+
       # Releases are cut as the GitHub App rather than with the job token, for
       # two reasons. The workflows release commits a tree whose
       # `.github/workflows/` differs from HEAD, which GitHub refuses without the

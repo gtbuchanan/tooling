@@ -46,7 +46,12 @@ describe.concurrent(readPublishableCrates, () => {
     const version = build.semverVersion();
 
     expect(readPublishableCrates(metadataOutput({ members: [{ name, version }] })).publishable)
-      .toStrictEqual([{ dir: path.join(defaultRoot, 'crates', name), name, version }]);
+      .toStrictEqual([{
+        archive: { kind: 'none' },
+        dir: path.join(defaultRoot, 'crates', name),
+        name,
+        version,
+      }]);
   });
 
   it('leaves out a crate declaring publish = false', ({ expect }) => {
@@ -85,6 +90,14 @@ describe.concurrent(readPublishableCrates, () => {
 
   it('throws on output it cannot read', ({ expect }) => {
     expect(() => readPublishableCrates('not json')).toThrow(/cargo metadata/v);
+  });
+
+  // A crate releasing no archives it ships would be published without them
+  it('throws on output whose binary archive tables it cannot read', ({ expect }) => {
+    const output = metadataOutput({ members: [{ name: build.packageName() }] })
+      .replace('"targets":[],', '');
+
+    expect(() => readPublishableCrates(output)).toThrow(/cargo metadata/v);
   });
 });
 

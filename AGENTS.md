@@ -572,7 +572,10 @@ through `package.json` scripts backed by `gtb` leaf commands.
     assets the `pack` step already built. cargo publishes only an archive it
     builds itself, so the crate channel rebuilds each pending crate's and
     refuses to publish unless it matches, byte for byte, the one `pack:cargo`
-    verified. The API-side releases are what land the
+    verified. A crate shipping binary archives gets every CI leg's
+    `binaries-*` archives, which CD downloads over the ones its own `pack`
+    built, attached to its release with a `SHA256SUMS`, and one with none to
+    attach fails its release and stays off crates.io. The API-side releases are what land the
     release tags on GitHub — `changeset publish` only creates tags in the
     local clone, and changesets/action (which would push them) never runs
     the publish phase here. Creating releases instead of pushing tags keeps

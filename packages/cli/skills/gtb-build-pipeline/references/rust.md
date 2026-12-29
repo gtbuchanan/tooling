@@ -40,17 +40,7 @@ The crates go through one run, never one crate at a time, since only then does c
 
 ## Archiving binaries under `pack`
 
-A crate ships its binaries as archives by declaring `[package.metadata.gtb.binaries]` in its own `Cargo.toml`, apart from `publish`:
-
-```toml
-[package.metadata.gtb.binaries]
-bins = ["my-tool"] # optional; defaults to every [[bin]]
-include = ["my-tool.schema.json"]
-```
-
-`pack` then waits on `pack:binaries`, which runs `gtb task pack:binaries` on the workspace package. The leaf runs `cargo build --release --locked` with a `--package` for every crate declaring the table and a `--bin` for each binary it archives, reads the host target from `rustc -vV`, and writes `<crate>-<version>-<target>.zip` on a Windows target and `.tar.gz` on every other to `dist/packages/binaries/`. Each archive holds the binaries and then the `include` files at its root. `include` lists files checked into the crate, relative to it, since the leaf generates none. Every entry is dated to 1980 and given a Unix mode, so a binary extracted from either format stays executable and the same files give the same bytes.
-
-The leaf empties `dist/packages/binaries/` first, so a version bump leaves only the current version's archives, and the directory is the task's turbo output, so a cache hit restores it. A table naming a binary the crate doesn't build, on a crate with no binary target, with an `include` path outside the crate, or of a shape gtb can't read fails the task with every crate's reason. So does a binary whose required features are off, or one a configured `build.target` builds elsewhere. It hashes Cargo's environment as `pack:cargo` does, and builds for the host alone, so the targets that ship are the ones CI has a runner for.
+A crate can ship its binaries as per-target archives under `pack`, attached to its release by `gtb publish`. See [the binary archives reference](rust-binaries.md).
 
 ## Rust tests under `check`
 

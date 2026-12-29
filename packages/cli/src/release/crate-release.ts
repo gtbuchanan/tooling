@@ -2,11 +2,13 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import * as v from 'valibot';
 import { discoverWorkspace } from '#src/core/discovery.js';
+import { archivesReady, releaseCrates } from '#src/release/crate-binaries.js';
 import { type CratesIoTokenDeps, withCratesIoToken } from '#src/release/crates-io-token.js';
-import { type ReleaseDeps, publishReleases } from '#src/release/releases.js';
+import type { ReleaseDeps } from '#src/release/releases.js';
 import { capabilities } from '#src/toolchains/index.js';
 import { cargoWorkspace } from '#src/toolchains/rust/capabilities.js';
 import { cargoPackDestination } from '#src/toolchains/rust/commands/pack-cargo.js';
+import { type BinaryArchive, interpretCargoMetadata } from '#src/toolchains/rust/metadata.js';
 
 /**
  * Injected side effects for {@link executePublishCrates}: the GitHub-release
@@ -19,6 +21,10 @@ export interface CrateReleaseDeps extends CratesIoTokenDeps, ReleaseDeps {}
  * A workspace member crate cargo may publish to crates.io.
  */
 export interface PublishableCrate {
+  /**
+   * The binary archives it declares, which its release carries.
+   */
+  readonly archive: BinaryArchive;
   /**
    * The directory holding its `Cargo.toml`, where its `CHANGELOG.md` is read
    * from for the release notes.
@@ -123,6 +129,21 @@ const parseJson = (text: string): unknown => {
 const isCratesIoAllowed = (publish: readonly string[] | undefined): boolean =>
   publish?.includes(cratesIo) ?? true;
 
+/*
+ * The toolchain reads a crate's binary archive table from the same output,
+ * so the release and `pack:binaries` agree on which crates ship archives.
+ * Output it can't read throws rather than reading as no archives, which
+ * would release a crate without the binaries it ships.
+ */
+const archivesOf = (stdout: string): ReadonlyMap<string, BinaryArchive> => {
+  const metadata = interpretCargoMetadata({ code: 0, kind: 'exited', stderr: '', stdout });
+  if (metadata.kind === 'failed') {
+    throw new Error(metadata.message);
+  }
+
+  return new Map(metadata.crates.map(({ archive, name }) => [name, archive]));
+};
+
 /**
  * The member crates in `cargo metadata` output, in cargo's order. Matched by
  * package id, since `packages` can hold crates beyond the workspace's own.
@@ -133,14 +154,20 @@ export const readPublishableCrates = (stdout: string): CrateSelection => {
     throw new Error('cargo metadata printed output gtb cannot read');
   }
 
+  const archives = archivesOf(stdout);
   const members = new Set(result.output.workspace_members);
   const memberCrates = result.output.packages.filter(({ id }) => members.has(id));
 
   return {
     publishable: memberCrates
       .filter(({ publish }) => isCratesIoAllowed(publish))
-      .map(({ manifest_path: manifestPath, name, version }) =>
-        ({ dir: path.dirname(manifestPath), name, version })),
+      .map(({ manifest_path: manifestPath, name, version }): PublishableCrate =>
+        ({
+          archive: archives.get(name) ?? { kind: 'none' },
+          dir: path.dirname(manifestPath),
+          name,
+          version,
+        })),
     restricted: memberCrates
       .map(({ name, publish: registries = [] }) => ({ name, registries }))
       .filter(({ registries }) => registries.length > 0 && !registries.includes(cratesIo)),
@@ -369,7 +396,7 @@ const releaseAfterFailure = async (
 ): Promise<never> => {
   if (indexed.length > 0) {
     try {
-      await publishReleases(deps, indexed, true);
+      await releaseCrates(deps, indexed);
     } catch (releaseError) {
       throw new AggregateError(
         [error, releaseError],
@@ -394,8 +421,10 @@ const releaseAfterFailure = async (
  * `dist/packages/cargo/`, so `pack` runs first. cargo authenticates as
  * {@link withCratesIoToken} arranges, which it does only when a crate is
  * pending, so a run with nothing to publish needs no credentials. A crate
- * restricted to other registries is logged and skipped.
- * The version is whatever `Cargo.toml` holds, which `gtb version` bumps.
+ * restricted to other registries is logged and skipped, and one missing
+ * the binary archives it ships stays off crates.io, which takes no version
+ * back, as its release would fail. The version is whatever `Cargo.toml`
+ * holds, which `gtb version` bumps.
  */
 export const executePublishCrates = async (deps: CrateReleaseDeps): Promise<void> => {
   const discovery = await discoverWorkspace({ capabilities, cwd: deps.cwd });
@@ -419,9 +448,11 @@ export const executePublishCrates = async (deps: CrateReleaseDeps): Promise<void
   const isIndexed = (crate: PublishableCrate, index: number): boolean =>
     indexed[index]?.has(crate.version) === true;
   const pending = crates.filter((crate, index) => !isIndexed(crate, index));
-  const result = await publishPending(deps, pending, targetDirectory);
+  const publishable = archivesReady(deps.cwd, pending);
+  const blocked = pending.filter(crate => !publishable.includes(crate));
+  const result = await publishPending(deps, publishable, targetDirectory);
   if (result.kind === 'failed') {
-    await releaseAfterFailure(deps, crates.filter(isIndexed), result.error);
+    await releaseAfterFailure(deps, [...crates.filter(isIndexed), ...blocked], result.error);
   }
-  await publishReleases(deps, crates, true);
+  await releaseCrates(deps, crates);
 };
