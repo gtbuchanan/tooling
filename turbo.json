@@ -387,6 +387,31 @@
       ],
       "dependsOn": []
     },
+    "tooling-crates#pack:cargo": {
+      "cache": true,
+      "command": [
+        "pnpm",
+        "run",
+        "gtb",
+        "task",
+        "pack:cargo"
+      ],
+      "dependsOn": [],
+      "env": [
+        "CARGO_BUILD_*",
+        "CARGO_ENCODED_RUSTFLAGS",
+        "CARGO_PROFILE_*",
+        "CARGO_TARGET_*",
+        "RUSTC",
+        "RUSTC_WRAPPER",
+        "RUSTDOCFLAGS",
+        "RUSTFLAGS",
+        "RUSTUP_TOOLCHAIN"
+      ],
+      "outputs": [
+        "dist/packages/cargo/**"
+      ]
+    },
     "tooling-crates#test": {
       "cache": true,
       "command": [
