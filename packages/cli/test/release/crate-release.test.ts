@@ -283,7 +283,7 @@ describe.concurrent(executePublishCrates, () => {
     expect(captured.out()).toContain('no Cargo workspace to publish');
   });
 
-  it('logs a crate restricted to other registries as skipped', async ({ expect }) => {
+  it('logs a crate restricted to other registries as kept off crates.io', async ({ expect }) => {
     const name = build.packageName();
     const captured = captureLogger();
     const stub = stubCrateDeps(createCargoRoot(), {
@@ -293,7 +293,7 @@ describe.concurrent(executePublishCrates, () => {
 
     await executePublishCrates(stub.deps);
 
-    expect(captured.out()).toContain(`${name} publishes only to internal — skipping`);
+    expect(captured.out()).toContain(`${name} publishes only to internal — skipping crates.io`);
   });
 
   it('no-ops when no crate is publishable', async ({ expect }) => {

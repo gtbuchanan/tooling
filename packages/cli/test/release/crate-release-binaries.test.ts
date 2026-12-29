@@ -142,3 +142,56 @@ describe.concurrent('executePublishCrates with binary archives', () => {
     expect(stub.published().map(({ tag }) => tag)).toStrictEqual([`${plain}@0.1.0`]);
   });
 });
+
+// Binary archives are a release of their own, apart from where cargo publishes
+describe.concurrent('executePublishCrates for a crate kept off crates.io', () => {
+  it('releases a crate declaring publish = false that ships binary archives', async ({
+    expect,
+  }) => {
+    const root = createCargoRoot();
+    const name = build.packageName();
+    const archive = `${name}-0.1.0-${linux}.tar.gz`;
+    writeArchives(root, [archive]);
+    const stub = stubCrateDeps(root, { members: [{ binaries: {}, name, publish: [] }] });
+
+    await executePublishCrates(stub.deps);
+
+    expect(assetsOf(stub, `${name}@0.1.0`)).toStrictEqual([archive, 'SHA256SUMS']);
+  });
+
+  it('keeps a crate declaring publish = false off crates.io', async ({ expect }) => {
+    const root = createCargoRoot();
+    const name = build.packageName();
+    writeArchives(root, [`${name}-0.1.0-${linux}.tar.gz`]);
+    const stub = stubCrateDeps(root, { members: [{ binaries: {}, name, publish: [] }] });
+
+    await executePublishCrates(stub.deps);
+
+    expect(stub.cargoCalls().map(({ args }) => args[0])).toStrictEqual(['metadata']);
+  });
+
+  it('releases a crate restricted to another registry that ships binary archives', async ({
+    expect,
+  }) => {
+    const root = createCargoRoot();
+    const name = build.packageName();
+    writeArchives(root, [`${name}-0.1.0-${linux}.tar.gz`]);
+    const stub = stubCrateDeps(root, {
+      members: [{ binaries: {}, name, publish: ['internal'] }],
+    });
+
+    await executePublishCrates(stub.deps);
+
+    expect(stub.published().map(({ tag }) => tag)).toStrictEqual([`${name}@0.1.0`]);
+  });
+
+  it('releases nothing for a crate declaring publish = false alone', async ({ expect }) => {
+    const stub = stubCrateDeps(createCargoRoot(), {
+      members: [{ name: build.packageName(), publish: [] }],
+    });
+
+    await executePublishCrates(stub.deps);
+
+    expect(stub.published()).toStrictEqual([]);
+  });
+});

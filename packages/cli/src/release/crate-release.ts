@@ -50,6 +50,11 @@ export interface RestrictedCrate {
  */
 export interface CrateSelection {
   readonly publishable: readonly PublishableCrate[];
+  /**
+   * The crates cargo may not publish to crates.io that ship binary archives,
+   * which get a release of their own all the same.
+   */
+  readonly releaseOnly: readonly PublishableCrate[];
   readonly restricted: readonly RestrictedCrate[];
   readonly targetDirectory: string;
 }
@@ -74,6 +79,8 @@ const PackageSchema = v.looseObject({
   publish: RegistriesSchema,
   version: v.string(),
 });
+
+type Package = v.InferOutput<typeof PackageSchema>;
 
 const MetadataSchema = v.looseObject({
   packages: v.array(PackageSchema),
@@ -144,6 +151,15 @@ const archivesOf = (stdout: string): ReadonlyMap<string, BinaryArchive> => {
   return new Map(metadata.crates.map(({ archive, name }) => [name, archive]));
 };
 
+// A member crate as the channel releases it, its binary archives read from `archives`
+const releasableCrate = (archives: ReadonlyMap<string, BinaryArchive>) =>
+  ({ manifest_path: manifestPath, name, version }: Package): PublishableCrate => ({
+    archive: archives.get(name) ?? { kind: 'none' },
+    dir: path.dirname(manifestPath),
+    name,
+    version,
+  });
+
 /**
  * The member crates in `cargo metadata` output, in cargo's order. Matched by
  * package id, since `packages` can hold crates beyond the workspace's own.
@@ -158,16 +174,12 @@ export const readPublishableCrates = (stdout: string): CrateSelection => {
   const members = new Set(result.output.workspace_members);
   const memberCrates = result.output.packages.filter(({ id }) => members.has(id));
 
+  const crateOf = releasableCrate(archives);
+  const kept = memberCrates.filter(({ publish }) => !isCratesIoAllowed(publish)).map(crateOf);
+
   return {
-    publishable: memberCrates
-      .filter(({ publish }) => isCratesIoAllowed(publish))
-      .map(({ manifest_path: manifestPath, name, version }): PublishableCrate =>
-        ({
-          archive: archives.get(name) ?? { kind: 'none' },
-          dir: path.dirname(manifestPath),
-          name,
-          version,
-        })),
+    publishable: memberCrates.filter(({ publish }) => isCratesIoAllowed(publish)).map(crateOf),
+    releaseOnly: kept.filter(({ archive }) => archive.kind !== 'none'),
     restricted: memberCrates
       .map(({ name, publish: registries = [] }) => ({ name, registries }))
       .filter(({ registries }) => registries.length > 0 && !registries.includes(cratesIo)),
@@ -434,11 +446,12 @@ export const executePublishCrates = async (deps: CrateReleaseDeps): Promise<void
     return;
   }
 
-  const { publishable: crates, restricted, targetDirectory } = await readCrates(deps);
+  const { publishable: crates, releaseOnly, restricted, targetDirectory } =
+    await readCrates(deps);
   for (const { name, registries } of restricted) {
-    deps.logger.info(`${name} publishes only to ${registries.join(', ')} — skipping`);
+    deps.logger.info(`${name} publishes only to ${registries.join(', ')} — skipping crates.io`);
   }
-  if (crates.length === 0) {
+  if (crates.length === 0 && releaseOnly.length === 0) {
     deps.logger.info('no publishable crates');
 
     return;
@@ -452,7 +465,11 @@ export const executePublishCrates = async (deps: CrateReleaseDeps): Promise<void
   const blocked = pending.filter(crate => !publishable.includes(crate));
   const result = await publishPending(deps, publishable, targetDirectory);
   if (result.kind === 'failed') {
-    await releaseAfterFailure(deps, [...crates.filter(isIndexed), ...blocked], result.error);
+    await releaseAfterFailure(
+      deps,
+      [...crates.filter(isIndexed), ...blocked, ...releaseOnly],
+      result.error,
+    );
   }
-  await releaseCrates(deps, crates);
+  await releaseCrates(deps, [...crates, ...releaseOnly]);
 };

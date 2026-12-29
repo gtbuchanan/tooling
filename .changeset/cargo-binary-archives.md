@@ -13,4 +13,5 @@ pack beside them.
 `gtb publish` attaches a crate's archives from there to its
 `<crate>@<version>` release, with a `SHA256SUMS` beside them, and fails the
 release of a crate that ships archives but has none to attach, which then
-stays off crates.io too. A crate whose release already exists needs none.
+stays off crates.io too. A crate whose release already exists needs none. A
+crate that ships archives gets its release even with `publish = false`.
