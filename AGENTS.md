@@ -472,7 +472,9 @@ through `package.json` scripts backed by `gtb` leaf commands.
   that compiled on its OS and every leg writes the same paths; Codecov
   merges the uploads, counting a line covered if any leg covered it. The
   first label uploads `packages` (e2e tarballs, and the root Cargo
-  workspace's `.crate` archives, which have only the root path). When
+  workspace's `.crate` archives, which have only the root path). Every
+  leg uploads `binaries-<os>`, the archives `pack:binaries` built for its
+  host target, since no two legs build the same ones. When
   `run-slow-tests` is
   enabled, fast and slow coverage are merged per OS in a separate
   `coverage` job. Codecov Upload is one Ubuntu job that downloads every
@@ -492,8 +494,8 @@ through `package.json` scripts backed by `gtb` leaf commands.
   tokenless.
   The `termux` input adds `Build (android)`, which runs `build:ci` through
   `gtb termux run` (the mise aggregate where it has members, as in
-  `turbo-run`) on `ubuntu-26.04-arm` and uploads `coverage-android`
-  (`termux-packages` and `termux-setup` pass through to `--package` and
+  `turbo-run`) on `ubuntu-26.04-arm` and uploads `coverage-android` and
+  `binaries-android` (`termux-packages` and `termux-setup` pass through to `--package` and
   `--setup`; `gtb-from-source` picks `pnpm run gtb` as in `cd.yml`). It is
   a job of its own rather than a Build leg: a literal `runs-on` is a label
   Renovate's github-actions manager bumps, which a matrix `include` hides,

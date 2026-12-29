@@ -35,6 +35,17 @@ jobs:
             dist/packages/npm/*.tgz
             packages/*/dist/packages/npm/*.tgz
 
+      # Each leg archives the binaries of the crates that ship them for its own
+      # host target, so each uploads an artifact of its own, which CD attaches
+      # to the crates' releases. A repository with no such crate archives
+      # nothing. A Cargo workspace is only ever the root, so the archives have
+      # one path.
+      - uses: gtbuchanan/tooling/.github/actions/upload-artifact@main
+        with:
+          if-no-files-found: ignore
+          name: binaries-${{ matrix.os }}
+          path: dist/packages/binaries/
+
       # When slow tests are enabled, merged coverage comes from the coverage job.
       # Otherwise, fast-only coverage is the final artifact. Each leg holds only
       # the code that compiled on its OS, and every leg writes the same paths,
@@ -110,6 +121,8 @@ jobs:
           if [ -n "$TERMUX_SETUP" ]; then
             flags+=(--setup "$TERMUX_SETUP")
           fi
+          # The container skips an output the run didn't write
+          flags+=(--output dist/packages/binaries)
           if [ "$COVERAGE" = true ]; then
             flags+=(
               --output dist/coverage/cargo
@@ -119,6 +132,13 @@ jobs:
           fi
           "${gtb[@]}" termux run "${flags[@]}" -- build:ci
         shell: bash
+
+      # Termux's rustc builds for aarch64-linux-android, which no host leg can
+      - uses: gtbuchanan/tooling/.github/actions/upload-artifact@main
+        with:
+          if-no-files-found: ignore
+          name: binaries-android
+          path: dist/packages/binaries/
 
       # Slow tests and their merge run on the host legs alone, so this is
       # Android's final coverage whatever run-slow-tests is.
