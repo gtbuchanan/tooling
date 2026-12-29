@@ -38,6 +38,7 @@ default.json           — Shareable Renovate preset (consumed via `github>gtbuc
     pre-commit.yml         — Reusable: run hk hooks
     release.yml            — Pipeline (push): CI gate + CD
 packages/
+  README.md                     — The package table, linked from the root README
   cli/                          — @gtbuchanan/cli (gtb build CLI for consumers)
     src/                        — Layered core ← tasks ← toolchains/<name> ← codegen ← release; eslint.config.ts lints the import direction
     skills/                     — Authored Agent Skills, linked by pnpm on install
@@ -893,8 +894,8 @@ in IDE / `--max-warnings=0` in CI, `--` reason suffix on suppressions,
 JSDoc on exports, two-plugin Markdown lint split) live in the
 `gtb-eslint-config` skill. Repo-local conventions:
 
-- When adding or removing a package, update the packages table in
-  `README.md` and the structure tree above.
+- When adding or removing a package, update the table in
+  `packages/README.md` and the structure tree above.
 - Assert a command's exit with `expect(result).toSucceed()`, or
   `.not.toSucceed()` for one expected to fail. Its failure message carries
   the exit code, stdout and stderr, where `toMatchObject({ exitCode: 0 })`
