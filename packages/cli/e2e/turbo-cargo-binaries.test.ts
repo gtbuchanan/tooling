@@ -1,0 +1,71 @@
+import { spawnSync } from 'node:child_process';
+import { rmSync } from 'node:fs';
+import path from 'node:path';
+import { createProjectFixture } from '@gtbuchanan/test-utils';
+import { describe, it } from 'vitest';
+import {
+  addBinaryCrate,
+  binaryArchivesOf,
+  packArgs,
+  writeCargoWorkspace,
+} from './cargo-workspace.js';
+
+/*
+ * Drives real turbo, cargo and rustc through `pack:binaries` over a Cargo
+ * workspace `gtb sync` configured, since only a real release build shows
+ * where cargo leaves the binaries. Needs `cargo` and `rustc` on PATH.
+ */
+
+// The target the archives are named for, as rustc reports the host
+const hostTarget = (): string =>
+  /^host: (?<target>\S+)$/mv.exec(spawnSync('rustc', ['-vV'], { encoding: 'utf8' }).stdout)
+    ?.groups?.['target'] ?? '';
+
+const archiveName = (crate: string): string => {
+  const target = hostTarget();
+  const extension = target.includes('-windows-') ? 'zip' : 'tar.gz';
+
+  return `${crate}-0.1.0-${target}.${extension}`;
+};
+
+describe('Cargo binary archives through pack', () => {
+  it('archives a crate\'s binaries for the host from pack', async ({ expect }) => {
+    using fixture = createProjectFixture({ packageName: '@gtbuchanan/cli' });
+    const workspace = writeCargoWorkspace(path.join(fixture.projectDir, 'workspace'), false);
+    const crate = addBinaryCrate(workspace, ['README.txt']);
+    await fixture.run('gtb', ['sync', '-C', workspace.dir]);
+
+    const result = await fixture.run('gtb', packArgs(workspace));
+
+    expect(result).toSucceed();
+    expect(binaryArchivesOf(workspace)).toStrictEqual([archiveName(crate)]);
+  });
+
+  // The CI artifact reads the archives, which a cache hit has to put back
+  it('restores the archives from cache', async ({ expect }) => {
+    using fixture = createProjectFixture({ packageName: '@gtbuchanan/cli' });
+    const workspace = writeCargoWorkspace(path.join(fixture.projectDir, 'workspace'), false);
+    const crate = addBinaryCrate(workspace, []);
+    await fixture.run('gtb', ['sync', '-C', workspace.dir]);
+    await fixture.run('gtb', packArgs(workspace));
+    rmSync(path.join(workspace.dir, 'dist'), { force: true, recursive: true });
+
+    const result = await fixture.run('gtb', packArgs(workspace));
+
+    expect(result.stdout).toContain(`${workspace.workspaceName}:pack:binaries: cache hit`);
+    expect(binaryArchivesOf(workspace)).toStrictEqual([archiveName(crate)]);
+  });
+
+  it('fails pack on an included file the crate lacks', async ({ expect }) => {
+    using fixture = createProjectFixture({ packageName: '@gtbuchanan/cli' });
+    const workspace = writeCargoWorkspace(path.join(fixture.projectDir, 'workspace'), false);
+    const crate = addBinaryCrate(workspace, ['missing.json']);
+    rmSync(path.join(workspace.dir, 'crates', crate, 'missing.json'));
+    await fixture.run('gtb', ['sync', '-C', workspace.dir]);
+
+    const result = await fixture.run('gtb', packArgs(workspace));
+
+    expect(result).not.toSucceed();
+    expect(result.stdout).toContain('missing.json');
+  });
+});

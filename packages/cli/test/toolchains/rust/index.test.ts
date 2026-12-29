@@ -1,4 +1,3 @@
-import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import * as build from '@gtbuchanan/test-utils/builders';
 import { describe, it } from 'vitest';
@@ -8,32 +7,10 @@ import { toolchains } from '#src/toolchains/index.js';
 import { cargoWorkspace } from '#src/toolchains/rust/capabilities.js';
 import { rustToolchain } from '#src/toolchains/rust/index.js';
 import { type CargoMetadata, cargoMetadata } from '#src/toolchains/rust/metadata.js';
-import { createTempDir, makeDiscovery, makePackage } from '#test/helpers.js';
+import { makeDiscovery, makePackage } from '#test/helpers.js';
+import { cargoWorkspaceWith, namedWorkspace } from '#test/toolchains/rust/workspace-discovery.js';
 
 const turboSettings = (discovery: WorkspaceDiscovery) => rustToolchain.turbo?.(discovery);
-
-const noCrates: CargoMetadata = { crates: [], kind: 'resolved', targetDirectory: '/fake/target' };
-
-// A root Cargo workspace whose manifest ends with `rest`, for which cargo reported `metadata`
-const cargoWorkspaceWith = (
-  rest: string,
-  metadata: CargoMetadata = noCrates,
-): WorkspaceDiscovery => {
-  const rootDir = createTempDir();
-  writeFileSync(path.join(rootDir, 'Cargo.toml'), `[workspace]\nmembers = ["crates/*"]\n${rest}`);
-
-  return {
-    ...makeDiscovery([makePackage()], {
-      capabilities: new Set([cargoWorkspace]),
-      probes: new Map([[cargoMetadata, metadata]]),
-    }),
-    rootDir,
-  };
-};
-
-// A root Cargo workspace whose manifest names it `name`, for which cargo reported `metadata`
-const namedWorkspace = (name: string, metadata: CargoMetadata = noCrates): WorkspaceDiscovery =>
-  cargoWorkspaceWith(`\n[workspace.metadata]\nname = "${name}"\n`, metadata);
 
 const workspaceLint = (name: string) => ({
   command: ['cargo', 'clippy', '--workspace', '--locked', '--all-targets', '--', '-D', 'warnings'],

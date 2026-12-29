@@ -7,6 +7,11 @@ import { taskCommandName } from '#src/tasks/leaf.js';
 import type { TaskOverride, Toolchain } from '#src/tasks/toolchain.js';
 import * as capabilities from '#src/toolchains/rust/capabilities.js';
 import {
+  binariesPackDestination,
+  packBinaries,
+  packBinariesName,
+} from '#src/toolchains/rust/commands/pack-binaries.js';
+import {
   cargoPackDestination,
   packCargo,
   packCargoName,
@@ -139,6 +144,34 @@ const packOverrides = (
 };
 
 /*
+ * gtb's leaf builds the crates that ship binary archives for release and
+ * archives their binaries for the host target, hashing and passing through
+ * what `pack:cargo` does for the same reasons. A crate whose table gtb
+ * can't follow keeps the task, so it fails with why rather than shipping
+ * nothing.
+ */
+const binariesOverrides = (
+  name: string,
+  metadata: CargoMetadata,
+  cli: CliSource,
+): readonly TaskOverride[] => {
+  const hasArchives = metadata.kind === 'resolved' &&
+    metadata.crates.some(({ archive }) => archive.kind !== 'none');
+
+  return hasArchives
+    ? [{
+        command: [...gtbCommand(cli), taskCommandName, packBinariesName],
+        dependsOn: [],
+        env: packEnv,
+        outputs: [`${binariesPackDestination}/**`],
+        package: name,
+        passThroughEnv: packPassThroughEnv,
+        task: packBinariesName,
+      }]
+    : [];
+};
+
+/*
  * Without the metadata name turbo runs nothing, so there is nothing to
  * override.
  */
@@ -153,6 +186,7 @@ const workspaceOverrides = (
     : [
         ...lintOverrides(name, metadata),
         ...packOverrides(name, metadata, cli),
+        ...binariesOverrides(name, metadata, cli),
         testOverride(name, cli),
       ];
 };
@@ -173,13 +207,15 @@ const workspaceOverrides = (
  * outside the repository, which it cannot hash, so declaring them also opts
  * them back in: that config is trusted not to change results. `build` stays
  * out, since turbo has no outputs to restore for a library crate.
- * `pack:cargo` packages and verifies the workspace's crates under `pack`.
+ * `pack:cargo` packages and verifies the workspace's crates under `pack`,
+ * and `pack:binaries` archives the binaries of the crates that ship them.
  */
 export const rustToolchain: Toolchain = {
   detects: Object.values(capabilities),
   plan: context => [...planCargoWorkspace(context), ...planTestScripts(context)],
   probes: [cargoMetadata],
   registrations: [
+    { command: packBinaries, name: packBinariesName },
     { command: packCargo, name: packCargoName },
     { command: testCargo, name: testCargoName },
   ],
@@ -189,6 +225,7 @@ export const rustToolchain: Toolchain = {
         overrides: [...workspaceOverrides(discovery), ...releaseBuildOverrides(discovery)],
         runsUnder: [Aggregate.check, Aggregate.lint],
         tasks: [
+          { aggregates: [Aggregate.pack], name: packBinariesName },
           { aggregates: [Aggregate.pack], name: packCargoName },
           { aggregates: [Aggregate.check, Aggregate.coverageMerge], name: cargoTest },
         ],

@@ -38,6 +38,20 @@ The crates go through one run, never one crate at a time, since only then does c
 
 `pack:cargo` is gtb's name, which turbo maps to no Cargo command, so turbo hashes none of Cargo's environment for it the way it does for `lint` and `test`. The task names the variables that change what cargo builds instead: `RUSTFLAGS`, `RUSTDOCFLAGS`, `CARGO_ENCODED_RUSTFLAGS`, `RUSTC`, `RUSTC_WRAPPER`, `RUSTUP_TOOLCHAIN` and the `CARGO_BUILD_*`, `CARGO_PROFILE_*` and `CARGO_TARGET_*` families. Paths that differ between machines, such as `CARGO_HOME`, stay out, since they'd only split the cache between CI and CD. The toolchain's own version is hashed only through the files that pin it, since the workspace package hashes every file in the repository, so pin it in one, as `rust-toolchain.toml` or mise's config does.
 
+## Archiving binaries under `pack`
+
+A crate ships its binaries as archives by declaring `[package.metadata.gtb.binaries]` in its own `Cargo.toml`, apart from `publish`:
+
+```toml
+[package.metadata.gtb.binaries]
+bins = ["my-tool"] # optional; defaults to every [[bin]]
+include = ["my-tool.schema.json"]
+```
+
+`pack` then waits on `pack:binaries`, which runs `gtb task pack:binaries` on the workspace package. The leaf runs `cargo build --release --locked` with a `--package` for every crate declaring the table and a `--bin` for each binary it archives, reads the host target from `rustc -vV`, and writes `<crate>-<version>-<target>.zip` on a Windows target and `.tar.gz` on every other to `dist/packages/binaries/`. Each archive holds the binaries and then the `include` files at its root. `include` lists files checked into the crate, relative to it, since the leaf generates none. Every entry is dated to 1980 and given a Unix mode, so a binary extracted from either format stays executable and the same files give the same bytes.
+
+The leaf empties `dist/packages/binaries/` first, so a version bump leaves only the current version's archives, and the directory is the task's turbo output, so a cache hit restores it. A table naming a binary the crate doesn't build, on a crate with no binary target, with an `include` path outside the crate, or of a shape gtb can't read fails the task with every crate's reason. So does a binary whose required features are off, or one a configured `build.target` builds elsewhere. It hashes Cargo's environment as `pack:cargo` does, and builds for the host alone, so the targets that ship are the ones CI has a runner for.
+
 ## Rust tests under `check`
 
 `check` also waits on turbo's own `test` task. Unfiltered, it runs `gtb task test:cargo` on the workspace package, which runs `cargo llvm-cov --workspace --locked --lcov`; under `--filter` or `--affected` it runs `cargo test --package=…` for each crate, with no coverage. That covers unit, integration and doc tests alike. gtb does not split Rust tests into fast and slow buckets: every test runs under `check`, and an expensive one can opt out the way libtest provides, with `#[ignore]`, which `cargo test -- --ignored` runs.

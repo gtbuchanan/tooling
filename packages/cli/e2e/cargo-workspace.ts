@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import * as build from '@gtbuchanan/test-utils/builders';
 
@@ -186,6 +186,53 @@ export const addDependentCrate = (
  */
 export const hasArchive = ({ dir }: CargoWorkspace, crate: string): boolean =>
   existsSync(path.join(dir, 'dist', 'packages', 'cargo', `${crate}-0.1.0.crate`));
+
+/**
+ * Adds a member crate with one binary that ships binary archives holding
+ * `include` beside it, writing each included file, and returns its name.
+ */
+export const addBinaryCrate = (
+  workspace: CargoWorkspace,
+  include: readonly string[],
+): string => {
+  const name = `${build.packageName()}-tool`;
+  const includeList = include.map(file => `"${file}"`).join(', ');
+  writeText(workspace.dir, `crates/${name}/Cargo.toml`, [
+    '[package]',
+    `name = "${name}"`,
+    'version = "0.1.0"',
+    'edition = "2021"',
+    'publish = false',
+    '',
+    '[package.metadata.gtb.binaries]',
+    `include = [${includeList}]`,
+    '',
+  ].join('\n'));
+  writeText(workspace.dir, `crates/${name}/src/main.rs`, 'fn main() {}\n');
+  for (const file of include) {
+    writeText(workspace.dir, `crates/${name}/${file}`, `${file}\n`);
+  }
+  const lockfile = path.join(workspace.dir, 'Cargo.lock');
+  writeFileSync(lockfile, [
+    readFileSync(lockfile, 'utf8'),
+    '[[package]]',
+    `name = "${name}"`,
+    'version = "0.1.0"',
+    '',
+  ].join('\n'));
+
+  return name;
+};
+
+/**
+ * The binary archives the workspace package's `pack:binaries` left where
+ * gtb puts them.
+ */
+export const binaryArchivesOf = ({ dir }: CargoWorkspace): readonly string[] => {
+  const destination = path.join(dir, 'dist', 'packages', 'binaries');
+
+  return existsSync(destination) ? readdirSync(destination) : [];
+};
 
 /**
  * `gtb turbo run pack` on the workspace package alone.
