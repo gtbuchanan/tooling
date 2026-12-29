@@ -120,6 +120,7 @@ describe.concurrent('rustToolchain turbo settings', () => {
       ],
       outputs: ['dist/packages/cargo/**'],
       package: name,
+      passThroughEnv: ['CARGO_HOME', 'RUSTUP_HOME'],
       task: 'pack:cargo',
     });
   });

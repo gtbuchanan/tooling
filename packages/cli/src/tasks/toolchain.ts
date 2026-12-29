@@ -147,6 +147,12 @@ export type TaskOverride = TaskReplacement & {
    */
   readonly package: string;
   /**
+   * Environment variables turbo passes to the task without hashing them,
+   * wildcards allowed, for one the task needs whose value differs between
+   * machines without changing its result.
+   */
+  readonly passThroughEnv?: readonly string[];
+  /**
    * The reports the task writes, relative to the package, which a leaf
    * publishing their kind uploads from that package as it does a leaf's.
    */

@@ -410,6 +410,10 @@
       ],
       "outputs": [
         "dist/packages/cargo/**"
+      ],
+      "passThroughEnv": [
+        "CARGO_HOME",
+        "RUSTUP_HOME"
       ]
     },
     "tooling-crates#test": {

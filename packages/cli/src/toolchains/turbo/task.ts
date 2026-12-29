@@ -10,6 +10,7 @@ export interface TurboTask extends Omit<LeafTask, 'dependsOn' | 'inputs' | 'outp
   readonly dependsOn?: readonly string[];
   readonly inputs?: readonly string[];
   readonly outputs?: readonly string[];
+  readonly passThroughEnv?: readonly string[];
 }
 
 /**

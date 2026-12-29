@@ -99,6 +99,16 @@ const packEnv = [
 ];
 
 /*
+ * turbo's strict environment mode keeps the homes that CI moves from a task
+ * whose command is gtb's, so the leaf's cargo read the crates from
+ * ~/.cargo. The other path made cargo rebuild every dependency in place,
+ * and a `cargo test` running in parallel had released the build lock, so
+ * its doctests then failed to load them. Passed through rather than hashed,
+ * for the reason `packEnv` leaves them out.
+ */
+const packPassThroughEnv = ['CARGO_HOME', 'RUSTUP_HOME'];
+
+/*
  * gtb's leaf builds each crate's `.crate` archive and verifies it by
  * building the archive as crates.io would serve it, so a file the archive
  * leaves out fails CI rather than the publish, and copies the archives to
@@ -122,6 +132,7 @@ const packOverrides = (
         env: packEnv,
         outputs: [`${cargoPackDestination}/**`],
         package: name,
+        passThroughEnv: packPassThroughEnv,
         task: packCargoName,
       }]
     : [];
