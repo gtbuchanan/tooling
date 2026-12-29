@@ -6,10 +6,13 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-/// The native stub program, this crate's `test-stub` binary, built once per
-/// test process. Cargo builds no binary of a dependency for a dependent's
-/// tests, so escargot runs the build, through Cargo and its configuration
-/// like any other.
+/// Builds this crate's `test-stub` program, once per test process, and
+/// returns its path.
+///
+/// `cargo test` never builds a dependency's programs, so escargot builds this
+/// one. It builds into `OUT_DIR`, in the project's target directory, because
+/// a copy from crates.io sits in Cargo's registry cache, which may be
+/// read-only.
 fn stub_program() -> &'static Path {
     static PROGRAM: OnceLock<PathBuf> = OnceLock::new();
     PROGRAM.get_or_init(|| {
@@ -21,6 +24,7 @@ fn stub_program() -> &'static Path {
         let _lock = crate::spawn_lock();
         escargot::CargoBuild::new()
             .manifest_path(concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml"))
+            .target_dir(env!("OUT_DIR"))
             .bin("test-stub")
             .arg("--locked")
             .run()
@@ -158,5 +162,23 @@ impl Sandbox {
     pub fn runs(&self, relative: &str) -> usize {
         fs::read_to_string(self.root.join(relative).with_added_extension("runs"))
             .map_or(0, |runs| runs.lines().count())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::stub_program;
+    use std::path::Path;
+
+    #[test]
+    fn builds_its_program_in_the_dependents_build_directory() {
+        let out_dir = Path::new(env!("OUT_DIR"));
+
+        assert!(
+            stub_program().starts_with(out_dir),
+            "{} is outside {}",
+            stub_program().display(),
+            out_dir.display(),
+        );
     }
 }
