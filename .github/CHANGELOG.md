@@ -1,5 +1,53 @@
 # @gtbuchanan/github-workflows
 
+## 3.2.0
+
+### Minor Changes
+
+- 45a50d0: Pass a crates.io token to CD's publish step
+
+  `cd.yml` takes an optional `CARGO_REGISTRY_TOKEN` secret and hands it to
+  `gtb publish`, for publishing crates off github.com, where crates.io's trusted
+  publishing is unavailable. On github.com `gtb publish` gets its token through
+  trusted publishing, which each crate configures on crates.io.
+- 5a2f865: Package and verify a Cargo workspace's crates under `pack`
+
+  `pack` now runs `pack:cargo`, which runs `cargo package` over every member
+  crate bound for crates.io, so a crate whose archive doesn't build fails CI
+  instead of its publish. Crates with `publish = false`, or a `publish` list that
+  leaves out crates.io, are left out. Needs Cargo 1.90 or later.
+
+  Each crate's archive lands in `dist/packages/cargo/`, which `ci.yml` uploads in
+  its `packages` artifact beside the npm tarballs.
+
+### Patch Changes
+
+- 71605a0: Stop persisting the job token in checkouts that never fetch
+
+  Every reusable workflow's checkout now sets `persist-credentials: false`, so
+  later steps can't read the job token from the Git config, except `Pre-Commit
+  Run` and CD's `Publish`, whose `gtb` commands fetch from origin and keep it.
+- 91d1079: Mint the CD App token with `actions/create-github-app-token` v3.5.0
+- 5eaf589: Allow the PSF-2.0 license in `Dependency Review`
+
+  It is the Python Software Foundation part of CPython's license, already allowed
+  as Python-2.0, and it is what argparse 3 declares.
+- f9f9671: Allow the Unicode-3.0 license in `Dependency Review`
+
+  It is the permissive license of the Unicode data files, which `unicode-ident`
+  declares beside MIT OR Apache-2.0, so a Cargo lockfile holding nearly any
+  proc-macro crate no longer fails the license gate.
+- 3218912: Install mise 2026.12.18 in `mise-setup`
+
+  It drops the `rsa` and `crypto-bigint` crates flagged by RUSTSEC-2023-0071 and
+  RUSTSEC-2026-0387, updates gix for GHSA-q54r-jf2p-rfr2, and refuses the revoked
+  Node.js release signing key.
+- 5412f01: Skip mise's npm tool lockfiles in `Version Check`
+
+  A change to an `aube-lock.yaml` under `.config/mise/locks/`, such as a lock file
+  maintenance refresh of an `npm:` tool, no longer counts each package it lists as
+  one the pull request declares.
+
 ## 3.1.0
 
 ### Minor Changes
