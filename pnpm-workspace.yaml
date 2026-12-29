@@ -46,10 +46,12 @@ catalog:
   eslint-plugin-toml: ^1.4.0
   eslint-plugin-unicorn: ^81.0.0
   eslint-plugin-yml: ^3.6.0
+  fflate: ^0.8.4
   find-up-simple: ^1.0.1
   hosted-git-info: ^10.1.1
   jiti: ^2.6.1
   markdownlint: ^0.42.0
+  nanotar: ^0.3.0
   package-manager-detector: ^1.10.0
   picomatch: ^4.0.7
   prettier: ^3.8.3
