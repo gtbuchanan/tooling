@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { spawnSync } from 'cross-spawn';
 import * as v from 'valibot';
 import type { Probe, ProbeSource } from '#src/core/probe.js';
@@ -23,9 +24,38 @@ export type CargoMetadata =
   };
 
 /**
+ * A file a crate's binary archive carries beside its binaries.
+ */
+export interface IncludedFile {
+  /**
+   * Its path in the archive: the path the crate lists, relative to the crate.
+   */
+  readonly name: string;
+  readonly source: string;
+}
+
+/**
+ * What a crate's `[package.metadata.gtb.binaries]` table asks for.
+ *
+ * - `none`: the crate declares no table, so it ships no binary archives.
+ * - `archived`: the binaries to archive, sorted, and the files to put
+ *   beside them.
+ * - `invalid`: a table gtb can't follow, with why.
+ */
+export type BinaryArchive =
+  | { readonly kind: 'none' }
+  | {
+    readonly bins: readonly string[];
+    readonly include: readonly IncludedFile[];
+    readonly kind: 'archived';
+  }
+  | { readonly kind: 'invalid'; readonly message: string };
+
+/**
  * One member crate of a Cargo workspace.
  */
 export interface Crate {
+  readonly archive: BinaryArchive;
   /**
    * The names of its binary targets, sorted, each the file name cargo
    * writes the binary under, less any `.exe`.
@@ -62,6 +92,8 @@ const cratesIo = 'crates-io';
 // cargo reports `publish = false` as an empty list and an unrestricted crate as null
 const PackageSchema = v.looseObject({
   id: v.string(),
+  manifest_path: v.string(),
+  metadata: v.nullable(v.unknown()),
   name: v.string(),
   publish: v.nullable(StringsSchema),
   targets: v.array(TargetSchema),
@@ -76,16 +108,111 @@ const MetadataOutputSchema = v.looseObject({
 
 type Package = v.InferOutput<typeof PackageSchema>;
 
+// gtb's table among the crate's metadata, which other tools share
+const OptInSchema = v.object({
+  gtb: v.object({ binaries: v.unknown() }),
+});
+
+const BinariesTableSchema = v.object({
+  bins: v.optional(StringsSchema),
+  include: v.optional(StringsSchema),
+});
+
+const isInside = (relative: string): boolean => {
+  const normalized = path.posix.normalize(relative);
+
+  return !path.isAbsolute(relative) && normalized !== '..' && !normalized.startsWith('../');
+};
+
+/*
+ * A backslash or drive colon, which Windows alone reads as a separator or a
+ * drive: `..\x` would pass the POSIX check below and leave the crate there
+ */
+const windowsPathPattern = /[:\\]/v;
+
+/*
+ * An included file stays inside the crate, since it is checked in beside
+ * the crate's sources and its archive path is the one the crate lists.
+ */
+const archivedOf = (
+  { manifest_path: manifestPath, name }: Package,
+  binaries: readonly string[],
+  table: v.InferOutput<typeof BinariesTableSchema>,
+): BinaryArchive => {
+  const bins = table.bins?.toSorted(localeComparer) ?? binaries;
+  const unknown = bins.find(bin => !binaries.includes(bin));
+  if (unknown !== undefined) {
+    return {
+      kind: 'invalid',
+      message: `${name}: binaries names ${unknown}, which is no [[bin]] target`,
+    };
+  }
+  if (bins.length === 0) {
+    return { kind: 'invalid', message: `${name}: binaries has no [[bin]] target to archive` };
+  }
+
+  const include = table.include ?? [];
+  const foreign = include.find(file => windowsPathPattern.test(file));
+  if (foreign !== undefined) {
+    return {
+      kind: 'invalid',
+      message: `${name}: binaries includes ${foreign}, which takes / separators and no drive`,
+    };
+  }
+
+  const outside = include.find(file => !isInside(file));
+  if (outside !== undefined) {
+    return {
+      kind: 'invalid',
+      message: `${name}: binaries includes ${outside}, outside the crate`,
+    };
+  }
+
+  const dir = path.dirname(manifestPath);
+
+  return {
+    bins,
+    include: include.map(file => ({ name: file, source: path.join(dir, file) })),
+    kind: 'archived',
+  };
+};
+
+// A crate opts in with `[package.metadata.gtb.binaries]`, apart from its `publish` setting
+const archiveOf = (pkg: Package, binaries: readonly string[]): BinaryArchive => {
+  const optIn = v.safeParse(OptInSchema, pkg.metadata);
+  if (!optIn.success) {
+    return { kind: 'none' };
+  }
+
+  const table = v.safeParse(BinariesTableSchema, optIn.output.gtb.binaries);
+
+  return table.success
+    ? archivedOf(pkg, binaries, table.output)
+    : {
+        kind: 'invalid',
+        message: `${pkg.name}: [package.metadata.gtb.binaries] takes bins and include ` +
+          'as lists of strings',
+      };
+};
+
 // A target is a binary where cargo gives it the `bin` kind; libraries, tests and examples aren't
-const crateOf = ({ name, publish, targets, version }: Package): Crate => ({
-  binaries: targets
+const binariesOf = ({ targets }: Package): readonly string[] =>
+  targets
     .filter(({ kind }) => kind.includes('bin'))
     .map(target => target.name)
-    .toSorted(localeComparer),
-  isCratesIoPublishable: publish?.includes(cratesIo) ?? true,
-  name,
-  version,
-});
+    .toSorted(localeComparer);
+
+const crateOf = (pkg: Package): Crate => {
+  const binaries = binariesOf(pkg);
+
+  return {
+    archive: archiveOf(pkg, binaries),
+    binaries,
+    isCratesIoPublishable: pkg.publish?.includes(cratesIo) ?? true,
+    name: pkg.name,
+    version: pkg.version,
+  };
+};
 
 const parseJson = (text: string): unknown => {
   try {
@@ -167,7 +294,20 @@ export const readCargoMetadata = (dir: string): CargoMetadata =>
 const collectCargoMetadata = ({ capabilities, dir }: ProbeSource): CargoMetadata =>
   (capabilities.has(cargoWorkspace) ? readCargoMetadata(dir) : { kind: 'absent' });
 
+const IncludedFileSchema = v.object({ name: v.string(), source: v.string() });
+
+const BinaryArchiveSchema = v.variant('kind', [
+  v.object({ kind: v.literal('none') }),
+  v.object({
+    bins: StringsSchema,
+    include: v.array(IncludedFileSchema),
+    kind: v.literal('archived'),
+  }),
+  v.object({ kind: v.literal('invalid'), message: v.string() }),
+]);
+
 const CrateSchema = v.object({
+  archive: BinaryArchiveSchema,
   binaries: StringsSchema,
   isCratesIoPublishable: v.boolean(),
   name: v.string(),

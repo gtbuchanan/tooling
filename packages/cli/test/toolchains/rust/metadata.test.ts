@@ -9,60 +9,11 @@ import {
   interpretCargoMetadata,
 } from '#src/toolchains/rust/metadata.js';
 import { createTempDir } from '#test/helpers.js';
-
-interface Target {
-  readonly kind: readonly string[];
-  readonly name: string;
-}
-
-interface Package {
-  readonly name: string;
-  /**
-   * The crate's registries: absent for unrestricted, `[]` for
-   * `publish = false`.
-   */
-  readonly publish?: readonly string[];
-  readonly targets?: readonly Target[];
-  readonly version?: string;
-}
-
-interface OutputOptions {
-  readonly members: readonly Package[];
-  readonly others?: readonly Package[];
-  readonly targetDirectory?: string;
-}
-
-const defaultTargetDirectory = '/fake/root/target';
-
-// The package id cargo gives a crate, as `workspace_members` lists it
-const packageId = (name: string, version = '0.1.0'): string =>
-  `path+file:///fake/root/crates/${name}#${name}@${version}`;
-
-/* eslint-disable-next-line unicorn/no-null --
-   cargo metadata reports an unrestricted crate's publish as null */
-const unrestricted = null;
-
-const packageOf = (pkg: Package) => ({
-  id: packageId(pkg.name, pkg.version),
-  name: pkg.name,
-  publish: pkg.publish ?? unrestricted,
-  targets: pkg.targets ?? [],
-  version: pkg.version ?? '0.1.0',
-});
-
-// `cargo metadata` output for a workspace of `members`, listing `others` beside them
-const metadataOutput = (options: OutputOptions): string => {
-  const { members, others = [], targetDirectory = defaultTargetDirectory } = options;
-
-  return JSON.stringify({
-    packages: [...members, ...others].map(packageOf),
-    target_directory: targetDirectory,
-    workspace_members: members.map(({ name, version }) => packageId(name, version)),
-  });
-};
-
-const exited = (stdout: string, code = 0, stderr = ''): CargoRun =>
-  ({ code, kind: 'exited', stderr, stdout });
+import {
+  defaultTargetDirectory,
+  exited,
+  metadataOutput,
+} from '#test/toolchains/rust/metadata-output.js';
 
 const crateNamesOf = (run: CargoRun): readonly string[] => {
   const result = interpretCargoMetadata(run);
@@ -85,7 +36,13 @@ describe.concurrent(interpretCargoMetadata, () => {
     const output = metadataOutput({ members: [{ name }] });
 
     expect(interpretCargoMetadata(exited(output))).toStrictEqual({
-      crates: [{ binaries: [], isCratesIoPublishable: true, name, version: '0.1.0' }],
+      crates: [{
+        archive: { kind: 'none' },
+        binaries: [],
+        isCratesIoPublishable: true,
+        name,
+        version: '0.1.0',
+      }],
       kind: 'resolved',
       targetDirectory: defaultTargetDirectory,
     });
@@ -232,6 +189,7 @@ describe.concurrent('cargoMetadata probe', () => {
 
     expect(cargoMetadata.collect(source)).toStrictEqual({
       crates: [{
+        archive: { kind: 'none' },
         binaries: [name, 'zz-extra'],
         isCratesIoPublishable: true,
         name,

@@ -37,7 +37,13 @@ describe.concurrent(releaseBuildOverrides, () => {
     const name = build.packageName();
     const binary = build.packageName();
     const file = `target/release/${binary}`;
-    const crates = [{ binaries: [binary], isCratesIoPublishable: true, name, version: '0.1.0' }];
+    const crates: readonly Crate[] = [{
+      archive: { kind: 'none' },
+      binaries: [binary],
+      isCratesIoPublishable: true,
+      name,
+      version: '0.1.0',
+    }];
 
     expect(releaseBuildOverrides(workspaceOf(crates))).toStrictEqual([{
       command: releaseBuild(name),
@@ -50,7 +56,13 @@ describe.concurrent(releaseBuildOverrides, () => {
   it('caches every binary of a crate', ({ expect }) => {
     const name = build.packageName();
     const discovery = workspaceOf([
-      { binaries: ['first', 'second'], isCratesIoPublishable: true, name, version: '0.1.0' },
+      {
+        archive: { kind: 'none' },
+        binaries: ['first', 'second'],
+        isCratesIoPublishable: true,
+        name,
+        version: '0.1.0',
+      },
     ]);
 
     expect(releaseBuildOverrides(discovery)).toHaveProperty([0, 'outputs'], [
@@ -64,9 +76,21 @@ describe.concurrent(releaseBuildOverrides, () => {
   // A library leaves nothing to install, so turbo's own uncached dev build stays
   it('leaves a crate without a binary on turbo\'s build', ({ expect }) => {
     const binaryCrate = build.packageName();
-    const crates = [
-      { binaries: [], isCratesIoPublishable: true, name: build.packageName(), version: '0.1.0' },
-      { binaries: ['bin'], isCratesIoPublishable: true, name: binaryCrate, version: '0.1.0' },
+    const crates: readonly Crate[] = [
+      {
+        archive: { kind: 'none' },
+        binaries: [],
+        isCratesIoPublishable: true,
+        name: build.packageName(),
+        version: '0.1.0',
+      },
+      {
+        archive: { kind: 'none' },
+        binaries: ['bin'],
+        isCratesIoPublishable: true,
+        name: binaryCrate,
+        version: '0.1.0',
+      },
     ];
 
     expect(releaseBuildOverrides(workspaceOf(crates)).map(override => override.package))
@@ -74,7 +98,8 @@ describe.concurrent(releaseBuildOverrides, () => {
   });
 
   it('caches the binaries under a moved target directory', ({ expect }) => {
-    const crates = [{
+    const crates: readonly Crate[] = [{
+      archive: { kind: 'none' },
       binaries: ['bin'],
       isCratesIoPublishable: true,
       name: build.packageName(),
@@ -92,6 +117,7 @@ describe.concurrent(releaseBuildOverrides, () => {
   it('builds nothing for release into a target directory outside the repository', ({ expect }) => {
     const discovery = workspaceWith(rootDir => ({
       crates: [{
+        archive: { kind: 'none' },
         binaries: ['bin'],
         isCratesIoPublishable: true,
         name: build.packageName(),

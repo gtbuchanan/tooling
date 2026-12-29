@@ -95,6 +95,7 @@ describe.concurrent('rustToolchain turbo settings', () => {
     const name = build.packageName();
     const metadata: CargoMetadata = {
       crates: [{
+        archive: { kind: 'none' },
         binaries: [],
         isCratesIoPublishable: true,
         name: build.packageName(),
@@ -132,6 +133,7 @@ describe.concurrent('rustToolchain turbo settings', () => {
   it('packs nothing where no crate is publishable', ({ expect }) => {
     const metadata: CargoMetadata = {
       crates: [{
+        archive: { kind: 'none' },
         binaries: [],
         isCratesIoPublishable: false,
         name: build.packageName(),
@@ -173,7 +175,13 @@ describe.concurrent('rustToolchain turbo settings', () => {
   it('lints every target of each member crate, denying warnings', ({ expect }) => {
     const crate = build.packageName();
     const discovery = namedWorkspace(build.packageName(), {
-      crates: [{ binaries: [], isCratesIoPublishable: true, name: crate, version: '0.1.0' }],
+      crates: [{
+        archive: { kind: 'none' },
+        binaries: [],
+        isCratesIoPublishable: true,
+        name: crate,
+        version: '0.1.0',
+      }],
       kind: 'resolved',
       targetDirectory: '/fake/target',
     });
@@ -203,6 +211,7 @@ describe.concurrent('rustToolchain turbo settings', () => {
     const discovery = namedWorkspace(build.packageName());
     const metadata: CargoMetadata = {
       crates: [{
+        archive: { kind: 'none' },
         binaries: [build.packageName()],
         isCratesIoPublishable: true,
         name: crate,

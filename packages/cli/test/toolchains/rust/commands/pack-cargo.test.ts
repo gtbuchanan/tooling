@@ -11,6 +11,7 @@ import type { CargoMetadata, Crate } from '#src/toolchains/rust/metadata.js';
 import { createTempDir } from '#test/helpers.js';
 
 const crateOf = (overrides: Partial<Crate> = {}): Crate => ({
+  archive: { kind: 'none' },
   binaries: [],
   isCratesIoPublishable: true,
   name: build.packageName(),
