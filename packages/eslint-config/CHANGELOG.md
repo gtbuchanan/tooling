@@ -1,5 +1,14 @@
 # @gtbuchanan/eslint-config
 
+## 0.9.0
+
+### Minor Changes
+
+- 675dcad: Allow comments in Renovate config files
+
+  `renovate.json`, `.renovaterc.json` and a root `default.json` preset now lint as
+  JSONC, the format Renovate parses them in, so they can carry comments.
+
 ## 0.8.0
 
 ### Minor Changes

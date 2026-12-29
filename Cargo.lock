@@ -15,7 +15,7 @@ dependencies = [
 
 [[package]]
 name = "gtbuchanan-test-utils"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "escargot",
 ]

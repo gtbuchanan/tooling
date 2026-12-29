@@ -1,6 +1,6 @@
 [package]
 name = "gtbuchanan-test-utils"
-version = "0.0.0"
+version = "0.1.0"
 categories = ["development-tools::testing"]
 description = "Test fixtures for command-line programs: a temporary sandbox and stub commands that record how they ran"
 edition.workspace = true

@@ -1,5 +1,55 @@
 # @gtbuchanan/cli
 
+## 4.3.0
+
+### Minor Changes
+
+- 5a2f865: Package and verify a Cargo workspace's crates under `pack`
+
+  `pack` now runs `pack:cargo`, which runs `cargo package` over every member
+  crate bound for crates.io, so a crate whose archive doesn't build fails CI
+  instead of its publish. Crates with `publish = false`, or a `publish` list that
+  leaves out crates.io, are left out. Needs Cargo 1.90 or later.
+
+  Each crate's archive lands in `dist/packages/cargo/`, which `ci.yml` uploads in
+  its `packages` artifact beside the npm tarballs.
+- 71a0b01: Version Cargo crates with changesets and publish them to crates.io
+
+  A changeset now releases a crate of a root virtual Cargo workspace by name:
+  `gtb version` bumps its `Cargo.toml`, the requirements on it and `Cargo.lock`,
+  and `gtb changeset check` requires a changeset for a change to it or to
+  anything it inherits from the root's `[workspace]` tables.
+  `gtb publish` publishes each crate whose version crates.io lacks, through
+  trusted publishing or `CARGO_REGISTRY_TOKEN`, and creates a `<crate>@<version>`
+  GitHub release. Needs Cargo 1.90 or later.
+
+  Set `publish = false` on every crate not meant for crates.io, and run `pack`
+  before `gtb publish`, as `cd.yml` does: it refuses to publish an archive that
+  differs from the one `pack` verified. `version.workspace = true` isn't
+  supported yet. `changedFilePatterns` in `.changeset/config.json` applies to
+  crates too, so add `!tests/**` beside a `!test/**` to keep a crate's
+  integration-test edits from needing a changeset. A `Cargo.lock` change isn't
+  counted, as a `pnpm-lock.yaml` one isn't.
+
+### Patch Changes
+
+- 30c4f57: Run `gtb version` and `gtb changeset check` through changesets' libraries
+
+  Both commands now call changesets' library packages instead of spawning the
+  `changeset` CLI, with the same results. `gtb version` refuses a
+  `.changeset/config.json` that sets `commit`, since committing is left to
+  changesets/action.
+- 6456e4d: `gtb publish` creates each GitHub release as a draft, uploads its assets, then
+  publishes it, so a run that dies partway can no longer leave a published
+  release missing its assets. A draft left by an earlier run, or by anyone else,
+  is deleted and replaced rather than published as found.
+- b02dc5b: Skip a repository URL that names no owner
+
+  A root `homepage` or `repository.url` such as a gist's parses as a hosted
+  repository with no owner. `gtb` now passes over it for the other URL, and
+  reports neither set when both lack one, instead of building release URLs with
+  a null owner.
+
 ## 4.2.0
 
 ### Minor Changes
