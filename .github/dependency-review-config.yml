@@ -48,4 +48,8 @@ allow-licenses:
   # which argparse 3 declares.
   - PSF-2.0
   - Python-2.0
+  # Permissive, attribution-only: the Unicode data files' license, which
+  # unicode-ident declares beside MIT OR Apache-2.0, and so nearly every
+  # Rust proc-macro crate reaches.
+  - Unicode-3.0
   - Unlicense
