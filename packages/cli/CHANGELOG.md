@@ -1,5 +1,32 @@
 # @gtbuchanan/cli
 
+## 4.4.0
+
+### Minor Changes
+
+- e5a36b0: Archive a crate's binaries for the host target under `pack`
+
+  A crate declaring `[package.metadata.gtb.binaries]` gets
+  `<crate>-<version>-<target>.tar.gz`, or `.zip` on Windows, in
+  `dist/packages/binaries/` from the new `pack:binaries` task. `bins` picks the
+  binaries, every `[[bin]]` by default, and `include` lists checked-in files to
+  pack beside them.
+
+  `gtb publish` attaches a crate's archives from there to its
+  `<crate>@<version>` release, with a `SHA256SUMS` beside them, and fails the
+  release of a crate that ships archives but has none to attach, which then
+  stays off crates.io too. A crate whose release already exists needs none. A
+  crate that ships archives gets its release even with `publish = false`.
+
+### Patch Changes
+
+- 018bbb3: Pass `CARGO_HOME` and `RUSTUP_HOME` through to `pack:cargo`
+
+  turbo's strict environment mode kept both from the task, so its cargo read the
+  crates from `~/.cargo` wherever CI moves the homes. Cargo then rebuilt every
+  dependency in place, and a parallel `cargo test` could fail its doctests with
+  E0460.
+
 ## 4.3.0
 
 ### Minor Changes
