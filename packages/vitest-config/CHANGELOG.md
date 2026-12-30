@@ -1,5 +1,11 @@
 # @gtbuchanan/vitest-config
 
+## 0.4.1
+
+### Patch Changes
+
+- c7b2283: Update console-fail-test to ^0.11.0
+
 ## 0.4.0
 
 ### Minor Changes

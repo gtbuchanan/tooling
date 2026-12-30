@@ -1,5 +1,25 @@
 # @gtbuchanan/github-workflows
 
+## 3.3.0
+
+### Minor Changes
+
+- b7e0230: Attach every CI leg's binary archives to the crates' releases
+
+  CD's Publish job downloads each `binaries-*` artifact from the run into
+  `dist/packages/binaries/`, so `gtb publish` releases a binary for every target
+  CI built.
+- 60fb28e: Upload each Build leg's binary archives as `binaries-<os>`
+
+  Every Build leg uploads what `pack:binaries` archived for its host target, and
+  Build (android) uploads `binaries-android`. A repository with no crate shipping
+  binary archives uploads nothing.
+
+### Patch Changes
+
+- eb8d98e: Update the mise that `mise-setup` installs to 2026.12.20
+- 1b15c17: Update `mise-setup`'s jdx/mise-action to v5.7.1
+
 ## 3.2.0
 
 ### Minor Changes
