@@ -1,5 +1,38 @@
 # @gtbuchanan/github-workflows
 
+## 3.4.0
+
+### Minor Changes
+
+- d1d4649: Let a repository add to the shared dependency-review policy
+
+  `dependency-review.yml` now appends each list in a repository's
+  `.github/dependency-review-overlay.yml` to the shared policy, so it can exempt
+  a package only it depends on without forking the whole policy. The overlay may
+  hold only lists. An explicit `config-file` still replaces the shared policy.
+- 161d8d1: Remove `turbo-run`'s cache check
+
+  `turbo-run` no longer dry-runs turbo through `pnpm dlx` to skip `pnpm install`
+  on a full cache hit. The check cost more than the install it skipped, and on
+  Windows its `pnpm dlx` left an entry in the cached pnpm store that failed
+  `pnpm store prune` on the next restore. turbo now runs from `node_modules`.
+
+  Breaking: `turbo-run`'s `cache-hit` output and the `pnpm-resolve-pinned` action
+  are removed. Drop any step reading either.
+- 1e3c7ef: Ask Renovate whether a pull request's dependencies are stale
+
+  Version Check fails on a dependency the pull request adds or changes that the
+  repository's mise-pinned `npm:renovate` would update right away. The
+  `minimum-release-age-days` input is removed in favor of `minimumReleaseAge`.
+
+### Patch Changes
+
+- 0110a68: Allow `uri-js` and `parse-statements` in the shared license policy
+
+  GitHub assesses both under licenses their npm packages don't declare, so a
+  repository adopting `@gtbuchanan/eslint-config` failed Dependency Review on
+  them.
+
 ## 3.3.1
 
 ### Patch Changes
