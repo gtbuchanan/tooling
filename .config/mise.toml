@@ -8,7 +8,7 @@ run = "pnpm install --frozen-lockfile"
 [tools]
 # The full backend rather than the `arbitre` registry name, which mise only
 # resolves from releases newer than the one CI's mise-setup pins.
-"github:jdx/arbitre" = "v3.2.0"
+"github:jdx/arbitre" = "v3.3.0"
 # The e2e tests run a Cargo workspace's coverage through `gtb task test:cargo`.
 "github:taiki-e/cargo-llvm-cov" = "0.9.4"
 hk = "2.18.0"
