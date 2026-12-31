@@ -1,5 +1,20 @@
 # @gtbuchanan/github-workflows
 
+## 3.3.1
+
+### Patch Changes
+
+- 1b2c75b: Allow `Apache-2.0 WITH LLVM-exception` in the shared license policy
+
+  `ar_archive_writer` declares it, and `insta` reaches it through `pest` 2.9, so a
+  Rust repository testing with `insta` failed Dependency Review. The exception
+  only adds permissions to Apache-2.0.
+- bb1e0c3: Pass `ci.yml`'s Android leg when it writes no coverage
+
+  `Build (android)` failed in a repository whose only tests are Cargo's, since
+  Termux runs them without coverage and the upload required a report. It now
+  uploads whatever the run wrote, and the host legs still fail on a missing one.
+
 ## 3.3.0
 
 ### Minor Changes
