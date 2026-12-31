@@ -5,7 +5,6 @@ import { toPosixRelative } from '#src/core/paths.js';
 import { localeComparer } from '#src/core/sort.js';
 import { Aggregate } from '#src/tasks/aggregates.js';
 import { type Leaf, taskCommandName } from '#src/tasks/leaf.js';
-import { rootAggregateTasks } from '#src/toolchains/turbo/aggregates.js';
 import { workspaceTasks } from '#src/toolchains/turbo/config.js';
 import type { TurboContext } from '#src/toolchains/turbo/context.js';
 import { rootTaskKey } from '#src/toolchains/turbo/task.js';
@@ -130,8 +129,8 @@ const requiredRootScripts = (turbo: TurboContext): Readonly<Record<string, strin
  * would re-enter the run and trip turbo's `recursive_turbo_invocations`
  * guard, and any other script would run in place of the aggregate.
  */
-const rootAggregateNames = ({ graph }: TurboContext): readonly string[] => {
-  const keys = new Set(rootAggregateTasks(graph).map(([key]) => key));
+const rootAggregateNames = (turbo: TurboContext): readonly string[] => {
+  const keys = new Set(workspaceTasks(turbo).map(([key]) => key));
 
   return Object.values(Aggregate).filter(name => keys.has(rootTaskKey(name)));
 };
@@ -196,10 +195,10 @@ export const forbiddenRootScripts = (turbo: TurboContext): readonly string[] => 
     return rootAggregateNames(turbo).toSorted(localeComparer);
   }
   const aggregates = new Set<string>(Object.values(Aggregate));
+  const aliased = Object.keys(aliasRootScripts(turbo)).filter(name => aggregates.has(name));
 
-  return Object.keys(aliasRootScripts(turbo))
-    .filter(name => aggregates.has(name))
-    .toSorted(localeComparer);
+  // A root turbo reads as a monorepo's carries `//#` aggregates as well
+  return [...new Set([...aliased, ...rootAggregateNames(turbo)])].toSorted(localeComparer);
 };
 
 /*

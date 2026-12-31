@@ -2,12 +2,14 @@ import { existsSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { createProjectFixture } from '@gtbuchanan/test-utils';
 import * as build from '@gtbuchanan/test-utils/builders';
+import * as v from 'valibot';
 import { describe, it } from 'vitest';
 import {
   checkArgs,
   isAndroid,
   lcovOf,
   writeCargoWorkspace,
+  writeLintedRootCargoWorkspace,
   writeText,
 } from './cargo-workspace.js';
 
@@ -26,7 +28,65 @@ import {
  * that one shared install, and every one but the first fails on rustup's
  * file conflict.
  */
+const ManifestSchema = v.object({ scripts: v.record(v.string(), v.string()) });
+
+const DryRunTaskSchema = v.object({
+  command: v.string(),
+  inputs: v.record(v.string(), v.string()),
+  taskId: v.string(),
+});
+
+const DryRunSchema = v.object({ tasks: v.array(DryRunTaskSchema) });
+
 describe('Cargo workspaces through turbo', () => {
+  /*
+   * turbo reads a single-package root beside a Cargo workspace as the
+   * monorepo root `//`, which runs only the tasks keyed as its own. The
+   * fixture installs no ESLint, so turbo plans the run without starting it.
+   */
+  it('runs a single-package root\'s lint:eslint under lint', async ({ expect }) => {
+    using fixture = createProjectFixture({ packageName: '@gtbuchanan/cli' });
+    const dir = path.join(fixture.projectDir, 'workspace');
+    const workspace = writeLintedRootCargoWorkspace(dir);
+    const sync = await fixture.run('gtb', ['sync', '-C', workspace.dir]);
+
+    expect(sync).toSucceed();
+
+    const manifestText = readFileSync(path.join(workspace.dir, 'package.json'), 'utf8');
+    const { scripts } = v.parse(ManifestSchema, JSON.parse(manifestText));
+    const dryRunArgs = ['turbo', '--cwd', workspace.dir, 'run', 'lint', '--dry=json'];
+    const dryRun = await fixture.run('gtb', dryRunArgs);
+
+    expect(dryRun).toSucceed();
+
+    const planned = v.parse(DryRunSchema, JSON.parse(dryRun.stdout)).tasks
+      .map(({ command, taskId }) => ({ command, taskId }));
+
+    expect(planned).toContainEqual({ command: scripts['lint:eslint'], taskId: '//#lint:eslint' });
+  });
+
+  /*
+   * The root's ESLint lints the crates' Markdown, so an edit there has to
+   * miss its cache. turbo's hash also moves with an internal-dependency salt
+   * that is no correctness mechanism, so this reads the hashed inputs.
+   */
+  it('hashes a crate\'s Markdown into a single-package root\'s lint:eslint', async ({
+    expect,
+  }) => {
+    using fixture = createProjectFixture({ packageName: '@gtbuchanan/cli' });
+    const dir = path.join(fixture.projectDir, 'workspace');
+    const workspace = writeLintedRootCargoWorkspace(dir);
+    const readmePath = `crates/${workspace.crateName}/README.md`;
+    writeText(workspace.dir, readmePath, '# Crate\n');
+    await fixture.run('gtb', ['sync', '-C', workspace.dir]);
+    const args = ['turbo', '--cwd', workspace.dir, 'run', 'lint', '--dry=json'];
+    const { stdout } = await fixture.run('gtb', args);
+    const rootLint = v.parse(DryRunSchema, JSON.parse(stdout)).tasks
+      .find(({ taskId }) => taskId === '//#lint:eslint');
+
+    expect(Object.keys(rootLint?.inputs ?? {})).toContain(readmePath);
+  });
+
   it('fails check on a clippy warning in test code', async ({ expect }) => {
     using fixture = createProjectFixture({ packageName: '@gtbuchanan/cli' });
     const workspace = writeCargoWorkspace(path.join(fixture.projectDir, 'workspace'), false);

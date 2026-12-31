@@ -4,7 +4,7 @@ import * as v from 'valibot';
 import { type WorkspaceDiscovery, isGtbBuild } from '#src/core/discovery.js';
 import { jsonContent, sortKeysDeep } from '#src/core/file-writer.js';
 import { UnknownRecord } from '#src/core/schemas.js';
-import { type Finding, type PlanContext, monorepoFlags } from '#src/tasks/toolchain.js';
+import type { Finding, PlanContext } from '#src/tasks/toolchain.js';
 import { isTurboBuild } from '#src/toolchains/turbo/capabilities.js';
 import { type TurboJson, generateTurboJson } from '#src/toolchains/turbo/config.js';
 import { type TurboContext, turboContextOf } from '#src/toolchains/turbo/context.js';
@@ -96,36 +96,6 @@ const planTurboJson = (
 };
 
 /*
- * Under a flag that discovers packages beyond the JavaScript workspace,
- * turbo treats a single-package repository as a monorepo whose root is
- * `//`, so the bare keys gtb generates for the root's own leaves resolve to
- * the discovered packages instead and silently stop running. A root with no
- * leaves of its own loses nothing, counting the tasks sync would leave, so
- * an ignored leaf the file lacks counts as none. A leaf counts only where it
- * applies to the root: one declared as an override's base, as the upload a
- * Cargo package's coverage pulls in, isn't the root's.
- */
-const checkMonorepoFlags = (
-  { discovery, graph: { leaves } }: PlanContext,
-  { expected, generated: { futureFlags = {} } }: TurboState,
-): readonly Finding[] => {
-  const flagged = monorepoFlags.filter(flag => Object.hasOwn(futureFlags, flag));
-  const { isMonorepo, packages, rootDir } = discovery;
-  const rootPackage = packages.find(pkg => pkg.dir === rootDir);
-  const hasRootLeaves = rootPackage !== undefined && leaves.some(leaf =>
-    leaf.appliesTo(rootPackage) && Object.hasOwn(expected, leaf.name));
-
-  return isMonorepo || !hasRootLeaves || flagged.length === 0
-    ? []
-    : [{
-        kind: 'problem',
-        message: `${rootDir}: ${flagged.join(', ')} makes turbo treat the repository as a ` +
-          'monorepo, so the root\'s own tasks would stop running — move the package under ' +
-          'a pnpm-workspace.yaml package glob',
-      }];
-};
-
-/*
  * A `turbo.json` at a gtb build's root is sync's own. Once the root stops
  * depending on turbo, sync stops updating it, which would otherwise go
  * unexplained while the file drifts from the task graph.
@@ -184,6 +154,5 @@ export const planTurbo = (
     ...planTurboJson(state, context.ignored),
     ...checkGenerateConfigs(context.discovery, context.ignored)
       .map((message): Finding => ({ kind: 'problem', message })),
-    ...checkMonorepoFlags(context, state),
   ];
 };

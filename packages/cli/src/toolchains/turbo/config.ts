@@ -2,12 +2,18 @@ import path from 'node:path';
 import { toPosixRelative } from '#src/core/paths.js';
 import { localeComparer } from '#src/core/sort.js';
 import { Aggregate } from '#src/tasks/aggregates.js';
-import type { Leaf } from '#src/tasks/leaf.js';
-import type { FutureFlag, ToolTask, TurboSettings } from '#src/tasks/toolchain.js';
+import type { Leaf, TaskGraph } from '#src/tasks/leaf.js';
+import {
+  type FutureFlag,
+  type ToolTask,
+  type TurboSettings,
+  monorepoFlags,
+} from '#src/tasks/toolchain.js';
 import { toTurboGlobs } from '#src/tasks/turbo-globs.js';
 import { type TaskEntry, aggregateTasks } from '#src/toolchains/turbo/aggregates.js';
 import type { TurboContext } from '#src/toolchains/turbo/context.js';
 import { leafTasks, leafTurboTask } from '#src/toolchains/turbo/leaf-tasks.js';
+import { rootPackageTasks } from '#src/toolchains/turbo/root-package.js';
 import { type TurboTask, turboPath } from '#src/toolchains/turbo/task.js';
 import { buildInclude } from '#src/toolchains/typescript/layout.js';
 
@@ -58,6 +64,18 @@ const rejectTakenNames = (leaves: readonly Leaf[], tasks: readonly ToolTask[]): 
   throw new Error(`Tool tasks take a leaf's or an aggregate's name: '${clashing.join('\', \'')}'`);
 };
 
+/*
+ * A leaf with a root variant hashes, under it, everything the root holds
+ * rather than a package's source directories, which a root of build tooling
+ * lacks: a Rust repository's ESLint lints its crates' Markdown.
+ */
+const rootSourced = (entries: readonly TaskEntry[], graph: TaskGraph): readonly TaskEntry[] =>
+  entries.map(([name, task]): TaskEntry => {
+    const inputs = graph.leaves.find(leaf => leaf.name === name)?.root?.task(graph).inputs;
+
+    return [name, inputs === undefined ? task : { ...task, inputs: inputs.map(turboPath) }];
+  });
+
 /**
  * Every task the workspace declares: the leaf tasks applying in it, the
  * tasks turbo runs for the toolchains' own tools, then the aggregates over
@@ -69,12 +87,21 @@ export const workspaceTasks = ({ graph, settings }: TurboContext): readonly Task
   rejectTakenNames(leaves, tasks);
   const leafEntries = leafTasks(leaves, graph);
 
-  const declared = [
+  const packageTasks = [
     ...leafEntries,
     ...tasks.map(({ name }): TaskEntry => [name, { cache: true }]),
     ...aggregateTasks(graph, leafEntries, settings),
   ].map(([name, task]): TaskEntry =>
     [name, runsUnder.some(aggregate => aggregate === name) ? { ...task, cache: true } : task]);
+  const isRootMonorepo = !graph.discovery.isMonorepo &&
+    settings.futureFlags.some(flag => monorepoFlags.includes(flag));
+  const declared = isRootMonorepo
+    ? [...packageTasks, ...rootPackageTasks(
+        rootSourced(packageTasks, graph),
+        leafEntries.map(([name]) => name),
+        tasks.map(({ name }) => name),
+      )]
+    : packageTasks;
 
   /*
    * A leaf no package runs but an override names, as the upload a Cargo

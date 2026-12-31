@@ -202,27 +202,15 @@ const problemsOf = (findings: readonly Finding[]): readonly string[] =>
 
 /*
  * turbo treats a repository as a monorepo once it discovers packages
- * beyond the JavaScript workspace, so a single-package root's own tasks,
- * keyed as package tasks, would resolve to those packages instead.
+ * beyond the JavaScript workspace, which sync answers by keying a
+ * single-package root's own tasks as root tasks.
  */
 describe.concurrent('planTurbo (monorepo future flags)', () => {
-  it('reports a single-package root with tasks of its own', async ({ expect }) => {
+  it('reports nothing for a single-package root with tasks of its own', async ({ expect }) => {
     const { root } = createRoot();
     writeCargoWorkspace(root);
 
-    const findings = await plan(root);
-
-    expect(problemsOf(findings)).toStrictEqual([expect.stringContaining('pnpm-workspace.yaml')]);
-  });
-
-  // An ignored task the file lacks stays absent, so the root keeps no leaf to lose
-  it('reports nothing where every root leaf is ignored and absent', async ({ expect }) => {
-    const { root } = createRoot();
-    writeCargoWorkspace(root);
-
-    const findings = await plan(root, { ignored: new Set(['lint:eslint']) });
-
-    expect(problemsOf(findings)).toStrictEqual([]);
+    expect(problemsOf(await plan(root))).toStrictEqual([]);
   });
 
   it('reports nothing for a single-package root with no tasks of its own', async ({ expect }) => {

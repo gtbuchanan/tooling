@@ -47,34 +47,19 @@ const writeEslintPackage = (dir: string): Readonly<Record<string, unknown>> => {
   };
 };
 
-/**
- * A monorepo holding a virtual Cargo workspace with one crate, and an ESLint
- * package beside it where asked for.
+/*
+ * The virtual Cargo workspace and its one crate, beside whatever root
+ * package the fixture gives them.
  */
-export const writeCargoWorkspace = (dir: string, hasEslintPackage: boolean): CargoWorkspace => {
+const writeCargoFiles = (dir: string): CargoWorkspace => {
   const crateName = `${build.packageName()}-crate`;
   const workspaceName = `${build.packageName()}-workspace`;
-  const lockedPackages = hasEslintPackage ? writeEslintPackage(dir) : {};
-  writeText(dir, 'pnpm-workspace.yaml', "packages:\n  - 'packages/*'\n");
   /*
    * turbo hashes every file it doesn't ignore, and the workspace package's
    * directory is the root, so an unignored target/, .turbo/ or dist/ (where
    * the coverage report lands) would move the hash with each run's own output.
    */
   writeText(dir, '.gitignore', '/.turbo\n/dist\n/target\n');
-  writeJson(dir, 'package.json', {
-    devDependencies: { '@gtbuchanan/cli': build.semverRange(), 'turbo': build.semverRange() },
-    name: build.packageName(),
-    packageManager: 'npm@11.0.0',
-    private: true,
-    version: build.semverVersion(),
-    workspaces: ['packages/*'],
-  });
-  writeJson(dir, 'package-lock.json', {
-    lockfileVersion: 3,
-    packages: { '': { workspaces: ['packages/*'] }, ...lockedPackages },
-    requires: true,
-  });
   writeText(dir, 'Cargo.toml', [
     '[workspace]',
     'members = ["crates/*"]',
@@ -108,6 +93,48 @@ export const writeCargoWorkspace = (dir: string, hasEslintPackage: boolean): Car
   ].join('\n'));
 
   return { crateName, dir, workspaceName };
+};
+
+/**
+ * A monorepo holding a virtual Cargo workspace with one crate, and an ESLint
+ * package beside it where asked for.
+ */
+export const writeCargoWorkspace = (dir: string, hasEslintPackage: boolean): CargoWorkspace => {
+  const lockedPackages = hasEslintPackage ? writeEslintPackage(dir) : {};
+  writeText(dir, 'pnpm-workspace.yaml', "packages:\n  - 'packages/*'\n");
+  writeJson(dir, 'package.json', {
+    devDependencies: { '@gtbuchanan/cli': build.semverRange(), 'turbo': build.semverRange() },
+    name: build.packageName(),
+    packageManager: 'npm@11.0.0',
+    private: true,
+    version: build.semverVersion(),
+    workspaces: ['packages/*'],
+  });
+  writeJson(dir, 'package-lock.json', {
+    lockfileVersion: 3,
+    packages: { '': { workspaces: ['packages/*'] }, ...lockedPackages },
+    requires: true,
+  });
+
+  return writeCargoFiles(dir);
+};
+
+/**
+ * A single-package root that lints with ESLint, holding a virtual Cargo
+ * workspace with one crate.
+ */
+export const writeLintedRootCargoWorkspace = (dir: string): CargoWorkspace => {
+  writeJson(dir, 'package.json', {
+    devDependencies: { '@gtbuchanan/cli': build.semverRange(), 'turbo': build.semverRange() },
+    name: build.packageName(),
+    packageManager: 'npm@11.0.0',
+    private: true,
+    version: build.semverVersion(),
+  });
+  writeJson(dir, 'package-lock.json', { lockfileVersion: 3, packages: { '': {} }, requires: true });
+  writeText(dir, 'eslint.config.js', 'export default [];\n');
+
+  return writeCargoFiles(dir);
 };
 
 /**
