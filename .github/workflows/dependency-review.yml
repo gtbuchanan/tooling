@@ -11,10 +11,14 @@ jobs:
         with:
           persist-credentials: false
 
+      - id: config
+        if: ${{ inputs.config-file == '' }}
+        uses: gtbuchanan/tooling/.github/actions/dependency-review-config@main
+
       - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
           comment-summary-in-pr: ${{ inputs.comment-summary-in-pr }}
-          config-file: ${{ inputs.config-file }}
+          config-file: ${{ inputs.config-file || steps.config.outputs.config-file }}
           external-repo-token: ${{ github.token }}
           fail-on-severity: ${{ inputs.fail-on-severity }}
     timeout-minutes: 10
@@ -42,12 +46,14 @@ on:
           (always, never, on-failure).
         type: string
       config-file:
-        default: gtbuchanan/tooling/.github/dependency-review-config.yml@main
+        default: ''
         description: >-
-          Dependency-review config file. Either a path in
-          the calling repo or `<owner>/<repo>/<path>@<ref>`
-          for a remote file. Defaults to this repo's
-          shared license policy.
+          Dependency-review config file, replacing the shared
+          license policy. Either a path in the calling repo or
+          `<owner>/<repo>/<path>@<ref>` for a remote file.
+          Unset, the job uses the shared policy with the lists
+          in the caller's `.github/dependency-review-overlay.yml`
+          added.
         required: false
         type: string
       fail-on-severity:

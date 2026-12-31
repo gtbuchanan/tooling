@@ -689,9 +689,10 @@ through `package.json` scripts backed by `gtb` leaf commands.
   removal still reads as new. Resolves the change set via GitHub's
   dep-graph compare API; looks up latest via deps.dev (npm, pip, maven,
   nuget, rubygems, go, cargo) or GitHub Releases (Actions). The
-  `config-file` input defaults to a remote ref pointing at this repo's
-  shared license policy, so consumers inherit it. Posts a PR summary
-  comment on failure; the calling job must grant `contents: read` and
+  job uses this repo's shared license policy, adding the lists in a
+  caller's `.github/dependency-review-overlay.yml` through the
+  `dependency-review-config` action; a `config-file` replaces both.
+  Posts a PR summary comment on failure; the calling job must grant `contents: read` and
   `pull-requests: write`. Both
   jobs require GitHub's Dependency Graph enabled; coverage is limited
   to ecosystems it indexes (npm + Actions here). mise's `npm:` tools

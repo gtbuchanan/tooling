@@ -195,9 +195,8 @@ dependencies:
   [`actions/dependency-review-action`](https://github.com/actions/dependency-review-action)
   fails on advisories at `moderate` severity or higher and on
   non-permissive licenses per this repo's shared policy
-  (`.github/dependency-review-config.yml`). Consumer wrappers inherit
-  the shared policy automatically — the `config-file` input defaults
-  to a remote ref pointing at this repo's config.
+  (`.github/dependency-review-config.yml`), from the release a caller
+  pins.
 - **Version check** — fails if any newly-added dep isn't at its
   latest version. Resolves the change set via GitHub's
   dependency-graph compare API; looks up latest versions via deps.dev
@@ -215,8 +214,18 @@ A failure summary is posted as a PR comment, so the `Dependencies` job
 must grant `pull-requests: write`, along with `contents: read` (shown in
 the setup above).
 
-Override defaults — e.g. a repo-local license policy or a stricter
-severity threshold — via `with:` on the `Dependencies` job:
+To exempt a package only your repo depends on, list it in
+`.github/dependency-review-overlay.yml`. Each list there is appended to
+the shared policy's, and the overlay may hold nothing else:
+
+```yaml
+allow-dependencies-licenses:
+  - pkg:pypi/certifi
+```
+
+Override defaults — e.g. a stricter severity threshold, or a
+`config-file` replacing the shared policy entirely — via `with:` on the
+`Dependencies` job:
 
 ```yaml
 jobs:

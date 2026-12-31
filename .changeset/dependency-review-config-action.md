@@ -2,9 +2,9 @@
 '@gtbuchanan/github-workflows': minor
 ---
 
-Add a `dependency-review-config` composite action
+Let a repository add to the shared dependency-review policy
 
-It merges a repository's `.github/dependency-review-overlay.yml` onto the
-shared dependency-review policy, appending each list it sets. A repository can
-then exempt a package only it depends on without forking the whole policy, once
-`dependency-review.yml` adopts the action in a follow-up.
+`dependency-review.yml` now appends each list in a repository's
+`.github/dependency-review-overlay.yml` to the shared policy, so it can exempt
+a package only it depends on without forking the whole policy. The overlay may
+hold only lists. An explicit `config-file` still replaces the shared policy.
