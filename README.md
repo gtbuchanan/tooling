@@ -197,18 +197,15 @@ dependencies:
   non-permissive licenses per this repo's shared policy
   (`.github/dependency-review-config.yml`), from the release a caller
   pins.
-- **Version check** — fails if any newly-added dep isn't at its
-  latest version. Resolves the change set via GitHub's
-  dependency-graph compare API; looks up latest versions via deps.dev
-  (npm, pip, maven, nuget, rubygems, go, cargo) and GitHub Releases
-  (Actions). SHA-pinned Actions are accepted as intentional.
+- **Version check** — fails if a dependency the PR adds or changes is
+  one Renovate would update right away, asking Renovate under your repo's
+  own Renovate config, so `minimumReleaseAge` and your other rules apply.
+  Any manifest Renovate understands counts. It runs the `npm:renovate`
+  your `mise.toml` pins.
 
-Both jobs require GitHub's Dependency Graph to be enabled at
-_Settings → Code security and analysis_. Coverage is limited to
-ecosystems the dep graph indexes — for JS/TS projects, that's npm and
-GitHub Actions. mise tools and `hk.pkl` steps aren't covered;
-Renovate's managers handle those independently on their normal
-cadence.
+The review job requires GitHub's Dependency Graph to be enabled at
+_Settings → Code security and analysis_, and covers only the ecosystems
+it indexes — for JS/TS projects, that's npm and GitHub Actions.
 
 A failure summary is posted as a PR comment, so the `Dependencies` job
 must grant `pull-requests: write`, along with `contents: read` (shown in

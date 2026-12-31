@@ -1,163 +1,124 @@
 #!/usr/bin/env bash
-# Fail when a dependency the PR newly declares is behind its latest
-# release old enough to clear the quarantine. Run by action.yml, which
-# supplies BASE_SHA, HEAD_SHA, GH_TOKEN and MIN_RELEASE_AGE_DAYS.
+#
+# Fails when a dependency the pull request adds or changes is one Renovate
+# would update right away: it asks Renovate, under the repository's own
+# config, what it would propose for the files the pull request changes.
+#
+# Renovate extracts the dependencies of those files at the base and looks up
+# updates for them at the head, so a dependency the pull request left as it
+# was isn't judged, and only manifests count as declaring anything. An update
+# Renovate still holds back, such as one inside minimumReleaseAge, or one that
+# only refreshes the lockfile within a declared range, doesn't fail the check.
 set -euo pipefail
 
-if [ -z "${BASE_SHA:-}" ] || [ -z "${HEAD_SHA:-}" ]; then
-  echo "::warning::No PR context; skipping version check."
+# HEAD^1 is the base only when HEAD is a pull_request event's merge commit,
+# as in changeset-check.yml. HEAD^2 is empty on a single-parent HEAD, so the
+# empty PR_HEAD_SHA has to fail too.
+if [ -z "${PR_HEAD_SHA:-}" ] ||
+  [ "$(git rev-parse --verify --quiet 'HEAD^2' || true)" != "$PR_HEAD_SHA" ]; then
+  echo "::error::Version Check needs a pull_request merge-commit checkout (PR head: ${PR_HEAD_SHA:-none})"
+  exit 1
+fi
+
+include=$(git diff --name-only 'HEAD^1' HEAD | jq -Rnc '[inputs]')
+if [ "$include" = '[]' ]; then
+  echo 'No files changed.'
   exit 0
 fi
 
-# "Latest" means the newest release old enough to clear our
-# supply-chain quarantine (Renovate's minimumReleaseAge). A
-# release published within the window is intentionally not yet
-# adopted, so it must not count as the version we should be at —
-# otherwise every dep fails the moment upstream cuts a release.
-# Set the input to 0 to compare against the absolute latest.
-window_days=${MIN_RELEASE_AGE_DAYS:-3}
-cutoff=$(date -u -d "${window_days} days ago" +%s)
+# The caller's own mise pin, the Renovate that validates its config, so a
+# Renovate update bumps the one that judges its pull requests too. The action
+# resolves it once in the workspace, since mise can't in the base's worktree,
+# which sits outside its trusted paths and may pin another version.
+renovate=${RENOVATE_BIN:-renovate}
+if ! command -v "$renovate" >/dev/null; then
+  echo '::error::Version Check runs Renovate from mise: add npm:renovate to the tools in mise.toml'
+  exit 1
+fi
 
-added=$(gh api \
-  "/repos/${GITHUB_REPOSITORY}/dependency-graph/compare/${BASE_SHA}...${HEAD_SHA}" \
-  --jq '[.[] | select(.change_type == "added")]')
+# Runs Renovate's local platform in directory $1 at dry-run level $2 and keeps
+# the record whose message is $3 in file $4. Renovate logs that record even for
+# files declaring nothing, so a missing one means the run went wrong, as does
+# any record at error level or above.
+renovate_record() {
+  local log
+  log=$(
+    cd "$1"
+    RENOVATE_DRY_RUN=$2 RENOVATE_INCLUDE_PATHS=$include RENOVATE_PLATFORM=local \
+      LOG_FORMAT=json LOG_LEVEL=debug "$renovate"
+  )
+  local errors
+  errors=$(jq -Rr 'fromjson? | select(.level >= 50) | .msg' <<<"$log")
+  if [ -n "$errors" ]; then
+    while IFS= read -r error; do
+      echo "::error::Renovate: $error"
+    done <<<"$errors"
+    exit 1
+  fi
+  jq -Rc --arg msg "$3" 'fromjson? | select(.msg == $msg)' <<<"$log" >"$4"
+  if [ ! -s "$4" ]; then
+    echo "::error::Renovate logged no '$3' record"
+    exit 1
+  fi
+}
 
-count=$(jq 'length' <<<"$added")
-if [ "$count" -eq 0 ]; then
-  echo "No new dependencies added."
+work=$(mktemp -d)
+cleanup() {
+  git worktree remove --force "$work/base" >/dev/null 2>&1 || true
+  rm -rf "$work"
+}
+trap cleanup EXIT
+
+renovate_record . lookup 'packageFiles with updates' "$work/head.json"
+# Most pull requests change no manifest, and then the base has nothing to
+# compare against.
+if [ "$(jq '[.config | .[][].deps[]] | length' "$work/head.json")" -eq 0 ]; then
+  echo 'The changed files declare no dependencies.'
   exit 0
 fi
 
-echo "Checking $count newly-added dependencies..."
+git worktree add --detach --quiet "$work/base" 'HEAD^1'
+renovate_record "$work/base" extract 'Extracted dependencies' "$work/base.json"
 
-# GitHub's dep-graph compare reports every lockfile entry —
-# direct and transitive alike. For pnpm/npm/yarn the only
-# manifest is the lockfile, so a single-package update surfaces
-# all of that package's transitive deps as "added". Their
-# versions are dictated by our direct deps, not chosen by us, so
-# restrict the staleness check to deps the PR actually declares:
-# those whose name appears on an added line of a changed file
-# that is not a dependency lockfile (package.json, requirements,
-# pnpm catalog, workflow `uses:`, ...). aube-lock.yaml is the lockfile
-# mise commits beside each npm: tool under .config/mise/locks/.
-lockfile_re='(^|/)(Cargo\\.lock|Gemfile\\.lock|aube-lock\\.yaml|bun\\.lockb?|composer\\.lock|go\\.sum|npm-shrinkwrap\\.json|package-lock\\.json|packages\\.lock\\.json|pnpm-lock\\.yaml|poetry\\.lock|yarn\\.lock)$'
-manifest_adds=$(
-  gh api --paginate \
-    "/repos/${GITHUB_REPOSITORY}/compare/${BASE_SHA}...${HEAD_SHA}" \
-    --jq ".files[] | select((.filename | test(\"${lockfile_re}\")) | not) | .patch // empty" |
-    grep '^+' || true
-)
+# One line per dependency the pull request added or changed:
+# <status> <manager> <file> <name> <current value> <detail>.
+report=$(jq -rn --slurpfile base "$work/base.json" --slurpfile head "$work/head.json" '
+  def deps(files): files // {} | to_entries[] | .key as $manager
+    | .value[] | .packageFile as $file | .deps[]
+    | {manager: $manager, file: $file, dep: .};
+  def key: [.manager, .file, .dep.depName, .dep.depType // ""] | tostring;
+  # A file can list one dependency more than once, as two jobs pinning one
+  # action can, so a key holds every value the base gives it.
+  (reduce deps($base[0].packageFiles) as $d ({};
+    .[$d | key] += [$d.dep.currentValue])) as $before
+  | deps($head[0].config)
+  | .dep.currentValue as $value
+  | select(any(($before[key] // [])[]; . == $value) | not)
+  | .dep as $dep
+  | [($dep.updates // [])[]
+      | select(.pendingChecks != true and .isLockfileUpdate != true
+          and .dependencyDashboardApproval != true
+          and .newValue != null and .newValue != $dep.currentValue)
+      | .newValue][0] as $update
+  | [if $dep.skipReason then "skipped" elif $update then "stale" else "ok" end,
+     .manager, .file, $dep.depName, ($dep.currentValue // ""),
+     ($dep.skipReason // $update // "")]
+  | @tsv
+')
 
 stale=0
-while IFS=$'\t' read -r ecosystem name version; do
-  # Skip transitive deps: only flag deps the PR declares in a
-  # manifest. Match the name as a whole token; for npm/actions
-  # package names only '.' is regex-special, so escape just that.
-  name_re=$(printf '%s' "$name" | sed 's/\./\\./g')
-  if ! grep -qE "(^|[^A-Za-z0-9._/-])${name_re}([^A-Za-z0-9._/-]|\$)" <<<"$manifest_adds"; then
-    echo "OK  $ecosystem:$name@$version (transitive, skipped)"
-    continue
-  fi
-
-  # pnpm/yarn manifest specifiers (catalog:, workspace:, link:,
-  # file:, npm: aliases, ...) are not resolvable versions. The
-  # resolved version is reported as a separate lockfile entry and
-  # checked there, so skip the specifier to avoid false positives.
-  case "$version" in
-  catalog:* | workspace:* | link:* | file:* | npm:* | git:* | http:* | https:*)
-    echo "OK  $ecosystem:$name@$version (manifest specifier, skipped)"
-    continue
-    ;;
-  esac
-
-  case "$ecosystem" in
-  actions)
-    # SHA pins are intentional immutable pinning.
-    if [[ "$version" =~ ^[a-f0-9]{40}$ ]]; then
-      echo "OK  $ecosystem:$name@$version (SHA pin)"
-      continue
-    fi
-    # Strip any sub-action path (actions/cache/save → actions/cache).
-    repo=$(awk -F/ '{print $1"/"$2}' <<<"$name")
-    # Newest stable release whose publish date clears the
-    # window. Paginate so the max isn't missed when the repo
-    # has >100 releases (gh streams the jq filter per page;
-    # sort -V still picks the global max across pages).
-    latest=$(
-      gh api --paginate "repos/${repo}/releases?per_page=100" \
-        --jq "[ .[]
-                  | select(.draft == false and .prerelease == false)
-                  | select((.published_at | fromdateiso8601) <= ${cutoff})
-                  | .tag_name ] | .[]" 2>/dev/null |
-        sed 's/^v//' | grep -E '^[0-9]+(\.[0-9]+)*$' | sort -V | tail -n1
-    ) || latest=""
-    ;;
-  npm | pip | maven | nuget | rubygems | go | cargo)
-    case "$ecosystem" in
-    pip) system=pypi ;;
-    *) system=$ecosystem ;;
-    esac
-    encoded=$(jq -nr --arg n "$name" '$n | @uri')
-    # Newest non-deprecated stable version published before the
-    # quarantine cutoff. `sort -V` picks the max; the absolute
-    # latest may be too fresh to qualify.
-    latest=$(
-      curl -sf "https://api.deps.dev/v3/systems/${system}/packages/${encoded}" |
-        jq -r --argjson cutoff "$cutoff" '
-              .versions[]
-              | select(.isDeprecated == false)
-              | select((.publishedAt | fromdateiso8601) <= $cutoff)
-              | .versionKey.version' |
-        grep -E '^[0-9]+(\.[0-9]+)*$' | sort -V | tail -n1
-    ) || latest=""
-    ;;
-  *)
-    echo "::warning::Skipping $ecosystem:$name (unsupported ecosystem)"
-    continue
-    ;;
-  esac
-
-  if [ -z "$latest" ]; then
-    echo "::warning::Could not resolve latest version for $ecosystem:$name"
-    continue
-  fi
-
-  norm_v=${version#v}
-  norm_l=${latest#v}
-  if [[ "$norm_v" == *'*'* ]]; then
-    # GitHub's dep-graph normalizes a major/minor tag to a semver
-    # wildcard (e.g. `@v6` -> `6.*.*`, `@v6.0` -> `6.0.*`). Accept
-    # any eligible latest that falls under the constrained prefix.
-    constrained=${norm_v%%[*]*}
-    constrained=${constrained%.}
-    if [[ "$constrained" =~ ^[0-9]+(\.[0-9]+)*$ ]] &&
-      { [ "$constrained" = "$norm_l" ] || [[ "$norm_l" == "$constrained".* ]]; }; then
-      ok=1
-    else
-      ok=0
-    fi
-  else
-    # Exact pin: stale only if behind the eligible latest. Being
-    # at or ahead of it (e.g. a dep exempt from the quarantine) is
-    # fine. `sort -V` orders semver, so a pin >= latest sorts last.
-    newest=$(printf '%s\n%s\n' "$norm_v" "$norm_l" | sort -V | tail -n1)
-    if [ "$newest" = "$norm_v" ]; then
-      ok=1
-    else
-      ok=0
-    fi
-  fi
-
-  if [ "$ok" -eq 1 ]; then
-    echo "OK  $ecosystem:$name@$version (eligible latest $latest)"
-  else
-    echo "::error title=Stale dependency::$ecosystem:$name pinned to $version, eligible latest is $latest"
+while IFS=$'\t' read -r status manager file name current detail; do
+  case $status in
+  stale)
+    echo "::error title=Stale dependency::$manager:$name in $file is $current, and Renovate would update it to $detail"
     stale=$((stale + 1))
-  fi
-done < <(jq -r '.[] | [.ecosystem, .name, .version] | @tsv' <<<"$added")
+    ;;
+  skipped) echo "::warning::Renovate skipped $manager:$name in $file: $detail" ;;
+  ok) echo "OK  $manager:$name@$current in $file" ;;
+  esac
+done <<<"$report"
 
 if [ "$stale" -gt 0 ]; then
-  echo
-  echo "::error::$stale newly-added dependencies are not at their latest version."
+  echo "::error::$stale added or changed dependencies are ones Renovate would update."
   exit 1
 fi

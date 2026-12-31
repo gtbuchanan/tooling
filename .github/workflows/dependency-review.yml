@@ -30,8 +30,6 @@ jobs:
     runs-on: ubuntu-26.04
     steps:
       - uses: gtbuchanan/tooling/.github/actions/version-check@main
-        with:
-          minimum-release-age-days: ${{ inputs.minimum-release-age-days }}
     timeout-minutes: 10
 
 name: Dependency Review
@@ -62,16 +60,5 @@ on:
           Minimum advisory severity that fails the check
           (low, moderate, high, critical).
         type: string
-      minimum-release-age-days:
-        default: 3
-        description: >-
-          Quarantine window, in days, for the Version Check.
-          A release published within this window is too fresh
-          to count as "latest", mirroring Renovate's
-          minimumReleaseAge so newly-cut releases don't fail
-          the check. Set 0 to compare against the absolute
-          latest.
-        required: false
-        type: number
 
 permissions: {}

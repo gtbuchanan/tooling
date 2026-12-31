@@ -676,30 +676,19 @@ through `package.json` scripts backed by `gtb` leaf commands.
   `Dependency Review` runs `actions/dependency-review-action` (fails on
   advisories at `fail-on-severity`, default `moderate`, and on
   non-permissive licenses per `.github/dependency-review-config.yml`).
-  `Version Check` fails if a newly-added dep the PR _declares_ (in a
-  changed non-lockfile manifest) is behind its latest eligible release
-  — catching stale pins before they land and trigger an immediate
-  Renovate bump. Lockfile-only (transitive) entries are skipped, and
-  "latest" respects the `minimum-release-age-days` quarantine (default
-  `3`, mirroring Renovate's `minimumReleaseAge`; set `0` for the
-  absolute latest) so a just-cut release doesn't fail the check. Known
-  gap: a version duplicated into a new manifest with no matching
-  removal still reads as new. Resolves the change set via GitHub's
-  dep-graph compare API; looks up latest via deps.dev (npm, pip, maven,
-  nuget, rubygems, go, cargo) or GitHub Releases (Actions). The
-  job uses this repo's shared license policy, adding the lists in a
-  caller's `.github/dependency-review-overlay.yml` through the
-  `dependency-review-config` action; a `config-file` replaces both.
-  Posts a PR summary comment on failure; the calling job must grant `contents: read` and
-  `pull-requests: write`. Both
-  jobs require GitHub's Dependency Graph enabled; coverage is limited
-  to ecosystems it indexes (npm + Actions here). mise's `npm:` tools
-  are the exception: lockfile v3 commits each one's `package.json`
-  sidecar under `.config/mise/locks/`, which Dependency Graph indexes, so
-  both jobs see the tool itself (not its transitive tree — the sidecar's
-  `aube-lock.yaml` isn't a format it reads). Other mise tools and
-  `hk.pkl` steps aren't covered — Renovate's managers handle those
-  independently.
+  `Version Check` fails if a dependency the PR adds or changes is one
+  Renovate would update right away: Renovate's local platform extracts
+  the changed files at the base and looks them up at the head, under the
+  caller's own Renovate config, so `minimumReleaseAge` and other rules
+  apply. An update still pending, or a lockfile refresh within a declared
+  range, passes. The job uses this repo's shared license policy, adding
+  the lists in a caller's `.github/dependency-review-overlay.yml` through
+  the `dependency-review-config` action; a `config-file` replaces both.
+  Posts a PR summary comment on failure; the calling job must grant
+  `contents: read` and `pull-requests: write`. `Dependency Review`
+  requires GitHub's Dependency Graph, which indexes npm and Actions here,
+  plus mise's `npm:` tools through the `package.json` sidecar lockfile v3
+  commits under `.config/mise/locks/`.
 - **`pre-commit.yml`** — Runs the `hk:base` mise task on PR changed
   files (hk resolved from mise). The `use-pnpm` input (default
   `false`) opts into `pnpm install` for steps that shell out to the
@@ -756,7 +745,8 @@ Composite actions:
 - **`version-check`** — The `Version Check` job of `dependency-review.yml`.
   The script is `version-check.sh` beside the action, run through
   `$GITHUB_ACTION_PATH`, so it's linted as a shell file and reachable from a
-  caller's run.
+  caller's run. It runs the caller's own mise-pinned `npm:renovate`,
+  which the hk preset's `renovate-config` step already needs.
 
 ### Renovate preset
 

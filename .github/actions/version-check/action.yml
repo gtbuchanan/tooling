@@ -1,23 +1,15 @@
 ---
-description: Fail when a dependency a PR newly declares is behind its latest eligible release
+description: >-
+  Fail when a dependency a PR adds or changes is one Renovate would update
+  right away, under the repository's own Renovate config
 inputs:
-  base-sha:
-    default: ${{ github.event.pull_request.base.sha }}
-    description: Commit the PR merges into
-    required: false
-  head-sha:
+  pr-head-sha:
     default: ${{ github.event.pull_request.head.sha }}
-    description: Commit at the head of the PR
-    required: false
-  minimum-release-age-days:
-    default: '3'
-    description: >-
-      Quarantine window, in days. A release published within it is too fresh
-      to count as latest. Set 0 to compare against the absolute latest.
+    description: Commit at the head of the PR, which the merge-commit checkout must merge
     required: false
   token:
     default: ${{ github.token }}
-    description: Token for the dependency-graph and compare APIs
+    description: Token for Renovate's lookups of github.com datasources
     required: false
 name: Version Check
 runs:
@@ -25,11 +17,25 @@ runs:
   # GITHUB_ACTION_PATH: a path in the calling workflow would resolve against
   # the caller's checkout.
   steps:
+    # The pull_request merge commit, at the depth that fetches its first
+    # parent: the base, so the diff is exactly the PR's changes as merged.
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        fetch-depth: 2
+        persist-credentials: false
+
+    # Renovate is the caller's own mise tool.
+    - uses: gtbuchanan/tooling/.github/actions/mise-setup@main
+
+    # With the local platform Renovate reads a github.com token from
+    # GITHUB_COM_TOKEN, not RENOVATE_TOKEN. On Forgejo and Gitea the job token
+    # is the forge's own, which GitHub rejects, so it goes only to github.com.
     - env:
-        BASE_SHA: ${{ inputs.base-sha }}
-        GH_TOKEN: ${{ inputs.token }}
-        HEAD_SHA: ${{ inputs.head-sha }}
-        MIN_RELEASE_AGE_DAYS: ${{ inputs.minimum-release-age-days }}
-      run: '"$GITHUB_ACTION_PATH/version-check.sh"'
+        GITHUB_COM_TOKEN: ${{ github.server_url == 'https://github.com' && inputs.token || '' }}
+        PR_HEAD_SHA: ${{ inputs.pr-head-sha }}
+      run: |
+        RENOVATE_BIN=$(mise which renovate 2>/dev/null || true)
+        export RENOVATE_BIN
+        "$GITHUB_ACTION_PATH/version-check.sh"
       shell: bash
   using: composite
