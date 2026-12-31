@@ -1,0 +1,33 @@
+---
+description: >-
+  Merge a caller's overlay onto the shared dependency-review policy, for
+  dependency-review-action's config-file
+inputs:
+  overlay:
+    default: .github/dependency-review-overlay.yml
+    description: >-
+      Path in the caller's checkout to a dependency-review config of lists to
+      add to the shared policy's. The shared policy applies alone where the
+      file is missing.
+    required: false
+name: Dependency Review Config
+outputs:
+  config-file:
+    description: Path to the merged config
+    value: ${{ steps.merge.outputs.config-file }}
+runs:
+  # The shared policy is read from the repository this action was downloaded
+  # from, at the ref the caller pinned, so a caller gets the policy of the
+  # release it uses. The script is reached the same way: a path in the calling
+  # workflow would resolve against the caller's checkout.
+  steps:
+    - env:
+        OUTPUT_CONFIG: ${{ runner.temp }}/dependency-review-config.yml
+        OVERLAY_CONFIG: ${{ inputs.overlay }}
+        SHARED_CONFIG: ${{ github.action_path }}/../../dependency-review-config.yml
+      id: merge
+      run: |
+        "$GITHUB_ACTION_PATH/merge-config.sh"
+        echo "config-file=$OUTPUT_CONFIG" >>"$GITHUB_OUTPUT"
+      shell: bash
+  using: composite

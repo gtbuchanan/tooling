@@ -19,13 +19,14 @@ Cargo.toml             — Root Cargo workspace over crates/*, named for turbo i
   mise/locks/          — mise lock sidecars: npm: tool dependency graphs (Renovate-ignored)
 .github/
   actions/
-    download-artifact/   — Composite action: download an artifact on GitHub or Forgejo
-    mise-setup/          — Composite action: install + cache mise tools
-    pnpm-resolve-pinned/ — Composite action: resolve locked version without install
-    pnpm-tasks/          — Composite action: cache pnpm store, install deps
-    turbo-run/           — Composite action: run turbo task, skip install and Cargo cache on cache hit
-    upload-artifact/     — Composite action: upload an artifact on GitHub or Forgejo
-    version-check/       — Composite action: dependency-review.yml's Version Check script
+    dependency-review-config/ — Composite action: merge a caller's overlay onto the shared policy
+    download-artifact/        — Composite action: download an artifact on GitHub or Forgejo
+    mise-setup/               — Composite action: install + cache mise tools
+    pnpm-resolve-pinned/      — Composite action: resolve locked version without install
+    pnpm-tasks/               — Composite action: cache pnpm store, install deps
+    turbo-run/                — Composite action: run turbo task, skip install and Cargo cache on cache hit
+    upload-artifact/          — Composite action: upload an artifact on GitHub or Forgejo
+    version-check/            — Composite action: dependency-review.yml's Version Check script
   codecov.yml                  — Hand-authored; carryforward via flag_management.default_rules, gating via the two repo-wide coverage.status checks
   dependency-review-config.yml — License allowlist for dependency-review.yml
   arbitre.yaml                 — arbitre rule exemptions for this repo's pedantic lint
@@ -754,6 +755,9 @@ Composite actions:
 - **`upload-artifact`** / **`download-artifact`** — Upload or download an
   artifact on any of the forges, running upstream `actions/*-artifact` on
   github.com and ChristopherHX's fork everywhere else (see `ci.yml` above).
+- **`dependency-review-config`** — Merges a caller's overlay onto the
+  shared policy, read from beside the action so a pinned caller gets its
+  release's policy.
 - **`version-check`** — The `Version Check` job of `dependency-review.yml`.
   The script is `version-check.sh` beside the action, run through
   `$GITHUB_ACTION_PATH`, so it's linted as a shell file and reachable from a
