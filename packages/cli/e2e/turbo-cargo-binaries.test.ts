@@ -56,6 +56,19 @@ describe('Cargo binary archives through pack', () => {
     expect(binaryArchivesOf(workspace)).toStrictEqual([archiveName(crate)]);
   });
 
+  it('packs a file another of the crate\'s binaries prints', async ({ expect }) => {
+    using fixture = createProjectFixture({ packageName: '@gtbuchanan/cli' });
+    const workspace = writeCargoWorkspace(path.join(fixture.projectDir, 'workspace'), false);
+    const crate = addBinaryCrate(workspace, [], 'tool.json');
+    await fixture.run('gtb', ['sync', '-C', workspace.dir]);
+    await fixture.run('gtb', packArgs(workspace));
+
+    const archive = path.join(workspace.dir, 'dist', 'packages', 'binaries', archiveName(crate));
+    const extracted = spawnSync('tar', ['-xOf', archive, 'tool.json'], { encoding: 'utf8' });
+
+    expect(extracted.stdout).toBe('generated\n');
+  });
+
   it('fails pack on an included file the crate lacks', async ({ expect }) => {
     using fixture = createProjectFixture({ packageName: '@gtbuchanan/cli' });
     const workspace = writeCargoWorkspace(path.join(fixture.projectDir, 'workspace'), false);

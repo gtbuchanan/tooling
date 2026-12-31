@@ -190,13 +190,25 @@ export const hasArchive = ({ dir }: CargoWorkspace, crate: string): boolean =>
 /**
  * Adds a member crate with one binary that ships binary archives holding
  * `include` beside it, writing each included file, and returns its name.
+ * With `generated`, the archive also holds that file, which a second
+ * binary the archive leaves out prints as `generated` and a newline.
  */
 export const addBinaryCrate = (
   workspace: CargoWorkspace,
   include: readonly string[],
+  generated?: string,
 ): string => {
   const name = `${build.packageName()}-tool`;
   const includeList = include.map(file => `"${file}"`).join(', ');
+  const generateTable = generated === undefined
+    ? []
+    : [
+        `bins = ["${name}"]`,
+        '',
+        '[[package.metadata.gtb.binaries.generate]]',
+        `artifacts = ["${generated}"]`,
+        `build = ["${name}-manifest"]`,
+      ];
   writeText(workspace.dir, `crates/${name}/Cargo.toml`, [
     '[package]',
     `name = "${name}"`,
@@ -206,9 +218,17 @@ export const addBinaryCrate = (
     '',
     '[package.metadata.gtb.binaries]',
     `include = [${includeList}]`,
+    ...generateTable,
     '',
   ].join('\n'));
   writeText(workspace.dir, `crates/${name}/src/main.rs`, 'fn main() {}\n');
+  if (generated !== undefined) {
+    writeText(
+      workspace.dir,
+      `crates/${name}/src/bin/${name}-manifest.rs`,
+      'fn main() {\n    println!("generated");\n}\n',
+    );
+  }
   for (const file of include) {
     writeText(workspace.dir, `crates/${name}/${file}`, `${file}\n`);
   }

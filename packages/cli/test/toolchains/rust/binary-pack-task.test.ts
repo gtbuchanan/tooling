@@ -2,8 +2,9 @@ import * as build from '@gtbuchanan/test-utils/builders';
 import { describe, it } from 'vitest';
 import type { WorkspaceDiscovery } from '#src/core/discovery.js';
 import { taskSubCommands } from '#src/tasks/toolchain.js';
+import type { BinaryArchive } from '#src/toolchains/rust/binary-archive.js';
 import { rustToolchain } from '#src/toolchains/rust/index.js';
-import type { BinaryArchive, CargoMetadata } from '#src/toolchains/rust/metadata.js';
+import type { CargoMetadata } from '#src/toolchains/rust/metadata.js';
 import { cargoWorkspaceWith, namedWorkspace } from '#test/toolchains/rust/workspace-discovery.js';
 
 const turboSettings = (discovery: WorkspaceDiscovery) => rustToolchain.turbo?.(discovery);
@@ -27,7 +28,12 @@ const overriddenTasks = (metadata: CargoMetadata): readonly string[] =>
 describe.concurrent('rustToolchain pack:binaries', () => {
   it('archives the crates\' binaries through gtb into dist/packages/binaries', ({ expect }) => {
     const name = build.packageName();
-    const metadata = workspaceArchiving({ bins: ['tool'], include: [], kind: 'archived' });
+    const metadata = workspaceArchiving({
+      bins: ['tool'],
+      generate: [],
+      include: [],
+      kind: 'archived',
+    });
 
     expect(turboSettings(namedWorkspace(name, metadata))?.overrides).toContainEqual({
       command: ['gtb', 'task', 'pack:binaries'],

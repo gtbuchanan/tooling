@@ -1,6 +1,9 @@
 import type { CargoRun } from '#src/toolchains/rust/metadata.js';
 
-interface Target {
+/**
+ * A target `cargo metadata` lists for a package.
+ */
+export interface Target {
   readonly kind: readonly string[];
   readonly name: string;
 }

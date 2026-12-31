@@ -6,9 +6,10 @@ import { archivesReady, releaseCrates } from '#src/release/crate-binaries.js';
 import { type CratesIoTokenDeps, withCratesIoToken } from '#src/release/crates-io-token.js';
 import type { ReleaseDeps } from '#src/release/releases.js';
 import { capabilities } from '#src/toolchains/index.js';
+import type { BinaryArchive } from '#src/toolchains/rust/binary-archive.js';
 import { cargoWorkspace } from '#src/toolchains/rust/capabilities.js';
 import { cargoPackDestination } from '#src/toolchains/rust/commands/pack-cargo.js';
-import { type BinaryArchive, interpretCargoMetadata } from '#src/toolchains/rust/metadata.js';
+import { interpretCargoMetadata } from '#src/toolchains/rust/metadata.js';
 
 /**
  * Injected side effects for {@link executePublishCrates}: the GitHub-release

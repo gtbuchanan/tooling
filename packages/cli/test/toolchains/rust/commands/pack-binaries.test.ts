@@ -1,46 +1,26 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import * as build from '@gtbuchanan/test-utils/builders';
-import { gunzipSync, unzipSync } from 'fflate';
-import { describe, it, vi } from 'vitest';
+import { unzipSync } from 'fflate';
+import { describe, it } from 'vitest';
 import {
-  type BinaryPackDeps,
   hostTargetOf,
   planBinaryPack,
   runBinaryPack,
 } from '#src/toolchains/rust/commands/pack-binaries.js';
-import type {
-  BinaryArchive,
-  CargoMetadata,
-  Crate,
-  IncludedFile,
-} from '#src/toolchains/rust/metadata.js';
 import { createTempDir } from '#test/helpers.js';
-
-const linux = 'x86_64-unknown-linux-gnu';
-
-const windows = 'x86_64-pc-windows-msvc';
-
-const archived = (
-  bins: readonly string[],
-  include: readonly IncludedFile[] = [],
-): BinaryArchive => ({ bins, include, kind: 'archived' });
-
-const crateOf = (overrides: Partial<Crate> = {}): Crate => {
-  const name = build.packageName();
-
-  return {
-    archive: archived([name]),
-    binaries: [name],
-    isCratesIoPublishable: true,
-    name,
-    version: build.semverVersion(),
-    ...overrides,
-  };
-};
-
-const resolved = (crates: readonly Crate[], targetDirectory = '/fake/target'): CargoMetadata =>
-  ({ crates, kind: 'resolved', targetDirectory });
+import {
+  archived,
+  cargoPrinting,
+  crateOf,
+  destinationOf,
+  linux,
+  resolved,
+  tarContents,
+  windows,
+  workspaceDeps,
+  writeBinaries,
+} from '#test/toolchains/rust/commands/binary-pack-fixtures.js';
 
 describe.concurrent(hostTargetOf, () => {
   it('reads the host target from rustc\'s verbose version', ({ expect }) => {
@@ -103,6 +83,8 @@ describe.concurrent(planBinaryPack, () => {
         source: path.join('/fake/target', 'release', crate.name),
       }],
       format: 'tar.gz',
+      generate: [],
+      scratch: path.join('/fake/target', 'gtb-generated', crate.name),
     }]);
   });
 
@@ -118,6 +100,8 @@ describe.concurrent(planBinaryPack, () => {
         source: path.join('/fake/target', 'release', `${crate.name}.exe`),
       }],
       format: 'zip',
+      generate: [],
+      scratch: path.join('/fake/target', 'gtb-generated', crate.name),
     }]);
   });
 
@@ -130,6 +114,66 @@ describe.concurrent(planBinaryPack, () => {
       ['archives', 0, 'entries', 1],
       { isExecutable: false, name: 'docs/a.json', source },
     );
+  });
+
+  it('packs each generated file from its crate\'s scratch directory', ({ expect }) => {
+    const generate = [{ args: [], artifacts: ['tool.json'], bin: 'tool' }];
+    const crate = crateOf({ archive: archived(['tool'], [], generate) });
+    const plan = planBinaryPack(resolved([crate], '/fake/target'), linux);
+
+    expect(plan).toHaveProperty(['archives', 0, 'entries', 1], {
+      isExecutable: false,
+      name: 'tool.json',
+      source: path.join('/fake/target', 'gtb-generated', crate.name, 'tool.json'),
+    });
+  });
+
+  it.for([
+    { executable: 'tool', target: linux },
+    { executable: 'tool.exe', target: windows },
+  ])('generates files with the binary the release build made for $target', (
+    { executable, target },
+    { expect },
+  ) => {
+    const generate = [{ args: ['manifest'], artifacts: ['tool.json'], bin: 'tool' }];
+    const crate = crateOf({ archive: archived(['tool'], [], generate) });
+    const plan = planBinaryPack(resolved([crate], '/fake/target'), target);
+
+    expect(plan).toHaveProperty(['archives', 0, 'generate'], [{
+      args: ['manifest'],
+      artifacts: ['tool.json'],
+      executable: path.join('/fake/target', 'release', executable),
+    }]);
+  });
+
+  it('builds a [[bin]] target a generator runs and the archive leaves out', ({ expect }) => {
+    const crate = crateOf({
+      archive: archived(['tool'], [], [{ args: [], artifacts: ['a.json'], bin: 'helper' }]),
+    });
+    const plan = planBinaryPack(resolved([crate]), linux);
+
+    expect(plan).toHaveProperty('args', expect.arrayContaining(['--bin=tool', '--bin=helper']));
+  });
+
+  it('packs no [[bin]] target a generator runs and the archive leaves out', ({ expect }) => {
+    const crate = crateOf({
+      archive: archived(['tool'], [], [{ args: [], artifacts: ['a.json'], bin: 'helper' }]),
+    });
+    const plan = planBinaryPack(resolved([crate]), linux);
+
+    expect(plan).not.toHaveProperty(
+      ['archives', 0, 'entries'],
+      expect.arrayContaining([expect.objectContaining({ name: 'helper' })]),
+    );
+  });
+
+  it('builds a binary the archive packs and a generator runs once', ({ expect }) => {
+    const generate = [{ args: [], artifacts: ['a.json'], bin: 'tool' }];
+    const crate = crateOf({ archive: archived(['tool'], [], generate) });
+    const plan = planBinaryPack(resolved([crate]), linux);
+
+    expect(plan.kind === 'run' && plan.args.filter(arg => arg === '--bin=tool'))
+      .toStrictEqual(['--bin=tool']);
   });
 
   it('packs nothing where no crate ships binary archives', ({ expect }) => {
@@ -162,72 +206,6 @@ describe.concurrent(planBinaryPack, () => {
       .toStrictEqual({ kind: 'failed', message: 'the root holds no Cargo workspace' });
   });
 });
-
-const decoder = new TextDecoder();
-
-// The line cargo's JSON messages report a built binary with
-const artifactLine = (executable: string): string =>
-  JSON.stringify({ executable, reason: 'compiler-artifact', target: { kind: ['bin'] } });
-
-/*
- * Writes each binary, holding its name, and reports it as cargo does.
- * Synchronous, since the suite's mock reset after a concurrent test can
- * land while a fake cargo awaits.
- */
-const writeBinaries = (dir: string, bins: readonly string[]): string => {
-  mkdirSync(dir, { recursive: true });
-  for (const bin of bins) {
-    writeFileSync(path.join(dir, bin), bin);
-  }
-
-  return bins.map(bin => artifactLine(path.join(dir, bin))).join('\n');
-};
-
-// A fake cargo run, printing what `run` returns
-const cargoPrinting = async (run: () => string): Promise<string> => {
-  await Promise.resolve();
-
-  return run();
-};
-
-/*
- * A workspace in a temporary directory whose fake cargo writes each of
- * `crates`' binaries where the real one would, holding its name.
- */
-const workspaceDeps = (crates: readonly Crate[], extra: readonly string[] = []) => {
-  const dir = createTempDir();
-  const targetDirectory = path.join(dir, 'target');
-  const bins = crates.flatMap(({ archive }) => (archive.kind === 'archived' ? archive.bins : []));
-  const runCargo = vi.fn<BinaryPackDeps['runCargo']>(
-    async () => cargoPrinting(() => writeBinaries(path.join(targetDirectory, 'release'), bins)),
-  );
-  const deps: BinaryPackDeps = {
-    dir,
-    extra,
-    hostTarget: linux,
-    metadata: resolved(crates, targetDirectory),
-    runCargo,
-  };
-
-  return { deps, dir, runCargo };
-};
-
-const destinationOf = (dir: string, { name, version }: Crate): string =>
-  path.join(dir, 'dist', 'packages', 'binaries', `${name}-${version}-${linux}.tar.gz`);
-
-// The names and contents in a gzipped tar, read by ustar's name and size fields
-const tarContents = (file: string): Readonly<Record<string, string>> => {
-  const tar = gunzipSync(readFileSync(file));
-  const contents: Record<string, string> = {};
-  for (let offset = 0; tar[offset] !== 0;) {
-    const name = decoder.decode(tar.subarray(offset, offset + 100)).replace(/\0.*$/sv, '');
-    const size = Number.parseInt(decoder.decode(tar.subarray(offset + 124, offset + 135)), 8);
-    contents[name] = decoder.decode(tar.subarray(offset + 512, offset + 512 + size));
-    offset += 512 + Math.ceil(size / 512) * 512;
-  }
-
-  return contents;
-};
 
 describe.concurrent(runBinaryPack, () => {
   it('runs cargo with the extra arguments after its own', async ({ expect }) => {
