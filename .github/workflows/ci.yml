@@ -141,11 +141,14 @@ jobs:
           path: dist/packages/binaries/
 
       # Slow tests and their merge run on the host legs alone, so this is
-      # Android's final coverage whatever run-slow-tests is.
+      # Android's final coverage whatever run-slow-tests is. Android's Cargo
+      # tests write none (termux/termux-packages#34019), so a repository
+      # testing only Cargo has nothing here, and the host legs, running the
+      # same vitest suites, are the ones that catch a report gone missing.
       - if: ${{ inputs.coverage }}
         uses: gtbuchanan/tooling/.github/actions/upload-artifact@main
         with:
-          if-no-files-found: error
+          if-no-files-found: ignore
           name: coverage-android
           path: |
             dist/coverage/cargo/

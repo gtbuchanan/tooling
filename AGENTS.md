@@ -459,8 +459,9 @@ through `package.json` scripts backed by `gtb` leaf commands.
   (default `false`), `termux` (default `false`, below), `coverage`
   (default `true`). With `coverage` off, no leg uploads a report and
   Codecov Upload and Coverage Merge skip, for a repository whose tasks
-  measure none; a missing report otherwise fails the leg, which is what
-  catches coverage that silently stopped being written. A repository with
+  measure none; a missing report otherwise fails a host leg, which is what
+  catches coverage that silently stopped being written. `Build (android)`
+  uploads what it has, since Termux's Cargo tests write none. A repository with
   no Node project, no `pnpm-lock.yaml`, gets no pnpm install anywhere: its
   aggregates, `gtb verify`, `gtb termux run` and the Codecov upload run the
   gtb it pins in mise, and `turbo-run` skips a task with no aggregate
