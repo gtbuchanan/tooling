@@ -80,7 +80,7 @@ runs:
     # A repository with no Node project has nothing to install, and its
     # aggregate runs the gtb it pins in mise.
     - if: ${{ hashFiles('pnpm-lock.yaml') != '' }}
-      uses: gtbuchanan/tooling/.github/actions/pnpm-tasks@main
+      uses: gtbuchanan/tooling/.github/actions/pnpm-tasks@v3.4.0
 
     - env:
         TURBO_GLOBAL_WARNING_DISABLED: '1'

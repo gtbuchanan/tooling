@@ -13,7 +13,7 @@ jobs:
 
       - id: config
         if: ${{ inputs.config-file == '' }}
-        uses: gtbuchanan/tooling/.github/actions/dependency-review-config@main
+        uses: gtbuchanan/tooling/.github/actions/dependency-review-config@v3.4.0
 
       - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
@@ -29,7 +29,7 @@ jobs:
       contents: read
     runs-on: ubuntu-26.04
     steps:
-      - uses: gtbuchanan/tooling/.github/actions/version-check@main
+      - uses: gtbuchanan/tooling/.github/actions/version-check@v3.4.0
     timeout-minutes: 10
 
 name: Dependency Review

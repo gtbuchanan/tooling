@@ -25,7 +25,7 @@ runs:
         persist-credentials: false
 
     # Renovate is the caller's own mise tool.
-    - uses: gtbuchanan/tooling/.github/actions/mise-setup@main
+    - uses: gtbuchanan/tooling/.github/actions/mise-setup@v3.4.0
 
     # With the local platform Renovate reads a github.com token from
     # GITHUB_COM_TOKEN, not RENOVATE_TOKEN. On Forgejo and Gitea the job token

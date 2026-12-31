@@ -11,11 +11,11 @@ jobs:
       # hk-config has consumers pin npm:renovate for its renovate-config step,
       # which only pre-commit.yml runs. Every job here passes the same set, so
       # they share one mise cache.
-      - uses: gtbuchanan/tooling/.github/actions/mise-setup@main
+      - uses: gtbuchanan/tooling/.github/actions/mise-setup@v3.4.0
         with:
           disable-tools: npm:renovate
 
-      - uses: gtbuchanan/tooling/.github/actions/turbo-run@main
+      - uses: gtbuchanan/tooling/.github/actions/turbo-run@v3.4.0
         with:
           task: build:ci
 
@@ -26,7 +26,7 @@ jobs:
       # uploads them, whatever order the legs finish in. A Cargo workspace sits
       # only at the root, where turbo reads it, so its archives have one path.
       - if: ${{ matrix.os == fromJSON(inputs.os)[0] }}
-        uses: gtbuchanan/tooling/.github/actions/upload-artifact@main
+        uses: gtbuchanan/tooling/.github/actions/upload-artifact@v3.4.0
         with:
           if-no-files-found: ignore
           name: packages
@@ -40,7 +40,7 @@ jobs:
       # to the crates' releases. A repository with no such crate archives
       # nothing. A Cargo workspace is only ever the root, so the archives have
       # one path.
-      - uses: gtbuchanan/tooling/.github/actions/upload-artifact@main
+      - uses: gtbuchanan/tooling/.github/actions/upload-artifact@v3.4.0
         with:
           if-no-files-found: ignore
           name: binaries-${{ matrix.os }}
@@ -51,7 +51,7 @@ jobs:
       # the code that compiled on its OS, and every leg writes the same paths,
       # so each uploads an artifact of its own.
       - if: ${{ inputs.coverage && inputs.run-slow-tests != true }}
-        uses: gtbuchanan/tooling/.github/actions/upload-artifact@main
+        uses: gtbuchanan/tooling/.github/actions/upload-artifact@v3.4.0
         with:
           if-no-files-found: error
           name: coverage-${{ matrix.os }}
@@ -85,7 +85,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: gtbuchanan/tooling/.github/actions/mise-setup@main
+      - uses: gtbuchanan/tooling/.github/actions/mise-setup@v3.4.0
         with:
           disable-tools: npm:renovate
 
@@ -93,7 +93,7 @@ jobs:
       # its own. A repository with no Node project starts the gtb it pins in
       # mise.
       - if: ${{ hashFiles('pnpm-lock.yaml') != '' }}
-        uses: gtbuchanan/tooling/.github/actions/pnpm-tasks@main
+        uses: gtbuchanan/tooling/.github/actions/pnpm-tasks@v3.4.0
 
       # The container reaches this cache over the host's network. Its prefix
       # keeps Android's results apart from a Linux arm64 Build leg's, which
@@ -134,7 +134,7 @@ jobs:
         shell: bash
 
       # Termux's rustc builds for aarch64-linux-android, which no host leg can
-      - uses: gtbuchanan/tooling/.github/actions/upload-artifact@main
+      - uses: gtbuchanan/tooling/.github/actions/upload-artifact@v3.4.0
         with:
           if-no-files-found: ignore
           name: binaries-android
@@ -146,7 +146,7 @@ jobs:
       # testing only Cargo has nothing here, and the host legs, running the
       # same vitest suites, are the ones that catch a report gone missing.
       - if: ${{ inputs.coverage }}
-        uses: gtbuchanan/tooling/.github/actions/upload-artifact@main
+        uses: gtbuchanan/tooling/.github/actions/upload-artifact@v3.4.0
         with:
           if-no-files-found: ignore
           name: coverage-android
@@ -183,7 +183,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: gtbuchanan/tooling/.github/actions/mise-setup@main
+      - uses: gtbuchanan/tooling/.github/actions/mise-setup@v3.4.0
         with:
           disable-tools: npm:renovate
 
@@ -193,7 +193,7 @@ jobs:
       # upload step copies one at a time over the workspace, which puts each
       # `dist/coverage/` back exactly where its `coverage:codecov:upload` task
       # looks for it, whatever the repo's shape.
-      - uses: gtbuchanan/tooling/.github/actions/download-artifact@main
+      - uses: gtbuchanan/tooling/.github/actions/download-artifact@v3.4.0
         with:
           path: ${{ runner.temp }}/coverage
           pattern: coverage-*
@@ -238,7 +238,7 @@ jobs:
       # repository with no Node project uploads through the gtb it pins in
       # mise, with no turbo to run the task.
       - if: ${{ hashFiles('pnpm-lock.yaml') != '' }}
-        uses: gtbuchanan/tooling/.github/actions/pnpm-tasks@main
+        uses: gtbuchanan/tooling/.github/actions/pnpm-tasks@v3.4.0
 
       # Every leg is attempted before the step fails, so one rejected upload
       # doesn't keep the others from Codecov. A leg's files are removed after
@@ -319,13 +319,13 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: gtbuchanan/tooling/.github/actions/mise-setup@main
+      - uses: gtbuchanan/tooling/.github/actions/mise-setup@v3.4.0
         with:
           disable-tools: npm:renovate
 
       # A repository with no Node project runs the gtb it pins in mise
       - if: ${{ hashFiles('pnpm-lock.yaml') != '' }}
-        uses: gtbuchanan/tooling/.github/actions/pnpm-tasks@main
+        uses: gtbuchanan/tooling/.github/actions/pnpm-tasks@v3.4.0
 
       - env:
           VERIFY: ${{ hashFiles('pnpm-lock.yaml') == '' && 'gtb verify' || 'pnpm verify' }}
@@ -347,15 +347,15 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: gtbuchanan/tooling/.github/actions/mise-setup@main
+      - uses: gtbuchanan/tooling/.github/actions/mise-setup@v3.4.0
         with:
           disable-tools: npm:renovate
 
-      - uses: gtbuchanan/tooling/.github/actions/turbo-run@main
+      - uses: gtbuchanan/tooling/.github/actions/turbo-run@v3.4.0
         with:
           task: coverage:merge
 
-      - uses: gtbuchanan/tooling/.github/actions/upload-artifact@main
+      - uses: gtbuchanan/tooling/.github/actions/upload-artifact@v3.4.0
         with:
           if-no-files-found: error
           name: coverage-${{ matrix.os }}
@@ -380,7 +380,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: gtbuchanan/tooling/.github/actions/mise-setup@main
+      - uses: gtbuchanan/tooling/.github/actions/mise-setup@v3.4.0
         with:
           disable-tools: npm:renovate
 
@@ -405,7 +405,7 @@ jobs:
           restore-keys: |
             npm-e2e-${{ runner.os }}-
 
-      - uses: gtbuchanan/tooling/.github/actions/turbo-run@main
+      - uses: gtbuchanan/tooling/.github/actions/turbo-run@v3.4.0
         with:
           task: test:e2e
     timeout-minutes: 30
@@ -419,15 +419,15 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: gtbuchanan/tooling/.github/actions/mise-setup@main
+      - uses: gtbuchanan/tooling/.github/actions/mise-setup@v3.4.0
         with:
           disable-tools: npm:renovate
 
-      - uses: gtbuchanan/tooling/.github/actions/turbo-run@main
+      - uses: gtbuchanan/tooling/.github/actions/turbo-run@v3.4.0
         with:
           task: test:slow
 
-      - uses: gtbuchanan/tooling/.github/actions/upload-artifact@main
+      - uses: gtbuchanan/tooling/.github/actions/upload-artifact@v3.4.0
         with:
           if-no-files-found: error
           name: test-results-slow-${{ matrix.os }}
