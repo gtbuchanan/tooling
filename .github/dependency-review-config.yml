@@ -35,6 +35,10 @@ allow-dependencies-licenses:
 allow-licenses:
   - 0BSD
   - Apache-2.0
+  # The LLVM exception only adds permissions, dropping attribution for
+  # compiled output embedding the code. ar_archive_writer declares it, which
+  # psm reaches as a build dependency, and so insta through pest.
+  - Apache-2.0 WITH LLVM-exception
   - BlueOak-1.0.0
   - BSD-2-Clause
   - BSD-3-Clause
