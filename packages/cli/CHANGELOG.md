@@ -1,5 +1,23 @@
 # @gtbuchanan/cli
 
+## 4.5.0
+
+### Minor Changes
+
+- ea31e58: Generate a binary archive's files with the crate's own binaries
+
+  `[[package.metadata.gtb.binaries.generate]]` takes a `build` command naming
+  one of the crate's `[[bin]]` targets, archived or not, and the `artifacts` it
+  produces. `pack:binaries` builds and runs it after the release build, writing
+  its stdout to a sole artifact, and packs each artifact beside the binaries, so
+  a file such as a manifest no longer has to be committed and kept in step.
+- 90a4c2d: Run a single-package root's own tasks beside a Cargo workspace
+
+  turbo reads a single-package root as the monorepo root `//` once Cargo support
+  is on, so `gtb verify` refused a root with tasks of its own, such as ESLint over
+  a Rust repository's Markdown. Sync now also writes each task the root runs
+  under its `//#` key, and forbids a root script named as one of its aggregates.
+
 ## 4.4.0
 
 ### Minor Changes
