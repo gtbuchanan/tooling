@@ -15,12 +15,21 @@ allow-dependencies-licenses:
   - pkg:npm/lightningcss-linux-x64-musl
   - pkg:npm/lightningcss-win32-arm64-msvc
   - pkg:npm/lightningcss-win32-x64-msvc
+  # parse-statements: the npm artifact declares MIT, and GitHub's
+  # assessment adds JSON from the upstream repo. eslint-plugin-jsdoc pulls it
+  # into every repository using @gtbuchanan/eslint-config. Excluded by name
+  # so the JSON license stays gated elsewhere.
+  - pkg:npm/parse-statements
   # renovate AGPL-3.0-only (dev-only CLI): mise's `npm:renovate` provides
   # renovate-config-validator for the pre-commit hooks. It runs locally and
   # is never linked, bundled or distributed, so AGPL's network clause has
   # nothing to attach to. Dependency Graph sees it through the mise lockfile
   # sidecar's package.json. Excluded by name so AGPL stays gated elsewhere.
   - pkg:npm/renovate
+  # uri-js: the npm artifact declares BSD-2-Clause, and GitHub's assessment
+  # adds BSD-2-Clause-Views from the upstream repo. ajv 6 pulls it in through
+  # eslint, as with parse-statements above.
+  - pkg:npm/uri-js
   # vscode-{css,html}-languageservice: the npm artifacts declare MIT.
   # GitHub's CC-BY-SA-2.5 is an assessment of the upstream repo, where
   # MDN-derived data carries share-alike terms. Excluded by name rather than
