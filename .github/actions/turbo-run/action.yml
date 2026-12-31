@@ -1,21 +1,16 @@
 ---
 description: >-
-  Run a turbo task, skipping pnpm install and the Cargo cache on full cache
-  hit, or the mise aggregate of that name where the repository adds tasks to
-  it (mise-setup must run first)
+  Install and run a turbo task, or the mise aggregate of that name where the
+  repository adds tasks to it (mise-setup must run first)
 inputs:
   task:
     description: Turbo task to run (e.g., build:ci, test:e2e)
     required: true
 name: Turbo Run
-outputs:
-  cache-hit:
-    description: Whether all turbo tasks were cache hits
-    value: ${{ steps.cache-check.outputs.hit || 'false' }}
 runs:
   steps:
     # gtb's Rust tasks hash CARGO_INCREMENTAL, which rust-cache sets only on a
-    # miss. Setting it first keeps the dry run's hashes matching the run's.
+    # miss. Setting it first keeps turbo's hashes the same either way.
     - if: ${{ hashFiles('Cargo.lock') != '' }}
       name: Disable incremental Cargo builds
       run: echo "CARGO_INCREMENTAL=0" >> "$GITHUB_ENV"
@@ -23,11 +18,10 @@ runs:
 
     # gtb's mise aggregate runs turbo's namesake and then the repository's own
     # tasks named into its categories, which turbo alone would skip. It runs
-    # only where it has such members, so a repository adding none keeps the
-    # install skip below. A CLI too old to generate the aggregate, as when
-    # Renovate bumps these workflows before the CLI, falls back to turbo. A
-    # repository with no Node project has no turbo, so where its aggregate
-    # has no members there is nothing to run.
+    # only where it has such members. A CLI too old to generate the aggregate,
+    # as when Renovate bumps these workflows before the CLI, falls back to
+    # turbo. A repository with no Node project has no turbo, so where its
+    # aggregate has no members there is nothing to run.
     - env:
         HAS_LOCKFILE: ${{ hashFiles('pnpm-lock.yaml') != '' }}
         TASK: ${{ inputs.task }}
@@ -45,12 +39,6 @@ runs:
         echo "runner=$runner" >> "$GITHUB_OUTPUT"
       shell: bash
 
-    - id: turbo-version
-      if: ${{ steps.route.outputs.runner == 'turbo' }}
-      uses: gtbuchanan/tooling/.github/actions/pnpm-resolve-pinned@main
-      with:
-        package: turbo
-
     # turbo's hash leaves out the OS wherever a task declares no
     # platform-specific input, as a vitest suite usually doesn't, so legs of
     # an OS matrix would replay each other's results. The prefix gives each OS
@@ -60,40 +48,7 @@ runs:
       with:
         cache-prefix: turbogha_${{ runner.os }}-${{ runner.arch }}_
 
-    - env:
-        TURBO_GLOBAL_WARNING_DISABLED: '1'
-        TURBO_TASK: ${{ inputs.task }}
-        TURBO_VERSION: ${{ steps.turbo-version.outputs.version }}
-      id: cache-check
-      if: ${{ steps.route.outputs.runner == 'turbo' }}
-      name: Check turbo cache
-      # Workspace edits fully invalidate the cache — see "Turbo cache
-      # miss on workspace edits" in AGENTS.md. The check still pays off
-      # on root-only edits and re-runs.
-      run: |
-        hit=false
-        if dry=$(pnpm dlx "turbo@${TURBO_VERSION}" run "$TURBO_TASK" --dry=json); then
-          # A cache hit replays a task's outputs instead of running its
-          # command, so the install is dispensable only when every task
-          # that would execute is a hit. Weigh each task that has a
-          # command; the ones without are aggregates and never run.
-          filter='.tasks[] | select(.command != "" and .command != "<NONEXISTENT>")'
-          considered=$(echo "$dry" | jq "[${filter}] | length")
-          misses=$(echo "$dry" | jq "[${filter} | select(.cache.status != \"HIT\")] | length")
-          # An empty set is an absence of evidence rather than evidence of
-          # a hit. A `cache: false` task reports a miss and holds the
-          # install here, which is what it needs: it runs every time, and
-          # its command wants node_modules.
-          if [ "$considered" -gt 0 ] && [ "$misses" -eq 0 ]; then
-            hit=true
-          fi
-        else
-          echo "::warning::turbo dry-run failed; falling back to full install"
-        fi
-        echo "hit=$hit" >> "$GITHUB_OUTPUT"
-      shell: bash
-
-    # A turbo miss otherwise compiles every Cargo dependency from scratch.
+    # A turbo miss would otherwise compile every Cargo dependency from scratch.
     # Every branch saves: the default branch alone may replay turbo results
     # and never compile, leaving its entry stale. mise-setup already caches
     # CARGO_HOME/bin.
@@ -103,7 +58,6 @@ runs:
     - id: cargo-target
       if: >-
         ${{ steps.route.outputs.runner != 'none'
-        && steps.cache-check.outputs.hit != 'true'
         && hashFiles('Cargo.lock') != '' }}
       name: Resolve Cargo target directory
       run: |
@@ -123,20 +77,17 @@ runs:
         cache-bin: false
         workspaces: . -> ${{ steps.cargo-target.outputs.dir }}
 
-    # The mise route always installs: the aggregate runs gtb from node_modules,
-    # and turbo's dry run covers turbo's tasks, not the repository's own. A
-    # repository with no Node project has nothing to install, and its
+    # A repository with no Node project has nothing to install, and its
     # aggregate runs the gtb it pins in mise.
-    - if: ${{ steps.cache-check.outputs.hit != 'true' && hashFiles('pnpm-lock.yaml') != '' }}
+    - if: ${{ hashFiles('pnpm-lock.yaml') != '' }}
       uses: gtbuchanan/tooling/.github/actions/pnpm-tasks@main
 
     - env:
         TURBO_GLOBAL_WARNING_DISABLED: '1'
         TURBO_TASK: ${{ inputs.task }}
-        TURBO_VERSION: ${{ steps.turbo-version.outputs.version }}
       if: ${{ steps.route.outputs.runner == 'turbo' }}
       name: Run turbo task
-      run: pnpm dlx "turbo@${TURBO_VERSION}" run "$TURBO_TASK"
+      run: pnpm exec turbo run "$TURBO_TASK"
       shell: bash
 
     - env:

@@ -233,12 +233,6 @@ jobs:
           echo "token=$token" >> "$GITHUB_OUTPUT"
         shell: bash
 
-      - id: turbo-version
-        if: ${{ hashFiles('pnpm-lock.yaml') != '' }}
-        uses: gtbuchanan/tooling/.github/actions/pnpm-resolve-pinned@main
-        with:
-          package: turbo
-
       # The upload task runs gtb, so it needs node_modules. turbo-run would
       # install too, but a composite action can't run once per leg. A
       # repository with no Node project uploads through the gtb it pins in
@@ -255,12 +249,12 @@ jobs:
       - env:
           CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN || steps.oidc.outputs.token }}
           COVERAGE_DIR: ${{ runner.temp }}/coverage
+          HAS_LOCKFILE: ${{ hashFiles('pnpm-lock.yaml') != '' }}
           TURBO_GLOBAL_WARNING_DISABLED: '1'
-          TURBO_VERSION: ${{ steps.turbo-version.outputs.version }}
         name: Upload each leg's coverage
         run: |
-          if [ -n "$TURBO_VERSION" ]; then
-            upload=(pnpm dlx "turbo@${TURBO_VERSION}" run coverage:codecov:upload)
+          if [ "$HAS_LOCKFILE" = true ]; then
+            upload=(pnpm exec turbo run coverage:codecov:upload)
           else
             upload=(gtb task coverage:codecov:upload)
           fi

@@ -22,9 +22,8 @@ Cargo.toml             — Root Cargo workspace over crates/*, named for turbo i
     dependency-review-config/ — Composite action: merge a caller's overlay onto the shared policy
     download-artifact/        — Composite action: download an artifact on GitHub or Forgejo
     mise-setup/               — Composite action: install + cache mise tools
-    pnpm-resolve-pinned/      — Composite action: resolve locked version without install
     pnpm-tasks/               — Composite action: cache pnpm store, install deps
-    turbo-run/                — Composite action: run turbo task, skip install and Cargo cache on cache hit
+    turbo-run/                — Composite action: install, then run a turbo task or its mise aggregate
     upload-artifact/          — Composite action: upload an artifact on GitHub or Forgejo
     version-check/            — Composite action: dependency-review.yml's Version Check script
   codecov.yml                  — Hand-authored; carryforward via flag_management.default_rules, gating via the two repo-wide coverage.status checks
@@ -416,7 +415,7 @@ workspace _is_ tooling) but 404s for every external consumer, since
 their checkout has no `.github/actions/`. The same trap applies one
 level deeper: a `./` ref _inside_ a composite action also resolves to
 `GITHUB_WORKSPACE` (actions/runner#1348), so `turbo-run` references
-`pnpm-resolve-pinned` / `pnpm-tasks` by full path too. The cost is that
+`pnpm-tasks` by full path too. The cost is that
 tooling's own PRs exercise the `@main` action, not the PR's edited copy
 — action changes aren't self-tested until merged. There is no clean
 dynamic alternative: `uses:` can't interpolate a ref, and GitHub's
@@ -453,8 +452,7 @@ re-downloads the changed binary. Repo-specific behavior is customized
 through `package.json` scripts backed by `gtb` leaf commands.
 
 - **`ci.yml`** — Build, slow tests, e2e tests, and coverage merging.
-  The task-running jobs use `turbo-run` to skip `pnpm install` on full
-  cache hits.
+  The task-running jobs run through `turbo-run`.
   Inputs: `os` (a JSON list of runner labels, default
   `["ubuntu-26.04"]`), `run-e2e` (default `true`), `run-slow-tests`
   (default `false`), `termux` (default `false`, below), `coverage`
@@ -735,24 +733,20 @@ Composite actions:
   leave full jobs re-installing what it skipped, and `mise prune` keeps
   disabled tools, so restoring a full archive would carry them in the
   subset's lineage indefinitely. Locked installs accept a disabled tool.
-- **`turbo-run`** — Runs a turbo task, skipping `pnpm install` when
-  turbo remote cache covers all tasks. Resolves the locked turbo version,
-  dry-runs to check cache status, and delegates to `pnpm-tasks` for the
-  install path. On that miss, with a root `Cargo.lock`, it caches Cargo's
+- **`turbo-run`** — Installs through `pnpm-tasks` and runs a turbo task
+  with the installed turbo. With a root `Cargo.lock`, it caches Cargo's
   dependency builds through `Swatinem/rust-cache`, and it sets
   `CARGO_INCREMENTAL=0` up front because gtb's Rust tasks hash it. Used by
   all CI jobs. Where gtb's mise aggregate of that name has members, the
-  repository's own tasks named into its categories, it installs and runs
+  repository's own tasks named into its categories, it runs
   `mise run <task>` instead, which runs turbo's namesake and then those
-  tasks. A repository adding none keeps the
-  install skip, and one whose CLI predates the aggregates falls back to
-  turbo, so a workflows bump landing before the CLI bump still passes.
+  tasks. One whose CLI predates the aggregates falls back to turbo, so a
+  workflows bump landing before the CLI bump still passes. Don't skip the
+  install on a full turbo cache hit: the dry run deciding it cost more
+  than the install, and its `pnpm dlx` broke the store on Windows (#1047).
 - **`pnpm-tasks`** — Restores the pnpm store from `actions/cache`,
   installs dependencies, runs optional pnpm commands, and prunes the
   store on inexact restore. Assumes `mise-setup` ran first.
-- **`pnpm-resolve-pinned`** — Resolves a package's exact version from the
-  lockfile without install. Used to pin `pnpm dlx` invocations to the
-  locked version.
 - **`upload-artifact`** / **`download-artifact`** — Upload or download an
   artifact on any of the forges, running upstream `actions/*-artifact` on
   github.com and ChristopherHX's fork everywhere else (see `ci.yml` above).
