@@ -44,6 +44,10 @@ export type BinaryArchive =
     readonly generate: readonly Generator[];
     readonly include: readonly IncludedFile[];
     readonly kind: 'archived';
+    /**
+     * The Rust targets it archives binaries for, sorted.
+     */
+    readonly targets: readonly string[];
   }
   | { readonly kind: 'invalid'; readonly message: string };
 
@@ -79,6 +83,7 @@ const BinariesTableSchema = v.object({
   bins: v.optional(StringsSchema),
   generate: v.optional(v.array(GeneratorTableSchema)),
   include: v.optional(StringsSchema),
+  targets: v.optional(StringsSchema),
 });
 
 type BinariesTable = v.InferOutput<typeof BinariesTableSchema>;
@@ -182,6 +187,26 @@ const binsProblemOf = (
   return bins.length === 0 ? `${name}: binaries has no [[bin]] target to archive` : undefined;
 };
 
+// What a turbo task name and an archive name can carry, which every Rust target triple is
+const targetPattern = /^[\w.\-]+$/v;
+
+/*
+ * The targets sorted once each, or why not. Every archive is for a declared
+ * target, so a table without one would archive nothing.
+ */
+const targetsOf = (name: string, targets: readonly string[]): readonly string[] | string => {
+  if (targets.length === 0) {
+    return `${name}: binaries declares no targets to archive for`;
+  }
+
+  const unnamable = targets.find(target => !targetPattern.test(target));
+
+  return unnamable === undefined
+    ? [...new Set(targets)].toSorted(localeComparer)
+    : `${name}: binaries declares target ${unnamable}, which takes letters, digits, _, . ` +
+      'and - alone';
+};
+
 const includeProblemOf = (name: string, include: readonly string[]): string | undefined => {
   const foreign = include.find(file => windowsPathPattern.test(file));
   if (foreign !== undefined) {
@@ -193,6 +218,23 @@ const includeProblemOf = (name: string, include: readonly string[]): string | un
   return outside === undefined
     ? undefined
     : `${name}: binaries includes ${outside}, outside the crate`;
+};
+
+// The generators the tables resolve to, or the first problem with them
+const checkedGeneratorsOf = (
+  name: string,
+  tables: readonly GeneratorTable[],
+  { binaries, bins, include }: {
+    readonly binaries: readonly string[];
+    readonly bins: readonly string[];
+    readonly include: readonly string[];
+  },
+): readonly Generator[] | string => {
+  const generate = generatorsOf(name, tables, binaries);
+
+  return typeof generate === 'string'
+    ? generate
+    : generateProblemOf(name, bins, include, generate) ?? generate;
 };
 
 /*
@@ -211,14 +253,14 @@ const archivedOf = (
     return { kind: 'invalid', message: listProblem };
   }
 
-  const generate = generatorsOf(name, table.generate ?? [], binaries);
+  const generate = checkedGeneratorsOf(name, table.generate ?? [], { binaries, bins, include });
   if (typeof generate === 'string') {
     return { kind: 'invalid', message: generate };
   }
 
-  const problem = generateProblemOf(name, bins, include, generate);
-  if (problem !== undefined) {
-    return { kind: 'invalid', message: problem };
+  const targets = targetsOf(name, table.targets ?? []);
+  if (typeof targets === 'string') {
+    return { kind: 'invalid', message: targets };
   }
 
   const dir = path.dirname(manifestPath);
@@ -228,6 +270,7 @@ const archivedOf = (
     generate,
     include: include.map(file => ({ name: file, source: path.join(dir, file) })),
     kind: 'archived',
+    targets,
   };
 };
 
@@ -252,9 +295,9 @@ export const binaryArchiveOf = (
     ? archivedOf(crate, binaries, table.output)
     : {
         kind: 'invalid',
-        message: `${crate.name}: [package.metadata.gtb.binaries] takes bins and include ` +
-          'as lists of strings, and generate as tables of build and artifacts lists, ' +
-          'neither empty',
+        message: `${crate.name}: [package.metadata.gtb.binaries] takes bins, include ` +
+          'and targets as lists of strings, and generate as tables of build and ' +
+          'artifacts lists, neither empty',
       };
 };
 
@@ -276,6 +319,7 @@ export const BinaryArchiveSchema = v.variant('kind', [
     generate: v.array(GeneratorSchema),
     include: v.array(IncludedFileSchema),
     kind: v.literal('archived'),
+    targets: StringsSchema,
   }),
   v.object({ kind: v.literal('invalid'), message: v.string() }),
 ]);

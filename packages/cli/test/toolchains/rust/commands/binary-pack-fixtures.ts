@@ -23,13 +23,20 @@ export const linux = 'x86_64-unknown-linux-gnu';
 export const windows = 'x86_64-pc-windows-msvc';
 
 /**
- * A crate's archive of `bins`, with `include`d and `generate`d files.
+ * A macOS target, which a Linux host cross-builds.
+ */
+export const macos = 'aarch64-apple-darwin';
+
+/**
+ * A crate's archive of `bins` for `targets`, with `include`d and `generate`d
+ * files.
  */
 export const archived = (
   bins: readonly string[],
   include: readonly IncludedFile[] = [],
   generate: readonly Generator[] = [],
-): BinaryArchive => ({ bins, generate, include, kind: 'archived' });
+  targets: readonly string[] = [linux],
+): BinaryArchive => ({ bins, generate, include, kind: 'archived', targets });
 
 /**
  * A crate archiving one binary named as it is, unless `overrides` says otherwise.
@@ -93,17 +100,49 @@ export const binaryPrinting = async (stdout: string, exitCode = 0, stderr = '') 
   return { exitCode, stderr, stdout };
 };
 
+// Where cargo writes a release build, in a directory of its own for an explicit --target
+const releaseDirOf = (targetDirectory: string, args: readonly string[]): string => {
+  const target = args.find(arg => arg.startsWith('--target='))?.slice('--target='.length);
+
+  return target === undefined
+    ? path.join(targetDirectory, 'release')
+    : path.join(targetDirectory, target, 'release');
+};
+
+// The binaries a cargo run names with --bin, under their names on `target`
+const binsOf = (args: readonly string[], target: string): readonly string[] => {
+  const suffix = target.includes('-windows-') ? '.exe' : '';
+
+  return args
+    .filter(arg => arg.startsWith('--bin='))
+    .map(arg => `${arg.slice('--bin='.length)}${suffix}`);
+};
+
 /**
- * A workspace in a temporary directory whose fake cargo writes each of
- * `crates`' binaries where the real one would, holding its name.
+ * A fake cargo writing each binary a run names with --bin where the real one
+ * would, holding its name, for the host or the target the run names.
  */
-export const workspaceDeps = (crates: readonly Crate[], extra: readonly string[] = []) => {
+export const fakeCargo = (
+  targetDirectory: string,
+  hostTarget = linux,
+): BinaryPackDeps['runCargo'] => async args => cargoPrinting(() => {
+  const target = args.find(arg => arg.startsWith('--target='))?.slice('--target='.length);
+
+  return writeBinaries(releaseDirOf(targetDirectory, args), binsOf(args, target ?? hostTarget));
+});
+
+/**
+ * A workspace in a temporary directory packing `target`, whose fake cargo
+ * writes each binary a run names where the real one would.
+ */
+export const workspaceDeps = (
+  crates: readonly Crate[],
+  extra: readonly string[] = [],
+  target = linux,
+) => {
   const dir = createTempDir();
   const targetDirectory = path.join(dir, 'target');
-  const bins = crates.flatMap(({ archive }) => (archive.kind === 'archived' ? archive.bins : []));
-  const runCargo = vi.fn<BinaryPackDeps['runCargo']>(
-    async () => cargoPrinting(() => writeBinaries(path.join(targetDirectory, 'release'), bins)),
-  );
+  const runCargo = vi.fn<BinaryPackDeps['runCargo']>(fakeCargo(targetDirectory));
   const runBinary = vi.fn<BinaryPackDeps['runBinary']>(async () => binaryPrinting(''));
   const deps: BinaryPackDeps = {
     dir,
@@ -112,16 +151,17 @@ export const workspaceDeps = (crates: readonly Crate[], extra: readonly string[]
     metadata: resolved(crates, targetDirectory),
     runBinary,
     runCargo,
+    target,
   };
 
   return { deps, dir, runBinary, runCargo };
 };
 
 /**
- * Where `runBinaryPack` writes `crate`'s Linux archive under `dir`.
+ * Where `runBinaryPack` writes `crate`'s gzipped tar for `target` under `dir`.
  */
-export const destinationOf = (dir: string, { name, version }: Crate): string =>
-  path.join(dir, 'dist', 'packages', 'binaries', `${name}-${version}-${linux}.tar.gz`);
+export const destinationOf = (dir: string, { name, version }: Crate, target = linux): string =>
+  path.join(dir, 'dist', 'packages', 'binaries', `${name}-${version}-${target}.tar.gz`);
 
 /**
  * The names and contents in a gzipped tar, read by ustar's name and size fields.

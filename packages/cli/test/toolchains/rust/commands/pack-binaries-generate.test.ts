@@ -9,10 +9,13 @@ import {
 import {
   archived,
   binaryPrinting,
+  cargoPrinting,
   crateOf,
   destinationOf,
+  linux,
   tarContents,
   workspaceDeps,
+  writeBinaries,
 } from '#test/toolchains/rust/commands/binary-pack-fixtures.js';
 
 // A fake generator writing each of `files` into the directory it runs in
@@ -51,7 +54,7 @@ describe.concurrent('runBinaryPack with generated files', () => {
     expect(runBinary).toHaveBeenCalledWith(
       path.join(dir, 'target', 'release', 'tool'),
       ['manifest', '--all'],
-      path.join(dir, 'target', 'gtb-generated', crate.name),
+      path.join(dir, 'target', 'gtb-generated', linux, crate.name),
     );
   });
 
@@ -69,9 +72,12 @@ describe.concurrent('runBinaryPack with generated files', () => {
     const crate = crateOf({
       archive: archived(['tool'], [], [{ args: [], artifacts: ['a.json'], bin: 'helper' }]),
     });
-    const { deps } = workspaceDeps([crate]);
+    const { deps, dir } = workspaceDeps([crate]);
+    const targetRelease = path.join(dir, 'target', linux, 'release');
+    const runCargo = async (args: readonly string[]) => cargoPrinting(() =>
+      (args[0] === 'zigbuild' ? writeBinaries(targetRelease, ['tool']) : ''));
 
-    await expect(runBinaryPack(deps)).rejects.toThrow('cargo built no helper');
+    await expect(runBinaryPack({ ...deps, runCargo })).rejects.toThrow('cargo built no helper');
   });
 
   // Its stdout is then incidental, as with a command taking an output path
@@ -100,7 +106,7 @@ describe.concurrent('runBinaryPack with generated files', () => {
     const generate = [{ args: [], artifacts: ['a.json', 'b.json'], bin: 'tool' }];
     const crate = crateOf({ archive: archived(['tool'], [], generate) });
     const { deps, dir } = workspaceDeps([crate]);
-    const scratch = path.join(dir, 'target', 'gtb-generated', crate.name);
+    const scratch = path.join(dir, 'target', 'gtb-generated', linux, crate.name);
     mkdirSync(scratch, { recursive: true });
     writeFileSync(path.join(scratch, 'b.json'), 'stale');
 

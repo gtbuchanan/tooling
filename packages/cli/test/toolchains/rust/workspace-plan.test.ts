@@ -84,6 +84,26 @@ describe.concurrent(planCargoWorkspace, () => {
       .toStrictEqual([expect.stringContaining(message)]);
   });
 
+  // Only a declared target gets a task, so a table gtb can't read would otherwise pack nothing
+  it('flags binary archives gtb can\'t follow', ({ expect }) => {
+    const message = `${build.packageName()}: binaries declares no targets to archive for`;
+    const metadata: CargoMetadata = {
+      crates: [{
+        archive: { kind: 'invalid', message },
+        binaries: ['tool'],
+        isCratesIoPublishable: false,
+        name: build.packageName(),
+        version: '0.1.0',
+      }],
+      kind: 'resolved',
+      targetDirectory: '/fake/target',
+    };
+    const context = rootWith({ manifest: namedWorkspace(), metadata });
+
+    expect(messagesOf(planCargoWorkspace(context)))
+      .toStrictEqual([expect.stringContaining(message)]);
+  });
+
   it('flags a virtual workspace without a metadata name', ({ expect }) => {
     const context = rootWith({ manifest: '[workspace]\nmembers = ["crates/*"]\n' });
 

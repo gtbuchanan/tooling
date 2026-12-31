@@ -20,13 +20,73 @@ const generating = (
   targets: readonly Target[] = [],
 ): string => metadataOutput({
   members: [{
-    metadata: { gtb: { binaries: { ...table, generate } } },
+    metadata: { gtb: { binaries: { targets: [linux], ...table, generate } } },
     name,
     targets: [{ kind: ['bin'], name: 'tool' }, ...targets],
   }],
 });
 
+const linux = 'x86_64-unknown-linux-gnu';
+
 describe.concurrent('a crate\'s binary archives', () => {
+  it('reads the targets a crate archives for, sorted once each', ({ expect }) => {
+    const output = metadataOutput({
+      members: [{
+        metadata: {
+          gtb: {
+            binaries: {
+              targets: ['x86_64-apple-darwin', 'aarch64-apple-darwin', 'x86_64-apple-darwin'],
+            },
+          },
+        },
+        name: build.packageName(),
+        targets: [{ kind: ['bin'], name: 'tool' }],
+      }],
+    });
+
+    expect(interpretCargoMetadata(exited(output))).toHaveProperty(
+      ['crates', 0, 'archive', 'targets'],
+      ['aarch64-apple-darwin', 'x86_64-apple-darwin'],
+    );
+  });
+
+  it('rejects binary archives declaring no targets', ({ expect }) => {
+    const name = build.packageName();
+    const output = metadataOutput({
+      members: [{
+        metadata: { gtb: { binaries: { targets: [] } } },
+        name,
+        targets: [{ kind: ['bin'], name: 'tool' }],
+      }],
+    });
+
+    expect(interpretCargoMetadata(exited(output))).toHaveProperty(
+      ['crates', 0, 'archive'],
+      { kind: 'invalid', message: `${name}: binaries declares no targets to archive for` },
+    );
+  });
+
+  // Each target names a turbo task and an archive, whose names a space or separator breaks
+  it('rejects a target no task can be named for', ({ expect }) => {
+    const name = build.packageName();
+    const output = metadataOutput({
+      members: [{
+        metadata: { gtb: { binaries: { targets: ['x86_64 linux'] } } },
+        name,
+        targets: [{ kind: ['bin'], name: 'tool' }],
+      }],
+    });
+
+    expect(interpretCargoMetadata(exited(output))).toHaveProperty(
+      ['crates', 0, 'archive'],
+      {
+        kind: 'invalid',
+        message: `${name}: binaries declares target x86_64 linux, which takes letters, ` +
+          'digits, _, . and - alone',
+      },
+    );
+  });
+
   it('reads a crate without binary archives as having none', ({ expect }) => {
     const output = metadataOutput({
       members: [{ metadata: { other: true }, name: build.packageName() }],
@@ -40,7 +100,7 @@ describe.concurrent('a crate\'s binary archives', () => {
     const name = build.packageName();
     const output = metadataOutput({
       members: [{
-        metadata: { gtb: { binaries: {} } },
+        metadata: { gtb: { binaries: { targets: [linux] } } },
         name,
         targets: [{ kind: ['bin'], name: 'zeta' }, { kind: ['bin'], name: 'alpha' }],
       }],
@@ -48,14 +108,14 @@ describe.concurrent('a crate\'s binary archives', () => {
 
     expect(interpretCargoMetadata(exited(output))).toHaveProperty(
       ['crates', 0, 'archive'],
-      { bins: ['alpha', 'zeta'], generate: [], include: [], kind: 'archived' },
+      { bins: ['alpha', 'zeta'], generate: [], include: [], kind: 'archived', targets: [linux] },
     );
   });
 
   it('archives only the binaries the crate names', ({ expect }) => {
     const output = metadataOutput({
       members: [{
-        metadata: { gtb: { binaries: { bins: ['zeta'] } } },
+        metadata: { gtb: { binaries: { bins: ['zeta'], targets: [linux] } } },
         name: build.packageName(),
         targets: [{ kind: ['bin'], name: 'zeta' }, { kind: ['bin'], name: 'alpha' }],
       }],
@@ -69,7 +129,7 @@ describe.concurrent('a crate\'s binary archives', () => {
     const name = build.packageName();
     const output = metadataOutput({
       members: [{
-        metadata: { gtb: { binaries: { include: ['docs/a.json'] } } },
+        metadata: { gtb: { binaries: { include: ['docs/a.json'], targets: [linux] } } },
         name,
         targets: [{ kind: ['bin'], name }],
       }],
@@ -268,9 +328,9 @@ describe.concurrent('a crate\'s binary archives', () => {
       ['crates', 0, 'archive'],
       {
         kind: 'invalid',
-        message: `${name}: [package.metadata.gtb.binaries] takes bins and include ` +
-          'as lists of strings, and generate as tables of build and artifacts lists, ' +
-          'neither empty',
+        message: `${name}: [package.metadata.gtb.binaries] takes bins, include ` +
+          'and targets as lists of strings, and generate as tables of build and ' +
+          'artifacts lists, neither empty',
       },
     );
   });
