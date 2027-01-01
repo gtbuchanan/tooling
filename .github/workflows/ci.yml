@@ -15,6 +15,28 @@ jobs:
         with:
           disable-tools: npm:renovate
 
+      # pack:binaries cross-builds the targets GTB_BINARY_TARGETS names with
+      # cargo-zigbuild, beside the host's. One leg builds them, so no two
+      # upload the same archive, and it has to run Linux, where zig links
+      # every target the input is for.
+      - env:
+          CROSS_TARGETS: ${{ inputs.cross-targets }}
+          RUNNER_OS: ${{ runner.os }}
+        if: ${{ inputs.cross-targets != '[]' && matrix.os == fromJSON(inputs.os)[0] }}
+        name: Choose cross targets
+        run: |
+          if ! targets=$(jq -er 'select(type == "array" and all(type == "string"))
+              | join(",")' <<<"$CROSS_TARGETS"); then
+            echo "::error::cross-targets takes a JSON list of target names"
+            exit 1
+          fi
+          if [ "$RUNNER_OS" != Linux ]; then
+            echo "::error::cross-targets builds on the first os label, which runs $RUNNER_OS rather than Linux"
+            exit 1
+          fi
+          echo "GTB_BINARY_TARGETS=$targets" >> "$GITHUB_ENV"
+        shell: bash
+
       - uses: gtbuchanan/tooling/.github/actions/turbo-run@main
         with:
           task: build:ci
@@ -36,8 +58,8 @@ jobs:
             packages/*/dist/packages/npm/*.tgz
 
       # Each leg archives the binaries of the crates that ship them for its own
-      # host target, so each uploads an artifact of its own, which CD attaches
-      # to the crates' releases. A repository with no such crate archives
+      # host target, and the first for each cross target, so each uploads an
+      # artifact of its own, which CD attaches to the crates' releases. A repository with no such crate archives
       # nothing. A Cargo workspace is only ever the root, so the archives have
       # one path.
       - uses: gtbuchanan/tooling/.github/actions/upload-artifact@main
@@ -452,6 +474,16 @@ on:
           only in a repository whose tasks measure none, where every leg would
           otherwise fail on the missing report
         type: boolean
+      cross-targets:
+        default: '[]'
+        description: >-
+          JSON list of Rust targets the first os label, which has to run
+          Linux, cross-builds binary archives for with cargo-zigbuild, such
+          as `["aarch64-apple-darwin", "x86_64-apple-darwin"]`. The caller
+          pins cargo-zigbuild, zig and rustup's standard library for each
+          target in mise. Drop a label from os whose target it lists, or two
+          legs upload the same archive
+        type: string
       gtb-from-source:
         default: false
         description: >-
