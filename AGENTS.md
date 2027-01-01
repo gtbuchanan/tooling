@@ -455,8 +455,8 @@ through `package.json` scripts backed by `gtb` leaf commands.
   The task-running jobs run through `turbo-run`.
   Inputs: `os` (a JSON list of runner labels, default
   `["ubuntu-26.04"]`), `run-e2e` (default `true`), `run-slow-tests`
-  (default `false`), `termux` (default `false`, below), `coverage`
-  (default `true`). With `coverage` off, no leg uploads a report and
+  (default `false`), `termux` (default `false`, below), `cross-targets`
+  (default `[]`, below), `coverage` (default `true`). With `coverage` off, no leg uploads a report and
   Codecov Upload and Coverage Merge skip, for a repository whose tasks
   measure none; a missing report otherwise fails a host leg, which is what
   catches coverage that silently stopped being written. `Build (android)`
@@ -474,7 +474,11 @@ through `package.json` scripts backed by `gtb` leaf commands.
   first label uploads `packages` (e2e tarballs, and the root Cargo
   workspace's `.crate` archives, which have only the root path). Every
   leg uploads `binaries-<os>`, the archives `pack:binaries` built for its
-  host target, since no two legs build the same ones. When
+  host target, since no two legs build the same ones. `cross-targets`
+  adds the targets the first label cross-builds through
+  `GTB_BINARY_TARGETS`, which is why that label has to run Linux, so a
+  caller can drop a macOS label its runners can't place and still release
+  macOS archives. When
   `run-slow-tests` is
   enabled, fast and slow coverage are merged per OS in a separate
   `coverage` job. Codecov Upload is one Ubuntu job that downloads every
