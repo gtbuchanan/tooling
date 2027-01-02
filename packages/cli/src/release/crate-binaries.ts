@@ -19,7 +19,7 @@ const sumsName = 'SHA256SUMS';
  * The binary archives among `files`, the names in `dist/packages/binaries/`,
  * that belong to `crate`'s version, sorted.
  * @remarks
- * Matched by the `<crate>-<version>-` prefix `pack:binaries` names them
+ * Matched by the `<crate>-<version>-` prefix `pack:cargo:binaries` names them
  * with, so neither a crate whose name extends this one's nor this crate's
  * last version matches.
  */

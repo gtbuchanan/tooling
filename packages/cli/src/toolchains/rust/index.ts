@@ -4,10 +4,12 @@ import { gtbCommand } from '#src/core/gtb-command.js';
 import { readProbe } from '#src/core/probe.js';
 import { Aggregate } from '#src/tasks/aggregates.js';
 import { taskCommandName } from '#src/tasks/leaf.js';
-import type { TaskOverride, Toolchain } from '#src/tasks/toolchain.js';
+import type { TaskOverride, ToolTask, Toolchain } from '#src/tasks/toolchain.js';
 import * as capabilities from '#src/toolchains/rust/capabilities.js';
 import {
+  archiveFormatOf,
   binariesPackDestination,
+  binariesTaskOf,
   packBinaries,
   packBinariesName,
 } from '#src/toolchains/rust/commands/pack-binaries.js';
@@ -143,33 +145,34 @@ const packOverrides = (
     : [];
 };
 
+// Every target a crate archives binaries for, once each, in the order the crates declare them
+const archivedTargetsOf = (metadata: CargoMetadata): readonly string[] =>
+  (metadata.kind === 'resolved'
+    ? [...new Set(metadata.crates.flatMap(({ archive }) =>
+        (archive.kind === 'archived' ? archive.targets : [])))]
+    : []);
+
 /*
- * gtb's leaf builds the crates that ship binary archives for release and
- * archives their binaries for the host target, hashing and passing through
- * what `pack:cargo` does for the same reasons. A crate whose table gtb
- * can't follow keeps the task, so it fails with why rather than shipping
- * nothing.
+ * One task per target archives every crate declaring it, so a cache shared
+ * between machines keys each target's archives apart, and a CI leg runs only
+ * the targets it builds. Each hashes and passes through what `pack:cargo`
+ * does, for the same reasons, and caches only its own target's archives,
+ * since every target's task writes them into the same directory.
  */
 const binariesOverrides = (
   name: string,
   metadata: CargoMetadata,
   cli: CliSource,
-): readonly TaskOverride[] => {
-  const hasArchives = metadata.kind === 'resolved' &&
-    metadata.crates.some(({ archive }) => archive.kind !== 'none');
-
-  return hasArchives
-    ? [{
-        command: [...gtbCommand(cli), taskCommandName, packBinariesName],
-        dependsOn: [],
-        env: packEnv,
-        outputs: [`${binariesPackDestination}/**`],
-        package: name,
-        passThroughEnv: packPassThroughEnv,
-        task: packBinariesName,
-      }]
-    : [];
-};
+): readonly TaskOverride[] =>
+  archivedTargetsOf(metadata).map(target => ({
+    command: [...gtbCommand(cli), taskCommandName, packBinariesName, `--target=${target}`],
+    dependsOn: [],
+    env: packEnv,
+    outputs: [`${binariesPackDestination}/*-${target}.${archiveFormatOf(target)}`],
+    package: name,
+    passThroughEnv: packPassThroughEnv,
+    task: binariesTaskOf(target),
+  }));
 
 /*
  * Without the metadata name turbo runs nothing, so there is nothing to
@@ -208,7 +211,8 @@ const workspaceOverrides = (
  * them back in: that config is trusted not to change results. `build` stays
  * out, since turbo has no outputs to restore for a library crate.
  * `pack:cargo` packages and verifies the workspace's crates under `pack`,
- * and `pack:binaries` archives the binaries of the crates that ship them.
+ * and a `pack:cargo:<target>` task archives the binaries of the crates that
+ * declare each target.
  */
 export const rustToolchain: Toolchain = {
   detects: Object.values(capabilities),
@@ -225,7 +229,9 @@ export const rustToolchain: Toolchain = {
         overrides: [...workspaceOverrides(discovery), ...releaseBuildOverrides(discovery)],
         runsUnder: [Aggregate.check, Aggregate.lint],
         tasks: [
-          { aggregates: [Aggregate.pack], name: packBinariesName },
+          ...archivedTargetsOf(readProbe(discovery.root.probes, cargoMetadata))
+            .map((target): ToolTask =>
+              ({ aggregates: [Aggregate.pack], name: binariesTaskOf(target) })),
           { aggregates: [Aggregate.pack], name: packCargoName },
           { aggregates: [Aggregate.check, Aggregate.coverageMerge], name: cargoTest },
         ],

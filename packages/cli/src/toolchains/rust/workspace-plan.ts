@@ -64,12 +64,26 @@ const metadataFailure = (rootDir: string, metadata: CargoMetadata): readonly Fin
     : []);
 
 /*
+ * A crate's archives get a task only for a target gtb read from its table,
+ * so a table it can't follow would otherwise archive nothing and fail no
+ * task.
+ */
+const invalidArchives = (rootDir: string, metadata: CargoMetadata): readonly Finding[] =>
+  (metadata.kind === 'resolved'
+    ? metadata.crates
+        .map(({ archive }) => archive)
+        .filter(archive => archive.kind === 'invalid')
+        .map(({ message }) => problem(`${rootDir}: ${message}, so no task archives its binaries`))
+    : []);
+
+/*
  * The checks of a virtual workspace, the one shape turbo discovers.
  */
 const virtualWorkspace = ({ root, rootDir }: WorkspaceDiscovery): readonly Finding[] => [
   ...missingName(rootDir),
   ...missingLockfile(rootDir),
   ...metadataFailure(rootDir, readProbe(root.probes, cargoMetadata)),
+  ...invalidArchives(rootDir, readProbe(root.probes, cargoMetadata)),
 ];
 
 /**

@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import * as build from '@gtbuchanan/test-utils/builders';
@@ -215,8 +216,30 @@ export const hasArchive = ({ dir }: CargoWorkspace, crate: string): boolean =>
   existsSync(path.join(dir, 'dist', 'packages', 'cargo', `${crate}-0.1.0.crate`));
 
 /**
- * Adds a member crate with one binary that ships binary archives holding
- * `include` beside it, writing each included file, and returns its name.
+ * The host's target, as rustc reports it.
+ */
+export const hostTarget = (): string =>
+  /^host: (?<target>\S+)$/mv.exec(spawnSync('rustc', ['-vV'], { encoding: 'utf8' }).stdout)
+    ?.groups?.['target'] ?? '';
+
+/**
+ * The environment for a run whose `cargo zigbuild` is a plain `cargo build`,
+ * from a stub in `dir`: the e2e tests check the task graph and the archives,
+ * which need no zig, and CI's runners have none.
+ */
+export const zigbuildStubEnv = (dir: string): Readonly<Record<string, string>> => {
+  const stubDir = path.join(dir, 'zigbuild-stub');
+  mkdirSync(stubDir, { recursive: true });
+  const stub = path.join(stubDir, 'cargo-zigbuild');
+  writeFileSync(stub, '#!/bin/sh\nshift\nexec cargo build "$@"\n', { mode: 0o755 });
+
+  return { PATH: `${stubDir}${path.delimiter}${process.env['PATH'] ?? ''}` };
+};
+
+/**
+ * Adds a member crate with one binary that ships binary archives for the
+ * host's target holding `include` beside it, writing each included file,
+ * and returns its name.
  * With `generated`, the archive also holds that file, which a second
  * binary the archive leaves out prints as `generated` and a newline.
  */
@@ -245,6 +268,7 @@ export const addBinaryCrate = (
     '',
     '[package.metadata.gtb.binaries]',
     `include = [${includeList}]`,
+    `targets = ["${hostTarget()}"]`,
     ...generateTable,
     '',
   ].join('\n'));
@@ -272,8 +296,8 @@ export const addBinaryCrate = (
 };
 
 /**
- * The binary archives the workspace package's `pack:binaries` left where
- * gtb puts them.
+ * The binary archives the workspace package's `pack:cargo:<target>` tasks
+ * left where gtb puts them.
  */
 export const binaryArchivesOf = ({ dir }: CargoWorkspace): readonly string[] => {
   const destination = path.join(dir, 'dist', 'packages', 'binaries');

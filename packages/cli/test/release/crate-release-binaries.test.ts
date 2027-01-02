@@ -44,7 +44,7 @@ describe.concurrent('executePublishCrates with binary archives', () => {
     writeArchives(root, archives);
     const stub = stubCrateDeps(root, {
       indexed: { [name]: ['0.1.0'] },
-      members: [{ binaries: {}, name }],
+      members: [{ binaries: { targets: [linux] }, name }],
     });
 
     await executePublishCrates(stub.deps);
@@ -59,7 +59,7 @@ describe.concurrent('executePublishCrates with binary archives', () => {
     writeArchives(root, archives);
     const stub = stubCrateDeps(root, {
       indexed: { [name]: ['0.1.0'] },
-      members: [{ binaries: {}, name }],
+      members: [{ binaries: { targets: [linux] }, name }],
     });
 
     await executePublishCrates(stub.deps);
@@ -77,7 +77,7 @@ describe.concurrent('executePublishCrates with binary archives', () => {
     writeArchives(root, [own, ...others]);
     const stub = stubCrateDeps(root, {
       indexed: { [name]: ['0.1.0'] },
-      members: [{ binaries: {}, name }],
+      members: [{ binaries: { targets: [linux] }, name }],
     });
 
     await executePublishCrates(stub.deps);
@@ -101,7 +101,7 @@ describe.concurrent('executePublishCrates with binary archives', () => {
     const name = build.packageName();
     const stub = stubCrateDeps(createCargoRoot(), {
       indexed: { [name]: ['0.1.0'] },
-      members: [{ binaries: {}, name }],
+      members: [{ binaries: { targets: [linux] }, name }],
     });
 
     await expect(executePublishCrates(stub.deps))
@@ -111,7 +111,9 @@ describe.concurrent('executePublishCrates with binary archives', () => {
   // crates.io takes no version back, so the crate would ship there without its release
   it('publishes no crate to crates.io whose archives are missing', async ({ expect }) => {
     const name = build.packageName();
-    const stub = stubCrateDeps(createCargoRoot(), { members: [{ binaries: {}, name }] });
+    const stub = stubCrateDeps(createCargoRoot(), {
+      members: [{ binaries: { targets: [linux] }, name }],
+    });
 
     await expect(executePublishCrates(stub.deps)).rejects.toThrow(Error);
 
@@ -123,7 +125,7 @@ describe.concurrent('executePublishCrates with binary archives', () => {
     const name = build.packageName();
     const stub = stubCrateDeps(createCargoRoot(), {
       indexed: { [name]: ['0.1.0'] },
-      members: [{ binaries: {}, name }],
+      members: [{ binaries: { targets: [linux] }, name }],
       released: [`${name}@0.1.0`],
     });
 
@@ -134,7 +136,7 @@ describe.concurrent('executePublishCrates with binary archives', () => {
     const [missing, plain] = [build.packageName(), build.packageName()];
     const stub = stubCrateDeps(createCargoRoot(), {
       indexed: { [missing]: ['0.1.0'], [plain]: ['0.1.0'] },
-      members: [{ binaries: {}, name: missing }, { name: plain }],
+      members: [{ binaries: { targets: [linux] }, name: missing }, { name: plain }],
     });
 
     await expect(executePublishCrates(stub.deps)).rejects.toThrow(Error);
@@ -152,7 +154,9 @@ describe.concurrent('executePublishCrates for a crate kept off crates.io', () =>
     const name = build.packageName();
     const archive = `${name}-0.1.0-${linux}.tar.gz`;
     writeArchives(root, [archive]);
-    const stub = stubCrateDeps(root, { members: [{ binaries: {}, name, publish: [] }] });
+    const stub = stubCrateDeps(root, {
+      members: [{ binaries: { targets: [linux] }, name, publish: [] }],
+    });
 
     await executePublishCrates(stub.deps);
 
@@ -163,7 +167,9 @@ describe.concurrent('executePublishCrates for a crate kept off crates.io', () =>
     const root = createCargoRoot();
     const name = build.packageName();
     writeArchives(root, [`${name}-0.1.0-${linux}.tar.gz`]);
-    const stub = stubCrateDeps(root, { members: [{ binaries: {}, name, publish: [] }] });
+    const stub = stubCrateDeps(root, {
+      members: [{ binaries: { targets: [linux] }, name, publish: [] }],
+    });
 
     await executePublishCrates(stub.deps);
 
@@ -177,7 +183,7 @@ describe.concurrent('executePublishCrates for a crate kept off crates.io', () =>
     const name = build.packageName();
     writeArchives(root, [`${name}-0.1.0-${linux}.tar.gz`]);
     const stub = stubCrateDeps(root, {
-      members: [{ binaries: {}, name, publish: ['internal'] }],
+      members: [{ binaries: { targets: [linux] }, name, publish: ['internal'] }],
     });
 
     await executePublishCrates(stub.deps);

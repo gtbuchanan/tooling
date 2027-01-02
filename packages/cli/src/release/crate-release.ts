@@ -139,7 +139,7 @@ const isCratesIoAllowed = (publish: readonly string[] | undefined): boolean =>
 
 /*
  * The toolchain reads a crate's binary archive table from the same output,
- * so the release and `pack:binaries` agree on which crates ship archives.
+ * so the release and `pack:cargo:binaries` agree on which crates ship archives.
  * Output it can't read throws rather than reading as no archives, which
  * would release a crate without the binaries it ships.
  */

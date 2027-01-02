@@ -1,10 +1,18 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import path from 'node:path';
 import { defineCommand } from 'citty';
-import * as v from 'valibot';
 import { tarGz, zip } from '#src/core/archive.js';
 import { type ExecResult, capture, execute } from '#src/core/process.js';
 import type { BinaryArchive } from '#src/toolchains/rust/binary-archive.js';
+import { checkBuilt } from '#src/toolchains/rust/commands/binary-build-check.js';
+import { hostTargetOf } from '#src/toolchains/rust/commands/binary-targets.js';
 import {
   type CargoMetadata,
   type Crate,
@@ -12,12 +20,19 @@ import {
 } from '#src/toolchains/rust/metadata.js';
 
 /**
- * The `gtb task` subcommand a Cargo workspace's own `pack:binaries` runs.
+ * The `gtb task` subcommand each of a Cargo workspace's binary archive tasks
+ * runs, with the target it archives.
  */
-export const packBinariesName = 'pack:binaries';
+export const packBinariesName = 'pack:cargo:binaries';
 
 /**
- * Where `pack:binaries` puts each crate's archives, relative to the
+ * The turbo task archiving the binaries of a Cargo workspace's crates for
+ * `target`.
+ */
+export const binariesTaskOf = (target: string): string => `pack:cargo:${target}`;
+
+/**
+ * Where each binary archive task puts the crates' archives, relative to the
  * workspace root.
  */
 export const binariesPackDestination = 'dist/packages/binaries';
@@ -47,7 +62,7 @@ export interface PlannedGenerator {
 }
 
 /**
- * One archive `pack:binaries` writes: a crate's binaries for one target.
+ * One archive `pack:cargo:binaries` writes: a crate's binaries for one target.
  */
 export interface BinaryArchivePlan {
   readonly destination: string;
@@ -61,47 +76,59 @@ export interface BinaryArchivePlan {
 }
 
 /**
- * What `pack:binaries` runs: cargo with these arguments, then writes the
- * archives; nothing, where no crate ships binary archives; or nothing,
- * with why, where gtb can't read what to archive.
+ * What `pack:cargo:binaries` runs for one target: cargo with each build's
+ * arguments, then writes the archives; nothing, where no crate archives
+ * binaries for the target; or nothing, with why, where gtb can't read what
+ * to archive or build it here.
  */
 export type BinaryPackPlan =
   | {
     readonly archives: readonly BinaryArchivePlan[];
-    readonly args: readonly string[];
+    /**
+     * The arguments of each cargo run, in order.
+     */
+    readonly builds: readonly (readonly string[])[];
     readonly kind: 'run';
   }
   | { readonly kind: 'failed'; readonly message: string }
   | { readonly kind: 'none' };
 
-const hostPattern = /^host: (?<target>\S+)$/mv;
-
-/**
- * The host target in `rustc -vV` output.
- */
-export const hostTargetOf = (output: string): string | undefined =>
-  hostPattern.exec(output)?.groups?.['target'];
-
 // Rust names every Windows target with a `windows` component, and only those
 const isWindows = (target: string): boolean => target.split('-').includes('windows');
+
+/**
+ * The format of `target`'s archives: a zip for Windows and a gzipped tar for
+ * every other, which is what each platform extracts without anything
+ * installed.
+ */
+export const archiveFormatOf = (target: string): 'tar.gz' | 'zip' =>
+  (isWindows(target) ? 'zip' : 'tar.gz');
+
+// Targets zig has no libc for, which cargo builds with the platform's own linker
+const isNativeOnly = (target: string): boolean =>
+  (isWindows(target) && target.endsWith('-msvc')) || target.split('-').includes('android');
 
 /*
  * The files sit at the archive's root, so an installer or script finds each
  * binary by its own name, without the versioned directory a top-level one
  * would put in front of it; the archive's own name carries the crate,
- * version and target.
+ * version and target. cargo puts an explicit `--target`'s build in a
+ * directory named for it. Generators run the host build's binaries, in a
+ * scratch directory of the target's own, since each target's task can run
+ * beside another's.
  */
 const archiveOf = (
   { name, version }: Crate,
   { bins, generate, include }: Archived,
   targetDirectory: string,
-  target: string,
+  { hostTarget, target }: { readonly hostTarget: string; readonly target: string },
 ): BinaryArchivePlan => {
   const base = `${name}-${version}-${target}`;
   const suffix = isWindows(target) ? '.exe' : '';
-  const format = isWindows(target) ? 'zip' : 'tar.gz';
-  const releaseDir = path.join(targetDirectory, 'release');
-  const scratch = path.join(targetDirectory, 'gtb-generated', name);
+  const hostSuffix = isWindows(hostTarget) ? '.exe' : '';
+  const format = archiveFormatOf(target);
+  const releaseDir = path.join(targetDirectory, target, 'release');
+  const scratch = path.join(targetDirectory, 'gtb-generated', target, name);
 
   return {
     destination: path.join(binariesPackDestination, `${base}.${format}`),
@@ -126,11 +153,13 @@ const archiveOf = (
     generate: generate.map(({ args, artifacts, bin }) => ({
       args,
       artifacts,
-      executable: path.join(releaseDir, `${bin}${suffix}`),
+      executable: path.join(targetDirectory, 'release', `${bin}${hostSuffix}`),
     })),
     scratch,
   };
 };
+
+const cargoBuildFlags = ['--release', '--locked', '--message-format=json-render-diagnostics'];
 
 type Archived = Extract<BinaryArchive, { kind: 'archived' }>;
 
@@ -139,23 +168,44 @@ interface ArchivedCrate {
   readonly crate: Crate;
 }
 
-const archivedCrateOf = (crate: Crate): ArchivedCrate | undefined =>
-  (crate.archive.kind === 'archived' ? { archive: crate.archive, crate } : undefined);
+const archivedCrateOf = (target: string) => (crate: Crate): ArchivedCrate | undefined =>
+  (crate.archive.kind === 'archived' && crate.archive.targets.includes(target)
+    ? { archive: crate.archive, crate }
+    : undefined);
+
+// The host build of the binaries generators run, or none where no crate generates
+const generatorBuildOf = (archived: readonly ArchivedCrate[]): readonly (readonly string[])[] => {
+  const generating = archived.filter(({ archive }) => archive.generate.length > 0);
+
+  return generating.length === 0
+    ? []
+    : [[
+        'build',
+        ...cargoBuildFlags,
+        ...generating.map(({ crate }) => `--package=${crate.name}`),
+        ...new Set(generating.flatMap(({ archive }) =>
+          archive.generate.map(({ bin }) => `--bin=${bin}`))),
+      ]];
+};
 
 /**
- * How `pack:binaries` archives the workspace cargo reported in `metadata`
- * for `target`.
+ * How `pack:cargo:binaries` archives the binaries of the crates in
+ * `metadata` that declare `target`, on a `hostTarget` machine.
  * @remarks
- * One cargo run builds every binary a crate archives, as turbo's release
- * `build` does, so the archives hold the binaries a repository installing
- * them takes from that build. Naming each with `--bin` has cargo refuse one
- * whose required features are off, saying which, where building the
- * package alone would skip it. Windows takes a zip and every
- * other target a gzipped tar, which is what each platform extracts
- * without anything installed. Any crate whose archives gtb can't follow
- * fails the whole plan, with every crate's reason.
+ * cargo-zigbuild builds every target zig can link, the host's own
+ * included, so a target's archive comes from the same build on any machine
+ * and a cache shared between machines can key it on the target alone. cargo
+ * builds the rest, Windows' MSVC and Android, on a host of that target.
+ * Naming each binary with `--bin` has cargo refuse one whose required
+ * features are off, saying which, where building the package alone would
+ * skip it. Any crate whose archives gtb can't follow fails the whole plan,
+ * with every crate's reason.
  */
-export const planBinaryPack = (metadata: CargoMetadata, target: string): BinaryPackPlan => {
+export const planBinaryPack = (
+  metadata: CargoMetadata,
+  target: string,
+  hostTarget: string,
+): BinaryPackPlan => {
   if (metadata.kind === 'absent') {
     return { kind: 'failed', message: 'the root holds no Cargo workspace' };
   }
@@ -171,24 +221,33 @@ export const planBinaryPack = (metadata: CargoMetadata, target: string): BinaryP
     return { kind: 'failed', message: problems.join('; ') };
   }
 
-  const archived = metadata.crates.map(archivedCrateOf).filter(crate => crate !== undefined);
+  const archived = metadata.crates
+    .map(archivedCrateOf(target))
+    .filter(crate => crate !== undefined);
   if (archived.length === 0) {
     return { kind: 'none' };
   }
 
+  const isNative = isNativeOnly(target);
+  if (isNative && target !== hostTarget) {
+    return {
+      kind: 'failed',
+      message: `${target} builds only on a ${target} host, since zig can't link it`,
+    };
+  }
+
   return {
     archives: archived.map(({ archive, crate }) =>
-      archiveOf(crate, archive, metadata.targetDirectory, target)),
-    args: [
-      'build',
-      '--release',
-      '--locked',
-      '--message-format=json-render-diagnostics',
-      ...archived.map(({ crate }) => `--package=${crate.name}`),
-      ...new Set(archived.flatMap(({ archive }) => [
-        ...archive.bins.map(bin => `--bin=${bin}`),
-        ...archive.generate.map(({ bin }) => `--bin=${bin}`),
-      ])),
+      archiveOf(crate, archive, metadata.targetDirectory, { hostTarget, target })),
+    builds: [
+      ...generatorBuildOf(archived),
+      [
+        isNative ? 'build' : 'zigbuild',
+        ...cargoBuildFlags,
+        `--target=${target}`,
+        ...archived.map(({ crate }) => `--package=${crate.name}`),
+        ...new Set(archived.flatMap(({ archive }) => archive.bins.map(bin => `--bin=${bin}`))),
+      ],
     ],
     kind: 'run',
   };
@@ -215,72 +274,11 @@ export interface BinaryPackDeps {
    * Runs cargo with `args` and resolves what it printed to stdout.
    */
   readonly runCargo: (args: readonly string[]) => Promise<string>;
+  /**
+   * The Rust target whose archives this run writes.
+   */
+  readonly target: string;
 }
-
-const ArtifactSchema = v.object({
-  executable: v.string(),
-  reason: v.literal('compiler-artifact'),
-});
-
-const parseJson = (line: string): unknown => {
-  try {
-    return JSON.parse(line);
-  } catch {
-    return undefined;
-  }
-};
-
-/**
- * The binaries cargo's JSON messages in `stdout` report it built, wherever
- * it built them.
- */
-export const executablesOf = (stdout: string): readonly string[] =>
-  stdout
-    .split('\n')
-    .map(line => v.safeParse(ArtifactSchema, parseJson(line)))
-    .filter(result => result.success)
-    .map(({ output }) => path.normalize(output.executable));
-
-const unbuiltOf = (
-  { name, source }: Pick<PlannedEntry, 'name' | 'source'>,
-  executables: readonly string[],
-): string | undefined => {
-  if (executables.includes(path.normalize(source))) {
-    return undefined;
-  }
-
-  const elsewhere = executables.find(executable => path.basename(executable) === name);
-
-  return elsewhere === undefined
-    ? `cargo built no ${name}`
-    : `cargo built ${name} into ${path.dirname(elsewhere)} rather than ` +
-      `${path.dirname(source)}; pack:binaries builds for the host alone, so set no ` +
-      'build.target';
-};
-
-// What a generator runs, under the name cargo writes it as
-const programEntryOf = ({ executable }: PlannedGenerator): Pick<PlannedEntry, 'name' | 'source'> =>
-  ({ name: path.basename(executable), source: executable });
-
-/*
- * Each binary, and each program a generator runs, has to be one cargo
- * reports building where the plan reads it: a configured build.target builds
- * elsewhere, so the file there could be a stale host build, and an archive is
- * named for the host.
- */
-const checkBuilt = (archives: readonly BinaryArchivePlan[], stdout: string): void => {
-  const executables = executablesOf(stdout);
-  const problems = archives
-    .flatMap(({ entries, generate: generators }) => [
-      ...entries.filter(({ isExecutable }) => isExecutable),
-      ...generators.map(programEntryOf),
-    ])
-    .map(entry => unbuiltOf(entry, executables))
-    .filter(problem => problem !== undefined);
-  if (problems.length > 0) {
-    throw new Error(problems.join('; '));
-  }
-};
 
 const commandOf = ({ args, executable }: PlannedGenerator): string =>
   [path.basename(executable, path.extname(executable)), ...args].join(' ');
@@ -332,18 +330,22 @@ const write = ({ entries, format }: BinaryArchivePlan): Uint8Array => {
   return format === 'zip' ? zip(files) : tarGz(files);
 };
 
+// Every archive for `target`, whatever crate or version, since this run writes all of them
+const archivedFor = (target: string) => (file: string): boolean =>
+  file.endsWith(`-${target}.${archiveFormatOf(target)}`);
+
 /**
- * Builds the workspace's crates that ship binary archives for release and
- * archives each one's binaries for the host target in
- * `dist/packages/binaries/`.
+ * Builds the workspace's crates that declare `target` for release and
+ * archives each one's binaries for it in `dist/packages/binaries/`.
  * @remarks
- * The destination is emptied first, so a version bump leaves only the
- * current version's archives.
+ * The archives an earlier run left for the target go first, so a version
+ * bump, or a crate that no longer declares the target, leaves none behind.
+ * Other targets' archives stay, since each target's task writes beside them.
  */
 export const runBinaryPack = async (
-  { dir, extra, hostTarget, metadata, runBinary, runCargo }: BinaryPackDeps,
+  { dir, extra, hostTarget, metadata, runBinary, runCargo, target }: BinaryPackDeps,
 ): Promise<void> => {
-  const plan = planBinaryPack(metadata, hostTarget);
+  const plan = planBinaryPack(metadata, target, hostTarget);
   if (plan.kind === 'failed') {
     throw new Error(plan.message);
   }
@@ -351,13 +353,20 @@ export const runBinaryPack = async (
     return;
   }
 
-  checkBuilt(plan.archives, await runCargo([...plan.args, ...extra]));
+  const outputs = [];
+  for (const args of plan.builds) {
+    outputs.push(await runCargo([...args, ...extra]));
+  }
+  checkBuilt(plan.archives, outputs.join('\n'));
   for (const archive of plan.archives) {
     await generateAll(archive, runBinary);
   }
   const destination = path.join(dir, binariesPackDestination);
-  rmSync(destination, { force: true, recursive: true });
   mkdirSync(destination, { recursive: true });
+  const stale = readdirSync(destination).filter(archivedFor(target));
+  for (const file of stale) {
+    rmSync(path.join(destination, file), { force: true });
+  }
   for (const archive of plan.archives) {
     writeFileSync(path.join(dir, archive.destination), write(archive));
   }
@@ -377,24 +386,33 @@ const readHostTarget = async (): Promise<string> => {
 };
 
 /**
- * Builds the crates that ship binary archives for release and archives
- * their binaries for the host target into dist/packages/binaries.
+ * Builds the crates that declare a target for release and archives their
+ * binaries for it into dist/packages/binaries.
  */
 export const packBinaries = defineCommand({
+  args: {
+    target: {
+      description: 'The Rust target to archive the binaries for',
+      required: true,
+      type: 'string',
+    },
+  },
   meta: {
-    description: 'Archive the binaries of crates that ship them to dist/packages/binaries',
+    description: 'Archive the binaries of crates that ship them for a target to ' +
+      'dist/packages/binaries',
     name: packBinariesName,
   },
-  run: async ({ rawArgs }) => {
+  run: async ({ args }) => {
     const dir = process.cwd();
     await runBinaryPack({
       dir,
-      extra: rawArgs,
+      extra: args._,
       hostTarget: await readHostTarget(),
       metadata: readCargoMetadata(dir),
-      runBinary: async (executable, args, cwd) =>
-        execute(executable, args, { cwd, encoding: 'latin1', trim: false }),
-      runCargo: async args => capture('cargo', args),
+      runBinary: async (executable, binaryArgs, cwd) =>
+        execute(executable, binaryArgs, { cwd, encoding: 'latin1', trim: false }),
+      runCargo: async cargoArgs => capture('cargo', cargoArgs),
+      target: args.target,
     });
   },
 });

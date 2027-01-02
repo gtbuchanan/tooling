@@ -237,12 +237,8 @@
       "dependsOn": [
         "pack:npm",
         "pack:pkl",
-        "pack:binaries",
         "pack:cargo"
       ]
-    },
-    "pack:binaries": {
-      "cache": true
     },
     "pack:cargo": {
       "cache": true

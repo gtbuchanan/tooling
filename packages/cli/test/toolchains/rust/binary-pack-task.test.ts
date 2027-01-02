@@ -5,18 +5,24 @@ import { taskSubCommands } from '#src/tasks/toolchain.js';
 import type { BinaryArchive } from '#src/toolchains/rust/binary-archive.js';
 import { rustToolchain } from '#src/toolchains/rust/index.js';
 import type { CargoMetadata } from '#src/toolchains/rust/metadata.js';
-import { cargoWorkspaceWith, namedWorkspace } from '#test/toolchains/rust/workspace-discovery.js';
+import { namedWorkspace } from '#test/toolchains/rust/workspace-discovery.js';
+
+const [linux, macos, windows] =
+  ['x86_64-unknown-linux-gnu', 'aarch64-apple-darwin', 'x86_64-pc-windows-msvc'];
 
 const turboSettings = (discovery: WorkspaceDiscovery) => rustToolchain.turbo?.(discovery);
 
-const workspaceArchiving = (archive: BinaryArchive): CargoMetadata => ({
-  crates: [{
+const archiving = (targets: readonly string[]): BinaryArchive =>
+  ({ bins: ['tool'], generate: [], include: [], kind: 'archived', targets });
+
+const workspaceArchiving = (...archives: readonly BinaryArchive[]): CargoMetadata => ({
+  crates: archives.map(archive => ({
     archive,
     binaries: ['tool'],
     isCratesIoPublishable: false,
     name: build.packageName(),
     version: '0.1.0',
-  }],
+  })),
   kind: 'resolved',
   targetDirectory: '/fake/target',
 });
@@ -25,18 +31,13 @@ const overriddenTasks = (metadata: CargoMetadata): readonly string[] =>
   turboSettings(namedWorkspace(build.packageName(), metadata))?.overrides
     ?.map(({ task }) => task) ?? [];
 
-describe.concurrent('rustToolchain pack:binaries', () => {
-  it('archives the crates\' binaries through gtb into dist/packages/binaries', ({ expect }) => {
+describe.concurrent('rustToolchain binary archive tasks', () => {
+  it('archives a target\'s binaries through gtb into dist/packages/binaries', ({ expect }) => {
     const name = build.packageName();
-    const metadata = workspaceArchiving({
-      bins: ['tool'],
-      generate: [],
-      include: [],
-      kind: 'archived',
-    });
+    const metadata = workspaceArchiving(archiving([macos]));
 
     expect(turboSettings(namedWorkspace(name, metadata))?.overrides).toContainEqual({
-      command: ['gtb', 'task', 'pack:binaries'],
+      command: ['gtb', 'task', 'pack:cargo:binaries', `--target=${macos}`],
       dependsOn: [],
       env: [
         'CARGO_BUILD_*',
@@ -49,30 +50,39 @@ describe.concurrent('rustToolchain pack:binaries', () => {
         'RUSTFLAGS',
         'RUSTUP_TOOLCHAIN',
       ],
-      outputs: ['dist/packages/binaries/**'],
+      outputs: [`dist/packages/binaries/*-${macos}.tar.gz`],
       package: name,
       passThroughEnv: ['CARGO_HOME', 'RUSTUP_HOME'],
-      task: 'pack:binaries',
+      task: `pack:cargo:${macos}`,
     });
   });
 
-  it('registers the leaf pack:binaries runs', ({ expect }) => {
-    expect(Object.keys(taskSubCommands([rustToolchain]))).toContain('pack:binaries');
+  it('keeps only a Windows target\'s zips', ({ expect }) => {
+    const name = build.packageName();
+    const metadata = workspaceArchiving(archiving([windows]));
+
+    expect(turboSettings(namedWorkspace(name, metadata))?.overrides).toContainEqual(
+      expect.objectContaining({ outputs: [`dist/packages/binaries/*-${windows}.zip`] }),
+    );
+  });
+
+  it('archives from pack each target a crate declares, once each', ({ expect }) => {
+    const metadata = workspaceArchiving(archiving([macos, linux]), archiving([linux]));
+    const tasks = turboSettings(namedWorkspace(build.packageName(), metadata))?.tasks
+      ?.filter(({ name }) => name.startsWith('pack:cargo:'));
+
+    expect(tasks).toStrictEqual([
+      { aggregates: ['pack'], name: `pack:cargo:${macos}` },
+      { aggregates: ['pack'], name: `pack:cargo:${linux}` },
+    ]);
+  });
+
+  it('registers the leaf each target\'s task runs', ({ expect }) => {
+    expect(Object.keys(taskSubCommands([rustToolchain]))).toContain('pack:cargo:binaries');
   });
 
   it('archives nothing where no crate ships binary archives', ({ expect }) => {
-    expect(overriddenTasks(workspaceArchiving({ kind: 'none' }))).not.toContain('pack:binaries');
-  });
-
-  // The leaf fails with the reason, so a table gtb can't follow fails CI rather than shipping none
-  it('runs the leaf where a crate\'s binary archives are invalid', ({ expect }) => {
-    const metadata = workspaceArchiving({ kind: 'invalid', message: build.packageName() });
-
-    expect(overriddenTasks(metadata)).toContain('pack:binaries');
-  });
-
-  it('archives the binaries from pack', ({ expect }) => {
-    expect(turboSettings(cargoWorkspaceWith(''))?.tasks)
-      .toContainEqual({ aggregates: ['pack'], name: 'pack:binaries' });
+    expect(overriddenTasks(workspaceArchiving({ kind: 'none' })))
+      .not.toContainEqual(expect.stringMatching(/^pack:cargo:/v));
   });
 });

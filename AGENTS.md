@@ -473,10 +473,8 @@ through `package.json` scripts backed by `gtb` leaf commands.
   merges the uploads, counting a line covered if any leg covered it. The
   first label uploads `packages` (e2e tarballs, and the root Cargo
   workspace's `.crate` archives, which have only the root path). Every
-  leg uploads `binaries-<os>`, the archives `pack:binaries` built for its
-  host target, since no two legs build the same ones. When
-  `run-slow-tests` is
-  enabled, fast and slow coverage are merged per OS in a separate
+  leg uploads `binaries-<os>`, the archives its `pack:cargo:<target>`
+  tasks built. When `run-slow-tests` is enabled, fast and slow coverage are merged per OS in a separate
   `coverage` job. Codecov Upload is one Ubuntu job that downloads every
   `coverage-*` artifact and uploads each in turn, one job and one CLI
   install however many runners a caller lists: Codecov fixes paths
